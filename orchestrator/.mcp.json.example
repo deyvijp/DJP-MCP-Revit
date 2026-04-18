@@ -1,0 +1,16 @@
+{
+  "_comment": "Copy to .mcp.json (gitignored) and adjust paths. Loaded by Claude Code when opening this repo.",
+  "mcpServers": {
+    "djp-revit": {
+      "command": "uv",
+      "args": ["run", "--directory", "${workspaceFolder}/orchestrator", "python", "-m", "djp_mcp.server", "--transport", "stdio", "--dev"],
+      "env": {
+        "DJP_REVIT_WS_URL": "ws://127.0.0.1:5005",
+        "DJP_REVIT_TOKEN": "change-me-local-only",
+        "DJP_ODOO_MCP_CONFIG": "/opt/odoo18/.mcp.json",
+        "DJP_LOG_LEVEL": "DEBUG",
+        "DJP_EMIT_MODE": "compact"
+      }
+    }
+  }
+}

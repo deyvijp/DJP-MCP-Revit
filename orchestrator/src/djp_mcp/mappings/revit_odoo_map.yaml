@@ -1,0 +1,37 @@
+# Mapping: Revit category → Odoo product / analytic account.
+# Used by the sync-to-odoo skill and tool `odoo.upsert_budget_lines`.
+# Every Revit category that should flow into a budget MUST have an entry here.
+# Missing entries raise MappingMissingError (never silently skip).
+
+version: 1
+
+categories:
+  OST_Walls:
+    odoo_product_default: "WALL-GEN"
+    uom: "m2"                 # square meters
+    quantity_source: "area"   # Element.GetMaterialArea
+    analytic_account_hint: "CONSTRUCTION"
+    subtypes:
+      "Basic Wall":           "WALL-BASIC"
+      "Stacked Wall":         "WALL-STACKED"
+      "Curtain Wall":         "WALL-CURTAIN"
+
+  OST_Floors:
+    odoo_product_default: "FLOOR-GEN"
+    uom: "m2"
+    quantity_source: "area"
+    analytic_account_hint: "CONSTRUCTION"
+
+  OST_Doors:
+    odoo_product_default: "DOOR-GEN"
+    uom: "units"
+    quantity_source: "count"
+    analytic_account_hint: "CARPENTRY"
+
+  OST_Windows:
+    odoo_product_default: "WINDOW-GEN"
+    uom: "units"
+    quantity_source: "count"
+    analytic_account_hint: "CARPENTRY"
+
+# Future: Ceilings, Roofs, StructuralFraming, MEP categories.
