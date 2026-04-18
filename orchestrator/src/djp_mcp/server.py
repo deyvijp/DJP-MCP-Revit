@@ -38,12 +38,14 @@ def build_server(*, dev: bool, revit_ws_url: str, revit_token: str | None) -> Fa
         ),
     )
 
+    # RevitClient is held in closures by the tool factories below (register_dev_tools
+    # keeps its own reference). FastMCP has no mcp.state dict; share state via closures
+    # or lifespan context managers — see docs/decisions for the pattern we settled on.
     revit = RevitClient(url=revit_ws_url, token=revit_token)
-    mcp.state["revit"] = revit  # type: ignore[attr-defined]
 
     if dev:
         register_dev_tools(mcp, revit)
-        log.info("dev tools registered (mount prefix 'dev')")
+        log.info("dev tools registered (prefix 'dev')")
 
     # Real Revit/Odoo/docs sub-servers land in Fase 1+; kept as TODO here
     # to avoid shipping placeholder tools that pollute the LLM's tool list.
