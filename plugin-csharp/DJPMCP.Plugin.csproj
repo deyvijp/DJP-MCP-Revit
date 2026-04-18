@@ -3,6 +3,17 @@
     <AssemblyName>DJPMCP.Plugin</AssemblyName>
     <RootNamespace>DJPMCP.Plugin</RootNamespace>
     <OutputType>Library</OutputType>
+
+    <!-- Revit 2024 runs on .NET Framework 4.8; 2025+ moved to .NET 8. -->
+    <TargetFramework Condition="'$(RevitVersion)' == '2024'">net48</TargetFramework>
+    <TargetFramework Condition="'$(RevitVersion)' != '2024'">net8.0-windows</TargetFramework>
+
+    <LangVersion>latest</LangVersion>
+    <Nullable>enable</Nullable>
+    <ImplicitUsings>enable</ImplicitUsings>
+
+    <!-- Multi-year conditional compilation per CLAUDE.md rule #5. -->
+    <DefineConstants>$(DefineConstants);REVIT$(RevitVersion)</DefineConstants>
   </PropertyGroup>
 
   <ItemGroup>
@@ -13,12 +24,38 @@
   </ItemGroup>
 
   <ItemGroup>
-    <PackageReference Include="System.Net.WebSockets" Version="4.3.*" />
+    <PackageReference Include="Fleck" Version="1.2.*" />
     <PackageReference Include="System.Text.Json" Version="8.0.*" />
   </ItemGroup>
 
   <ItemGroup>
-    <Compile Include="src/**/*.cs" />
-    <None Include="src/Addin/DJPMCP.addin" CopyToOutputDirectory="PreserveNewest" />
+    <None Include="src/Addin/DJPMCP.addin" CopyToOutputDirectory="PreserveNewest">
+      <Link>DJPMCP.addin</Link>
+    </None>
   </ItemGroup>
+
+  <!--
+    Stages the built plugin + .addin manifest + runtime deps into dist/Revit<year>/
+    so the user only has to copy the folder to %ProgramData%\Autodesk\Revit\Addins\<year>\.
+    Run with: dotnet build -c Release -p:RevitVersion=2024 -t:PackagePlugin
+  -->
+  <Target Name="PackagePlugin" AfterTargets="Build">
+    <PropertyGroup>
+      <DjpDistDir>$(MSBuildProjectDirectory)/dist/Revit$(RevitVersion)</DjpDistDir>
+    </PropertyGroup>
+    <ItemGroup>
+      <!-- Ship every runtime artifact Nice3point.Revit.Build copied into OutputPath,
+           except the Revit API shims (Nice3point.Revit.Api.*, RevitAPI*) which live
+           next to Revit.exe and must not be redistributed. -->
+      <DjpPackageFiles Include="$(OutputPath)*.dll"
+                       Exclude="$(OutputPath)Nice3point.Revit.Api.*;$(OutputPath)RevitAPI*.dll" />
+      <DjpPackageFiles Include="$(OutputPath)DJPMCP.Plugin.pdb" Condition="Exists('$(OutputPath)DJPMCP.Plugin.pdb')" />
+      <DjpPackageFiles Include="$(OutputPath)DJPMCP.addin" />
+    </ItemGroup>
+    <RemoveDir Directories="$(DjpDistDir)" Condition="Exists('$(DjpDistDir)')" />
+    <MakeDir Directories="$(DjpDistDir)" />
+    <Copy SourceFiles="@(DjpPackageFiles)" DestinationFolder="$(DjpDistDir)" SkipUnchangedFiles="true" />
+    <Message Importance="high" Text="DJP-MCP plugin packaged to $(DjpDistDir)" />
+  </Target>
 </Project>
+

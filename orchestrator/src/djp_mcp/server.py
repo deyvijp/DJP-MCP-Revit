@@ -22,6 +22,7 @@ from typing import Literal
 from fastmcp import FastMCP
 
 from djp_mcp import __version__
+from djp_mcp.architecture_tools import register_architecture_tools
 from djp_mcp.dev_tools import register_dev_tools
 from djp_mcp.ifc_tools import register_ifc_tools
 from djp_mcp.revit_client import RevitClient
@@ -47,6 +48,9 @@ def build_server(*, dev: bool, revit_ws_url: str, revit_token: str | None) -> Fa
     # IFC-backed tools are safe read-only; always available so the Linux dev
     # flow works even when --dev is off.
     register_ifc_tools(mcp)
+
+    # Real Revit writes — always available; dry-run by default at the tool layer.
+    register_architecture_tools(mcp, revit)
 
     if dev:
         register_dev_tools(mcp, revit)
@@ -105,8 +109,8 @@ def main() -> None:
     _configure_logging(args.log_level)
     log.info("starting djp-mcp %s (transport=%s, dev=%s)", __version__, args.transport, args.dev)
 
-    revit_url = os.environ.get("DJP_REVIT_WS_URL", "ws://127.0.0.1:5005")
-    revit_token = os.environ.get("DJP_REVIT_TOKEN")
+    revit_url = os.environ.get("DJP_REVIT_WS_URL", "ws://127.0.0.1:17820")
+    revit_token = os.environ.get("DJP_REVIT_WS_TOKEN")
 
     mcp = build_server(dev=args.dev, revit_ws_url=revit_url, revit_token=revit_token)
 

@@ -47,6 +47,32 @@ plugin-csharp/
     └── (TUnit projects)       # Fase 1+
 ```
 
+## Variables de entorno
+
+El plugin lee estas envs al arrancar (`DjpApplication.OnStartup`). Setealas
+user-level en Windows antes de abrir Revit:
+
+| Env | Default | Rol |
+|---|---|---|
+| `DJP_REVIT_WS_URL` | `ws://0.0.0.0:17820` | URL donde el `WsServer` escucha. Usa `0.0.0.0` si el orchestrator corre en otra máquina (WSL/Linux). |
+| `DJP_REVIT_WS_TOKEN` | sin default | Bearer token que el cliente debe mandar en el handshake `{type:"hello", token}`. Sin match → cierre con código 4401. |
+
+Setear en PowerShell:
+
+```powershell
+setx DJP_REVIT_WS_URL   "ws://0.0.0.0:17820"
+setx DJP_REVIT_WS_TOKEN "<token-largo-aleatorio>"
+```
+
+Abrir firewall (admin):
+
+```powershell
+New-NetFirewallRule -DisplayName "DJP MCP" -Direction Inbound -LocalPort 17820 -Protocol TCP -Action Allow
+```
+
+El orchestrator Python (lado Linux/WSL) debe apuntar a la misma URL y usar el
+mismo token — ver `orchestrator/.mcp.json.example`.
+
 ## Reglas no negociables
 
 1. **Toda escritura a Revit API en `Transaction`** con rollback por excepción.

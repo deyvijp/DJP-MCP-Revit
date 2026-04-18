@@ -196,8 +196,8 @@ Dos niveles posibles:
       "args": ["-m", "djp_mcp.server", "--transport", "stdio", "--dev"],
       "cwd": "/opt/dev-arquitectura/DJP-MCP-Revit/orchestrator",
       "env": {
-        "DJP_REVIT_WS_URL": "ws://127.0.0.1:5005",
-        "DJP_REVIT_TOKEN": "dev-local-token",
+        "DJP_REVIT_WS_URL": "ws://127.0.0.1:17820",
+        "DJP_REVIT_WS_TOKEN": "dev-local-token",
         "DJP_ODOO_MCP_CONFIG": "/opt/odoo18/.mcp.json",
         "DJP_LOG_LEVEL": "DEBUG",
         "DJP_EMIT_MODE": "compact"

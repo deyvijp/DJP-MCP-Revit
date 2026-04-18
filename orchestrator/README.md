@@ -36,8 +36,8 @@ Copia `.mcp.json.example` a `.mcp.json` (root del repo), ajusta paths. Claude Co
 | Var | Default | Propósito |
 |---|---|---|
 | `DJP_TRANSPORT` | `stdio` | stdio o http |
-| `DJP_REVIT_WS_URL` | `ws://127.0.0.1:5005` | WebSocket del plugin C# |
-| `DJP_REVIT_TOKEN` | — | Bearer token local |
+| `DJP_REVIT_WS_URL` | `ws://127.0.0.1:17820` | WebSocket del plugin C# |
+| `DJP_REVIT_WS_TOKEN` | — | Bearer token del handshake WS |
 | `DJP_ODOO_MCP_CONFIG` | `/opt/odoo18/.mcp.json` | Config del MCP Odoo externo |
 | `DJP_DEV` | `0` | `1` = modo dev (tools dev.*) |
 | `DJP_LOG_LEVEL` | `INFO` | DEBUG/INFO/WARNING/ERROR |
