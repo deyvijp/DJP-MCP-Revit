@@ -23,14 +23,31 @@ Contract for the returned BuildResult:
 
 from __future__ import annotations
 
+import math
 from dataclasses import dataclass, field
 from pathlib import Path
 from typing import Any
 
 import ifcopenshell
 import ifcopenshell.api
+import numpy as np
 
 run = ifcopenshell.api.run
+
+
+def _placement_matrix(x: float, y: float, angle_deg: float) -> np.ndarray:
+    """Return a 4x4 transform: translate (x,y) then rotate around Z by angle_deg."""
+    c = math.cos(math.radians(angle_deg))
+    s = math.sin(math.radians(angle_deg))
+    return np.array(
+        [
+            [c, -s, 0.0, float(x)],
+            [s, c, 0.0, float(y)],
+            [0.0, 0.0, 1.0, 0.0],
+            [0.0, 0.0, 0.0, 1.0],
+        ],
+        dtype=float,
+    )
 
 
 @dataclass(frozen=True)
@@ -80,20 +97,22 @@ class BuildResult:
         }
 
 
-def _wall_specs_for_rectangle(length: float, width: float, thickness: float) -> list[
-    tuple[str, float]
-]:
+def _wall_layout_for_rectangle(
+    length: float, width: float
+) -> list[tuple[str, float, float, float, float]]:
     """Four walls forming a closed rectangle.
 
-    Wall length is the side length (exterior dimension). Thickness is only
-    used downstream for volume quantities — here we just report the name and
-    nominal length as specified, matching how Revit labels walls in schedules.
+    Each entry: (name, wall_length, tx, ty, angle_deg).
+
+    Walls are swept along their local +X axis from their placement origin, so:
+    - South and North walls extend along global X with angle 0.
+    - East and West walls extend along global Y with angle 90.
     """
     return [
-        ("W-Norte", length),
-        ("W-Sur", length),
-        ("W-Este", width),
-        ("W-Oeste", width),
+        ("W-Sur", length, 0.0, 0.0, 0.0),
+        ("W-Norte", length, 0.0, width, 0.0),
+        ("W-Oeste", width, 0.0, 0.0, 90.0),
+        ("W-Este", width, length, 0.0, 90.0),
     ]
 
 
@@ -133,8 +152,8 @@ def build_plan(spec: PlanSpec, output_path: str | Path) -> BuildResult:
     run("aggregate.assign_object", model, products=[storey], relating_object=building)
 
     wall_uids: list[str] = []
-    for name, wall_length in _wall_specs_for_rectangle(
-        spec.length_m, spec.width_m, spec.thickness_m
+    for name, wall_length, tx, ty, angle in _wall_layout_for_rectangle(
+        spec.length_m, spec.width_m
     ):
         wall = run("root.create_entity", model, ifc_class="IfcWall", name=name)
         representation = run(
@@ -150,6 +169,12 @@ def build_plan(spec: PlanSpec, output_path: str | Path) -> BuildResult:
             model,
             product=wall,
             representation=representation,
+        )
+        run(
+            "geometry.edit_object_placement",
+            model,
+            product=wall,
+            matrix=_placement_matrix(tx, ty, angle),
         )
         run("spatial.assign_container", model, products=[wall], relating_structure=storey)
         qto = run("pset.add_qto", model, product=wall, name="Qto_WallBaseQuantities")

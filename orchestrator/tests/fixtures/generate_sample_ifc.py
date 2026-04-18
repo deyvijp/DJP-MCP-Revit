@@ -7,13 +7,23 @@ repo free of mystery binaries — anyone can regenerate with
 
 from __future__ import annotations
 
+import math
 from pathlib import Path
 
 import ifcopenshell
 import ifcopenshell.api
+import numpy as np
 
 OUT = Path(__file__).parent / "sample_house.ifc"
 run = ifcopenshell.api.run
+
+
+def _placement_matrix(x: float, y: float, angle_deg: float) -> np.ndarray:
+    c = math.cos(math.radians(angle_deg))
+    s = math.sin(math.radians(angle_deg))
+    return np.array(
+        [[c, -s, 0, x], [s, c, 0, y], [0, 0, 1, 0], [0, 0, 0, 1]], dtype=float
+    )
 
 
 def build() -> ifcopenshell.file:
@@ -40,13 +50,14 @@ def build() -> ifcopenshell.file:
     run("aggregate.assign_object", model, products=[building], relating_object=site)
     run("aggregate.assign_object", model, products=[storey], relating_object=building)
 
+    # (name, length, height, thickness, tx, ty, angle_deg)
     wall_specs = [
-        ("W-Ext-Norte", 5.0, 3.0, 0.20),
-        ("W-Ext-Sur", 5.0, 3.0, 0.20),
-        ("W-Int-A", 3.0, 2.7, 0.10),
-        ("W-Int-B", 3.0, 2.7, 0.10),
+        ("W-Ext-Sur", 5.0, 3.0, 0.20, 0.0, 0.0, 0.0),
+        ("W-Ext-Norte", 5.0, 3.0, 0.20, 0.0, 5.0, 0.0),
+        ("W-Int-A", 3.0, 2.7, 0.10, 1.0, 1.0, 0.0),
+        ("W-Int-B", 3.0, 2.7, 0.10, 1.0, 3.0, 0.0),
     ]
-    for name, length, height, thickness in wall_specs:
+    for name, length, height, thickness, tx, ty, angle in wall_specs:
         wall = run("root.create_entity", model, ifc_class="IfcWall", name=name)
         representation = run(
             "geometry.add_wall_representation",
@@ -57,6 +68,12 @@ def build() -> ifcopenshell.file:
             thickness=thickness,
         )
         run("geometry.assign_representation", model, product=wall, representation=representation)
+        run(
+            "geometry.edit_object_placement",
+            model,
+            product=wall,
+            matrix=_placement_matrix(tx, ty, angle),
+        )
         run("spatial.assign_container", model, products=[wall], relating_structure=storey)
         qto = run("pset.add_qto", model, product=wall, name="Qto_WallBaseQuantities")
         run(
