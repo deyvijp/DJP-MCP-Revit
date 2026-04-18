@@ -19,12 +19,15 @@ Data contract for a BOQ line:
 
 from __future__ import annotations
 
+import tempfile
 from pathlib import Path
 from typing import Any
 
 import ifcopenshell
 import ifcopenshell.util.element
 from fastmcp import Context, FastMCP
+
+from djp_mcp.ifc_builder import PlanSpec, build_plan
 
 # Mirrors the revit_odoo_map.yaml categories mapping — kept here so a Fase 1
 # reviewer can see the full IFC → budget contract in one file. When the YAML
@@ -158,3 +161,64 @@ def register_ifc_tools(mcp: FastMCP) -> None:
         if ctx is not None:
             await ctx.info(f"extract_ifc_boq_sample fixture={fixture}")
         return extract_boq(fixture, level=level)
+
+    @mcp.tool(name="revit_create_plan_rectangle")
+    async def revit_create_plan_rectangle(
+        length_m: float,
+        width_m: float,
+        height_m: float = 3.0,
+        thickness_m: float = 0.20,
+        level_name: str = "Planta Baja",
+        door_count: int = 1,
+        window_count: int = 2,
+        output_filename: str | None = None,
+        backend: str = "ifc",
+        ctx: Context | None = None,
+    ) -> dict[str, Any]:
+        """Create a rectangular floor-plan layout (walls + slab + openings).
+
+        backend="ifc" (default, Linux-safe): generates an IFC4 file that Revit
+        can import as a linked IFC. backend="revit": routes to the C# plugin
+        over WebSocket (not implemented until Fase 1 plugin lands; returns
+        {ok: False, reason: ...} cleanly if chosen today).
+
+        The same parameters work against both backends — the LLM does not need
+        to know which one executes. Returns the output file path, the element
+        UIDs created, and a summary count by category.
+        """
+        if backend not in {"ifc", "revit"}:
+            raise ValueError(f"backend must be 'ifc' or 'revit', got {backend!r}")
+
+        spec = PlanSpec(
+            length_m=length_m,
+            width_m=width_m,
+            height_m=height_m,
+            thickness_m=thickness_m,
+            level_name=level_name,
+            door_count=door_count,
+            window_count=window_count,
+        )
+
+        if backend == "revit":
+            return {
+                "ok": False,
+                "backend": "revit",
+                "reason": (
+                    "revit backend requires the C# plugin (Fase 1); "
+                    "use backend='ifc' for now."
+                ),
+            }
+
+        if output_filename is None:
+            output_filename = (
+                f"plan_{int(length_m)}x{int(width_m)}_{level_name.replace(' ', '_')}.ifc"
+            )
+        output_path = Path(tempfile.gettempdir()) / "djp-mcp-plans" / output_filename
+
+        if ctx is not None:
+            await ctx.info(
+                f"create_plan_rectangle {length_m}x{width_m}m → {output_path}"
+            )
+
+        result = build_plan(spec, output_path)
+        return result.to_dict()

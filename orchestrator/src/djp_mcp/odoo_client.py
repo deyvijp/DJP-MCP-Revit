@@ -30,7 +30,7 @@ class OdooConfig:
         self.verify_ssl = verify_ssl
 
     @classmethod
-    def from_mcp_json(cls, path: str | Path, server_name: str = "odoo18") -> "OdooConfig":
+    def from_mcp_json(cls, path: str | Path, server_name: str = "odoo18") -> OdooConfig:
         raw: dict[str, Any] = json.loads(Path(path).read_text())
         servers = raw.get("mcpServers", {})
         if server_name not in servers:
