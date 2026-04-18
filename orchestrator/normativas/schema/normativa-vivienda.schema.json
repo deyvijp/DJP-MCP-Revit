@@ -1,0 +1,122 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "https://djp-mcp-revit/normativa-vivienda.schema.json",
+  "title": "Normativa de vivienda por país",
+  "description": "Reglas normativas mínimas que el architect_agent consulta antes de generar una distribución. Validación estricta antes de apply.",
+  "type": "object",
+  "required": ["country", "source", "version", "hemisferio", "retiros", "dimensiones_minimas", "accesibilidad"],
+  "properties": {
+    "country": {
+      "type": "string",
+      "description": "ISO 3166-1 alpha-2 o nombre completo en español."
+    },
+    "source": {
+      "type": "object",
+      "description": "Documento normativo del que se extrajeron los valores.",
+      "required": ["name", "articles"],
+      "properties": {
+        "name": { "type": "string" },
+        "url": { "type": "string", "format": "uri" },
+        "articles": {
+          "type": "array",
+          "items": { "type": "string" }
+        }
+      }
+    },
+    "version": {
+      "type": "string",
+      "description": "Fecha de última verificación manual (ISO 8601)."
+    },
+    "hemisferio": {
+      "enum": ["norte", "sur"],
+      "description": "Hemisferio del país — determina orientación solar preferida."
+    },
+    "climas": {
+      "type": "array",
+      "description": "Zonas climáticas que el país presenta. El agente elige según la ciudad del proyecto.",
+      "items": {
+        "type": "object",
+        "required": ["nombre", "orientacion_social_preferida"],
+        "properties": {
+          "nombre": { "type": "string", "description": "p.ej. 'Costa templada', 'Sierra', 'Selva'" },
+          "ciudades_ejemplo": { "type": "array", "items": { "type": "string" } },
+          "orientacion_social_preferida": {
+            "enum": ["N", "NE", "E", "SE", "S", "SW", "W", "NW"]
+          },
+          "estrategia_ventilacion": { "type": "string" },
+          "masa_termica_requerida": { "type": "boolean" }
+        }
+      }
+    },
+    "retiros": {
+      "type": "object",
+      "description": "Setbacks urbanos mínimos en metros. Aplicar contra polígono del terreno.",
+      "required": ["frontal_m", "lateral_m", "posterior_m"],
+      "properties": {
+        "frontal_m": { "type": "number", "minimum": 0 },
+        "lateral_m": { "type": "number", "minimum": 0 },
+        "posterior_m": { "type": "number", "minimum": 0 },
+        "altura_max_m": { "type": "number", "description": "Altura máxima de edificación." },
+        "coeficiente_edificacion": { "type": "number", "description": "Porcentaje máximo de área construida sobre área de terreno." }
+      }
+    },
+    "dimensiones_minimas": {
+      "type": "object",
+      "description": "Áreas, anchos y alturas mínimas por tipo de ambiente.",
+      "required": ["altura_libre_m", "ambientes"],
+      "properties": {
+        "altura_libre_m": { "type": "number", "description": "Piso-techo mínimo ambientes habitables." },
+        "altura_libre_servicios_m": { "type": "number" },
+        "ambientes": {
+          "type": "object",
+          "additionalProperties": {
+            "type": "object",
+            "required": ["area_min_m2"],
+            "properties": {
+              "area_min_m2": { "type": "number" },
+              "ancho_min_m": { "type": "number" },
+              "iluminacion_porcentaje": { "type": "number", "description": "Área de vanos iluminantes como % del área del ambiente." },
+              "ventilacion_porcentaje": { "type": "number", "description": "Área de vanos de ventilación como % del área del ambiente." },
+              "notas": { "type": "string" }
+            }
+          }
+        }
+      }
+    },
+    "accesibilidad": {
+      "type": "object",
+      "required": ["ancho_puerta_principal_m", "ancho_puerta_interior_m", "ancho_pasillo_m"],
+      "properties": {
+        "ancho_puerta_principal_m": { "type": "number" },
+        "ancho_puerta_interior_m": { "type": "number" },
+        "ancho_pasillo_m": { "type": "number" },
+        "radio_giro_bano_m": { "type": "number" },
+        "pendiente_rampa_max": { "type": "number", "description": "Pendiente máxima en porcentaje (8% = 0.08)." },
+        "ancho_rampa_min_m": { "type": "number" }
+      }
+    },
+    "estacionamientos": {
+      "type": "object",
+      "properties": {
+        "cantidad_por_dormitorios": {
+          "type": "array",
+          "description": "Mínimo de cajones según nº de dormitorios.",
+          "items": {
+            "type": "object",
+            "properties": {
+              "dormitorios": { "type": "integer" },
+              "cajones_min": { "type": "integer" }
+            }
+          }
+        },
+        "cajon_largo_m": { "type": "number" },
+        "cajon_ancho_m": { "type": "number" },
+        "ancho_carril_circulacion_m": { "type": "number" }
+      }
+    },
+    "observaciones": {
+      "type": "string",
+      "description": "Notas del autor del archivo. Citar limitaciones conocidas."
+    }
+  }
+}

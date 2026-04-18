@@ -1,6 +1,7 @@
 using System;
 using Autodesk.Revit.UI;
 using DJPMCP.Plugin.CommandSet.Access;
+using DJPMCP.Plugin.CommandSet.Annotation;
 using DJPMCP.Plugin.CommandSet.Architecture;
 using DJPMCP.Plugin.WSServer;
 
@@ -77,5 +78,9 @@ public sealed class DjpApplication : IExternalApplication
         CommandRegistry.Register(new PingCommand());
         CommandRegistry.Register(new ListCommandsCommand());
         CommandRegistry.Register(new CreateWallCommand());
+        CommandRegistry.Register(new CreateRoomCommand());
+        CommandRegistry.Register(new DeleteElementCommand());
+        CommandRegistry.Register(new CreateTextNoteCommand());
+        CommandRegistry.Register(new CreateLinearDimensionCommand());
     }
 }

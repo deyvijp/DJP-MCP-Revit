@@ -34,15 +34,19 @@
     </None>
   </ItemGroup>
 
+  <PropertyGroup>
+    <!-- dist/ is the shipable bundle; the deploy target copies from it. -->
+    <DjpDistDir>$(MSBuildProjectDirectory)/dist/Revit$(RevitVersion)</DjpDistDir>
+    <!-- User-scope Revit addins path. No admin required. Revit also reads the
+         machine-wide %ProgramData% path; we intentionally do NOT install there. -->
+    <DjpUserAddinsDir>$(APPDATA)\Autodesk\Revit\Addins\$(RevitVersion)</DjpUserAddinsDir>
+  </PropertyGroup>
+
   <!--
-    Stages the built plugin + .addin manifest + runtime deps into dist/Revit<year>/
-    so the user only has to copy the folder to %ProgramData%\Autodesk\Revit\Addins\<year>\.
-    Run with: dotnet build -c Release -p:RevitVersion=2024 -t:PackagePlugin
+    Stages the built plugin + .addin + runtime deps into dist/Revit<year>/.
+    Runs after every Build. Output is what the deploy target copies.
   -->
   <Target Name="PackagePlugin" AfterTargets="Build">
-    <PropertyGroup>
-      <DjpDistDir>$(MSBuildProjectDirectory)/dist/Revit$(RevitVersion)</DjpDistDir>
-    </PropertyGroup>
     <ItemGroup>
       <!-- Ship every runtime artifact Nice3point.Revit.Build copied into OutputPath,
            except the Revit API shims (Nice3point.Revit.Api.*, RevitAPI*) which live
@@ -56,6 +60,21 @@
     <MakeDir Directories="$(DjpDistDir)" />
     <Copy SourceFiles="@(DjpPackageFiles)" DestinationFolder="$(DjpDistDir)" SkipUnchangedFiles="true" />
     <Message Importance="high" Text="DJP-MCP plugin packaged to $(DjpDistDir)" />
+  </Target>
+
+  <!--
+    End-to-end: build → package → copy into the user Revit Addins folder.
+    Prereq: close Revit first (it locks the DLL). The target fails with a
+    clear error when Revit is running so the build doesn't silently do
+    nothing. Invoked by scripts/deploy-plugin.sh.
+  -->
+  <Target Name="DeployPlugin" DependsOnTargets="PackagePlugin">
+    <ItemGroup>
+      <DjpDeployFiles Include="$(DjpDistDir)/*" />
+    </ItemGroup>
+    <MakeDir Directories="$(DjpUserAddinsDir)" />
+    <Copy SourceFiles="@(DjpDeployFiles)" DestinationFolder="$(DjpUserAddinsDir)" SkipUnchangedFiles="false" />
+    <Message Importance="high" Text="DJP-MCP plugin deployed to $(DjpUserAddinsDir)" />
   </Target>
 </Project>
 

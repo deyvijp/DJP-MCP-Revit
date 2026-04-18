@@ -2,7 +2,7 @@
 
 > **Visión:** construir un ecosistema MCP bidireccional para Autodesk Revit que (1) controle el modelo BIM desde un Dashboard + chat con Claude, (2) extraiga cantidades (BOQ) y las **sincronice al presupuesto de Odoo 18**, y (3) se desarrolle con economía de tokens usando **FastMCP + skills estilo Superpowers**.
 
-**Estado actual (2026-04-17):** repo privado `git@github.com:deyvijp/DJP-MCP-Revit.git` ya creado pero **vacío** — un solo commit (`5f7a884 Create readme.md`) con un `readme.md` de 1 byte. Rama por defecto `main`. Este documento es el blueprint fundacional; Fase 0 arranca con commit real.
+**Estado actual (2026-04-18):** Fase 1 completada — bridge WS bidireccional WSL ↔ Revit 2024 funcional con 7 commands wrapped, deploy automatizado y smoke E2E validado (casa 90 m² generada en vivo con muros + rooms + dimensions asociativas). Ver `docs/plans/2026-04-18-revit-bridge-phase1.md` para el detalle de Fase 1 y **`docs/plans/2026-04-18-roadmap-3-olas.md` para el roadmap vigente** (Olas 1-3 post-Fase 1).
 
 **Stack objetivo (resumen ejecutivo):**
 

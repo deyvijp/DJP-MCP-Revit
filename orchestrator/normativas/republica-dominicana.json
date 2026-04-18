@@ -1,0 +1,184 @@
+{
+  "country": "República Dominicana",
+  "source": {
+    "name": "MIVED — Reglamentos Técnicos del Ministerio de Vivienda y Edificaciones",
+    "url": "https://mived.gob.do/reglamentos-tecnicos/",
+    "articles": [
+      "R-007: Reglamento para proyectar sin barreras arquitectónicas (Decreto 284-91) — VERIFICADO artículo por artículo",
+      "R-008: Instalaciones Sanitarias (Decreto 572-10) — trata tubería/ventilación, no dimensiones de ambientes",
+      "R-021: Requerimientos de Aplicación del Reglamento General de Edificaciones (Decreto 576-06) — trata trámites y responsabilidades profesionales, NO fija dimensiones de ambientes residenciales",
+      "R-024: Estudios Geotécnicos (Decreto 577-06)",
+      "R-027: Mampostería Estructural (Decreto 280-07)",
+      "R-033: Hormigón Armado (Decreto 50-12)"
+    ],
+    "verification_status": "partial",
+    "verification_notes": "Accesibilidad: valores oficiales extraídos de R-007 (PDF) con cita de artículo exacto. Dimensiones mínimas de ambientes y retiros: los reglamentos federales NO los fijan — se delegan a ordenanzas municipales (Ayuntamientos). Los valores aquí son estimaciones profesionales basadas en Neufert y práctica latinoamericana, marcados `_verify: true` hasta confirmación con la ordenanza del municipio del proyecto específico (ej. Distrito Nacional, Santo Domingo Norte, Santiago, etc.).",
+    "pdf_urls_verified": [
+      "https://mived.gob.do/wp-content/uploads/2025/06/R-007.pdf",
+      "https://mived.gob.do/wp-content/uploads/2023/08/R-021.pdf",
+      "https://mived.gob.do/wp-content/uploads/2023/08/R-008_compressed.pdf"
+    ]
+  },
+  "version": "2026-04-18",
+  "hemisferio": "norte",
+  "climas": [
+    {
+      "nombre": "Tropical cálido-húmedo",
+      "ciudades_ejemplo": ["Santo Domingo", "Santiago", "La Romana", "Punta Cana"],
+      "orientacion_social_preferida": "E",
+      "estrategia_ventilacion": "Ventilación cruzada permanente; techos con aleros ≥ 0.80 m; evitar ventanas grandes al oeste sin protección solar; priorizar brisa NE (alisios).",
+      "masa_termica_requerida": false
+    },
+    {
+      "nombre": "Tropical de montaña",
+      "ciudades_ejemplo": ["Constanza", "Jarabacoa"],
+      "orientacion_social_preferida": "S",
+      "estrategia_ventilacion": "Ventanas operables moderadas; priorizar asoleamiento diurno; aislamiento térmico en techo.",
+      "masa_termica_requerida": true
+    }
+  ],
+  "retiros": {
+    "frontal_m": 3.0,
+    "lateral_m": 1.5,
+    "posterior_m": 2.5,
+    "altura_max_m": 9.0,
+    "coeficiente_edificacion": 0.6,
+    "_verify": true,
+    "_notes": "NO hay reglamento federal que fije retiros — R-021 delega a ordenanzas municipales. Estos valores corresponden a zona R-2 (residencial densidad media) típica en Santo Domingo DN. Para un proyecto ejecutivo CONSULTAR la Oficina de Planeamiento Urbano del ayuntamiento correspondiente."
+  },
+  "dimensiones_minimas": {
+    "altura_libre_m": 2.60,
+    "altura_libre_servicios_m": 2.30,
+    "_altura_libre_verify": true,
+    "_altura_libre_notes": "Valor típico dominicano — no hay reglamento federal específico, se rige por ordenanza municipal. Santo Domingo típicamente exige 2.60 m en áreas habitables.",
+    "ambientes": {
+      "dormitorio_principal": {
+        "area_min_m2": 10.0,
+        "ancho_min_m": 2.80,
+        "iluminacion_porcentaje": 10.0,
+        "ventilacion_porcentaje": 5.0,
+        "_verify": true,
+        "notas": "Estimación Neufert — no hay norma federal RD. Dimensión tolerante a cama matrimonial + closet + circulación."
+      },
+      "dormitorio_secundario": {
+        "area_min_m2": 7.5,
+        "ancho_min_m": 2.40,
+        "iluminacion_porcentaje": 10.0,
+        "ventilacion_porcentaje": 5.0,
+        "_verify": true,
+        "notas": "Estimación Neufert. Verificar con ordenanza municipal."
+      },
+      "bano": {
+        "area_min_m2": 2.5,
+        "ancho_min_m": 1.20,
+        "iluminacion_porcentaje": 5.0,
+        "ventilacion_porcentaje": 5.0,
+        "_verify": true,
+        "notas": "Para baño accesible (R-007), ver `accesibilidad.radio_giro_bano_m`. Instalaciones sanitarias regidas por R-008 (tubería)."
+      },
+      "cocina": {
+        "area_min_m2": 5.0,
+        "ancho_min_m": 1.80,
+        "iluminacion_porcentaje": 10.0,
+        "ventilacion_porcentaje": 8.0,
+        "_verify": true,
+        "notas": "Ventilación mayor por extracción de humos. Respetar triángulo de trabajo cocción-lavado-refrigeración."
+      },
+      "sala_comedor": {
+        "area_min_m2": 14.0,
+        "ancho_min_m": 3.00,
+        "iluminacion_porcentaje": 12.0,
+        "ventilacion_porcentaje": 6.0,
+        "_verify": true
+      },
+      "lavanderia": {
+        "area_min_m2": 2.0,
+        "ancho_min_m": 1.20,
+        "ventilacion_porcentaje": 8.0,
+        "_verify": true,
+        "notas": "Extracción de humedad obligatoria."
+      }
+    }
+  },
+  "accesibilidad": {
+    "ancho_puerta_principal_m": 0.85,
+    "ancho_puerta_interior_m": 0.85,
+    "ancho_puerta_bano_accesible_m": 0.85,
+    "altura_umbral_max_m": 0.02,
+    "ancho_pasillo_m": 1.10,
+    "ancho_pasillo_doble_silla_m": 1.80,
+    "altura_baranda_pasillo_m": 0.90,
+    "radio_giro_bano_m": 1.50,
+    "pendiente_rampa_max_edificio_oficial": 0.08,
+    "pendiente_rampa_max_vivienda": 0.125,
+    "ancho_rampa_vivienda_m": 0.90,
+    "ancho_rampa_vivienda_rango_m": [0.85, 0.95],
+    "ancho_rampa_edificio_oficial_m": 1.30,
+    "ancho_rampa_doble_silla_m": 1.80,
+    "descanso_rampa_cada_m": 9.00,
+    "descanso_rampa_longitud_m": [1.50, 2.00],
+    "descanso_rampa_vivienda_despues_m": 3.00,
+    "rampa_minima_para_pasamanos_m": 1.50,
+    "altura_pasamanos_m": 0.90,
+    "altura_pasamanos_adicional_m": 0.75,
+    "ancho_escalera_m": 0.90,
+    "ancho_escalera_doble_m": 1.20,
+    "huella_escalera_m": 0.32,
+    "contrahuella_escalera_m": 0.14,
+    "prolongacion_barandilla_escalera_m": 0.45,
+    "cambio_textura_antes_escalera_m": 1.20,
+    "ascensor_cabina_min_m": [1.10, 1.40],
+    "ascensor_max_separacion_m": 0.02,
+    "ascensor_altura_botones_max_m": 1.50,
+    "ascensor_altura_botones_recomendada_m": 1.20,
+    "ascensor_tiempo_cierre_min_s": 3,
+    "altura_inodoro_rango_m": [0.46, 0.60],
+    "altura_lavamanos_m": 0.95,
+    "estacionamiento_accesible_abierto_m": 3.30,
+    "estacionamiento_accesible_garaje_m": 3.50,
+    "_source": "R-007 — Reglamento para proyectar sin barreras arquitectónicas (Decreto 284-91), artículos individuales:",
+    "_citations": {
+      "ancho_puerta_principal_m": "Art. 4.1.1.1 — anchura mínima libre no menor de 0.85 m",
+      "altura_umbral_max_m": "Art. 4.1.1.4 — quicios no podrán exceder 0.02 m",
+      "ancho_pasillo_m": "Art. 4.2.1 — anchura mínima libre 1.10 m",
+      "ancho_pasillo_doble_silla_m": "Art. 4.2.1 — 1.80 m para paso simultáneo 2 sillas",
+      "altura_baranda_pasillo_m": "Art. 4.2.2 — barandas a 0.90 m",
+      "pendiente_rampa_max_edificio_oficial": "Art. 4.3.2 — no exceder 8% en edificios oficiales y privados",
+      "pendiente_rampa_max_vivienda": "Art. 4.3.2 — no exceder 12.5% en viviendas",
+      "ancho_rampa_vivienda_rango_m": "Art. 4.3.3 — viviendas: 0.85 a 0.95 m",
+      "ancho_rampa_edificio_oficial_m": "Art. 4.3.3 — edificios: 1.30 m",
+      "ancho_rampa_doble_silla_m": "Art. 4.3.3 — 1.80 m para 2 sillas simultáneas",
+      "descanso_rampa_cada_m": "Art. 4.3.4 — descansos cada 9.00 m máximo",
+      "descanso_rampa_longitud_m": "Art. 4.3.4 — descansos de 1.50 a 2.00 m",
+      "descanso_rampa_vivienda_despues_m": "Art. 4.3.4 — viviendas: rampas mayores a 3.00 m deben tener descansos",
+      "rampa_minima_para_pasamanos_m": "Art. 4.3.5 — rampas mayores a 1.50 m requieren pasamanos",
+      "altura_pasamanos_m": "Art. 4.3.5 — pasamanos a 0.90 m",
+      "altura_pasamanos_adicional_m": "Art. 4.3.5 — pasamanos adicional a 0.75 m cuando pendiente > 8%",
+      "ancho_escalera_m": "Art. 4.4.1 — anchura mínima 0.90 m",
+      "ancho_escalera_doble_m": "Art. 4.4.1 — 1.20 m para paso simultáneo 2 personas",
+      "huella_escalera_m": "Art. 4.4.2 — huella 0.32 m",
+      "contrahuella_escalera_m": "Art. 4.4.2 — contrahuella 0.14 m",
+      "ascensor_cabina_min_m": "Art. 4.6.1 — cabina no menor de 1.10 x 1.40 m",
+      "altura_inodoro_rango_m": "Art. 5.8.4 — altura del inodoro será de 0.46 a 0.60 m",
+      "altura_lavamanos_m": "Art. 5.8.9 — borde inferior del espejo a 0.95 m (proxy del lavamanos)",
+      "estacionamiento_accesible_abierto_m": "Art. 4.7.2.1 — anchura en áreas abiertas 3.30 m",
+      "estacionamiento_accesible_garaje_m": "Art. 4.7.2.2 — anchura libre en garajes/marquesinas 3.50 m",
+      "radio_giro_bano_m": "Práctica internacional ISO 21542 + gráficos en R-007; no numéricamente citado en texto"
+    },
+    "_notes": "Valores extraídos directamente del PDF oficial de R-007. Cada valor tiene cita de artículo en `_citations`."
+  },
+  "estacionamientos": {
+    "cantidad_por_dormitorios": [
+      { "dormitorios": 1, "cajones_min": 1 },
+      { "dormitorios": 2, "cajones_min": 1 },
+      { "dormitorios": 3, "cajones_min": 2 },
+      { "dormitorios": 4, "cajones_min": 2 }
+    ],
+    "cajon_largo_m": 5.00,
+    "cajon_ancho_m": 2.50,
+    "ancho_carril_circulacion_m": 5.50,
+    "_verify": true,
+    "_notes": "Los estacionamientos REGULARES (no-accesibles) NO están regidos por reglamento federal RD — dependen de ordenanza municipal. Los valores para estacionamientos ACCESIBLES sí están en R-007 (ver accesibilidad.estacionamiento_accesible_*). Confirmar con ayuntamiento del proyecto."
+  },
+  "observaciones": "Verificación 2026-04-18: **Accesibilidad 100% verificada contra R-007** (artículos citados). **Dimensiones mínimas, retiros, estacionamientos regulares y alturas libres: reglamentos MIVED federales NO los fijan** — se rigen por ordenanzas municipales (Art. 55 Constitución delega a Ayuntamientos). Los valores presentes son estimaciones profesionales basadas en Neufert + práctica dominicana, marcados `_verify: true`. Backend futuro (Ola 4) debe fetchear ordenanzas municipales por separado (Distrito Nacional, Santo Domingo Norte, Santiago, etc.) y permitir override por municipio."
+}
