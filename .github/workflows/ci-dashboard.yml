@@ -1,0 +1,20 @@
+name: dashboard
+
+on:
+  push:
+    branches: [main]
+    paths:
+      - "dashboard/**"
+      - ".github/workflows/ci-dashboard.yml"
+  pull_request:
+    paths:
+      - "dashboard/**"
+      - ".github/workflows/ci-dashboard.yml"
+
+jobs:
+  placeholder:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - name: Dashboard not yet scaffolded
+        run: echo "Dashboard CI will be wired up in Fase 4 (React + Vite)."

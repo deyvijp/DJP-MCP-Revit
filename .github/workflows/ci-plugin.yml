@@ -1,0 +1,32 @@
+name: plugin-csharp
+
+on:
+  push:
+    branches: [main]
+    paths:
+      - "plugin-csharp/**"
+      - ".github/workflows/ci-plugin.yml"
+  pull_request:
+    paths:
+      - "plugin-csharp/**"
+      - ".github/workflows/ci-plugin.yml"
+
+jobs:
+  build:
+    runs-on: windows-latest
+    strategy:
+      fail-fast: false
+      matrix:
+        revit: ["2024", "2025", "2026"]
+    defaults:
+      run:
+        working-directory: plugin-csharp
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-dotnet@v4
+        with:
+          dotnet-version: "8.0.x"
+      - name: Restore
+        run: dotnet restore DJPMCP.Plugin.csproj -p:RevitVersion=${{ matrix.revit }}
+      - name: Build
+        run: dotnet build DJPMCP.Plugin.csproj -c Release -p:RevitVersion=${{ matrix.revit }} --no-restore

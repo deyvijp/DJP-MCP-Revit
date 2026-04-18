@@ -1,0 +1,32 @@
+name: orchestrator
+
+on:
+  push:
+    branches: [main]
+    paths:
+      - "orchestrator/**"
+      - ".github/workflows/ci-orchestrator.yml"
+  pull_request:
+    paths:
+      - "orchestrator/**"
+      - ".github/workflows/ci-orchestrator.yml"
+
+jobs:
+  test:
+    runs-on: ubuntu-latest
+    defaults:
+      run:
+        working-directory: orchestrator
+    steps:
+      - uses: actions/checkout@v4
+      - uses: astral-sh/setup-uv@v3
+        with:
+          python-version: "3.12"
+      - name: Install deps
+        run: uv sync --extra dev
+      - name: Ruff
+        run: uv run ruff check src/ tests/
+      - name: Mypy
+        run: uv run mypy src/
+      - name: Pytest
+        run: uv run pytest -q
