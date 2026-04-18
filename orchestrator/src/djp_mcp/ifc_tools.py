@@ -28,6 +28,7 @@ import ifcopenshell.util.element
 from fastmcp import Context, FastMCP
 
 from djp_mcp.ifc_builder import PlanSpec, build_plan
+from djp_mcp.ifc_renderer import render_plan_png
 
 # Mirrors the revit_odoo_map.yaml categories mapping — kept here so a Fase 1
 # reviewer can see the full IFC → budget contract in one file. When the YAML
@@ -221,4 +222,38 @@ def register_ifc_tools(mcp: FastMCP) -> None:
             )
 
         result = build_plan(spec, output_path)
+        return result.to_dict()
+
+    @mcp.tool(name="revit_render_plan_png")
+    async def revit_render_plan_png_tool(
+        ifc_path: str,
+        output_png_path: str | None = None,
+        title: str | None = None,
+        show_labels: bool = True,
+        show_dimensions: bool = True,
+        dpi: int = 120,
+        ctx: Context | None = None,
+    ) -> dict[str, Any]:
+        """Render a top-down floor-plan PNG from an IFC file.
+
+        Use when no BIM viewer is installed: the caller gets back a PNG path
+        showing slab outline, wall footprints, labels, and bounding
+        dimensions. Pairs with `revit_create_plan_rectangle` — generate a
+        plan, then render it to eyeball the result.
+        """
+        if output_png_path is None:
+            stem = Path(ifc_path).stem
+            output_png_path = str(
+                Path(tempfile.gettempdir()) / "djp-mcp-plans" / f"{stem}.png"
+            )
+        if ctx is not None:
+            await ctx.info(f"render_plan_png {ifc_path} → {output_png_path}")
+        result = render_plan_png(
+            ifc_path,
+            output_png_path,
+            title=title,
+            show_labels=show_labels,
+            show_dimensions=show_dimensions,
+            dpi=dpi,
+        )
         return result.to_dict()
