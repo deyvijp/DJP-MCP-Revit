@@ -1,0 +1,11 @@
+<?xml version="1.0" encoding="utf-8"?>
+<RevitAddIns>
+  <AddIn Type="Application">
+    <Name>DJP MCP</Name>
+    <Assembly>DJPMCP.Plugin.dll</Assembly>
+    <AddInId>c9c5a2a1-1234-4a1b-9c1f-djpmcprevit01</AddInId>
+    <FullClassName>DJPMCP.Plugin.Addin.DjpApplication</FullClassName>
+    <VendorId>DJP</VendorId>
+    <VendorDescription>DeyviJP — https://github.com/deyvijp/DJP-MCP-Revit</VendorDescription>
+  </AddIn>
+</RevitAddIns>
