@@ -1,0 +1,160 @@
+"""IFC-based BOQ extraction — Linux-native path that does NOT require Revit.
+
+Why this exists: Revit runs only on Windows, but IFC (exported from Revit once)
+can be processed anywhere. Every tool here mirrors the data contract the C#
+plugin will eventually return, so downstream code (QA validator, Odoo sync)
+can't tell the difference between "read via IFC on Linux" and "read via Revit
+plugin on Windows".
+
+Data contract for a BOQ line:
+    {
+        "uid": str,           # IFC GlobalId (stable) — stand-in for Revit UniqueId
+        "category": str,      # IfcWall / IfcSlab / IfcDoor / IfcWindow / ...
+        "name": str,
+        "level": str | None,  # BuildingStorey name (Revit Level equivalent)
+        "quantity": float,
+        "unit": str,          # "m2" | "m3" | "units" | "m"
+    }
+"""
+
+from __future__ import annotations
+
+from pathlib import Path
+from typing import Any
+
+import ifcopenshell
+import ifcopenshell.util.element
+from fastmcp import Context, FastMCP
+
+# Mirrors the revit_odoo_map.yaml categories mapping — kept here so a Fase 1
+# reviewer can see the full IFC → budget contract in one file. When the YAML
+# loader lands it will replace this dict.
+_QUANTITY_SOURCE: dict[str, tuple[str, str]] = {
+    "IfcWall":        ("NetSideArea",    "m2"),
+    "IfcWallStandardCase": ("NetSideArea", "m2"),
+    "IfcSlab":        ("NetArea",        "m2"),
+    "IfcDoor":        ("COUNT",          "units"),
+    "IfcWindow":      ("COUNT",          "units"),
+    "IfcColumn":      ("Length",         "m"),
+    "IfcBeam":        ("Length",         "m"),
+}
+
+
+def _storey_of(element: Any) -> str | None:
+    """Return the BuildingStorey name containing `element`, or None."""
+    container = ifcopenshell.util.element.get_container(element)
+    if container is None:
+        return None
+    if container.is_a("IfcBuildingStorey"):
+        return container.Name
+    # Element sits in a Space/Building — walk up.
+    parent = ifcopenshell.util.element.get_container(container)
+    if parent is not None and parent.is_a("IfcBuildingStorey"):
+        return parent.Name
+    return None
+
+
+def _quantity_for(element: Any, quantity_name: str) -> float | None:
+    """Look up a BaseQuantity on the element via its Qto_* property set."""
+    psets = ifcopenshell.util.element.get_psets(element, qtos_only=True)
+    for qto in psets.values():
+        if quantity_name in qto:
+            value = qto[quantity_name]
+            if isinstance(value, (int, float)):
+                return float(value)
+    return None
+
+
+def extract_boq(ifc_path: str | Path, level: str | None = None) -> dict[str, Any]:
+    """Read an IFC file and return BOQ lines + a per-category summary.
+
+    Args:
+        ifc_path: Path to the .ifc file.
+        level: If provided, only elements on this BuildingStorey are returned.
+    """
+    path = Path(ifc_path)
+    if not path.is_file():
+        raise FileNotFoundError(f"IFC not found: {path}")
+
+    model = ifcopenshell.open(str(path))
+
+    lines: list[dict[str, Any]] = []
+    counts: dict[str, int] = {}
+
+    for ifc_class, (quantity_name, unit) in _QUANTITY_SOURCE.items():
+        for element in model.by_type(ifc_class):
+            storey = _storey_of(element)
+            if level is not None and storey != level:
+                continue
+
+            if quantity_name == "COUNT":
+                qty: float = 1.0
+            else:
+                found = _quantity_for(element, quantity_name)
+                qty = found if found is not None else 0.0
+
+            lines.append(
+                {
+                    "uid": element.GlobalId,
+                    "category": ifc_class,
+                    "name": element.Name or "",
+                    "level": storey,
+                    "quantity": round(qty, 4),
+                    "unit": unit,
+                }
+            )
+            counts[ifc_class] = counts.get(ifc_class, 0) + 1
+
+    return {
+        "source": "ifc",
+        "ifc_schema": model.schema,
+        "file": str(path),
+        "level_filter": level,
+        "summary": counts,
+        "lines": lines,
+    }
+
+
+def register_ifc_tools(mcp: FastMCP) -> None:
+    """Register the revit_* IFC-backed tools on `mcp`.
+
+    Registered unconditionally (not dev-only) because IFC reads are safe:
+    no writes to Revit, no writes to Odoo, no external side effects.
+    """
+
+    @mcp.tool(name="revit_extract_ifc_boq")
+    async def revit_extract_ifc_boq(
+        ifc_path: str,
+        level: str | None = None,
+        ctx: Context | None = None,
+    ) -> dict[str, Any]:
+        """Extract a bill-of-quantities (BOQ) from an IFC file exported from Revit.
+
+        Use this when Revit is not reachable (Linux dev) or when you want a
+        deterministic baseline against a frozen IFC export. The output matches
+        the contract that `revit_extract_boq` (plugin-backed) will return.
+        """
+        if ctx is not None:
+            await ctx.info(f"extract_ifc_boq: {ifc_path} level={level}")
+        return extract_boq(ifc_path, level=level)
+
+    @mcp.tool(name="revit_extract_ifc_boq_sample")
+    async def revit_extract_ifc_boq_sample(
+        level: str | None = None,
+        ctx: Context | None = None,
+    ) -> dict[str, Any]:
+        """Run BOQ extraction against the bundled fixture `sample_house.ifc`.
+
+        Zero-config smoke test: proves the BOQ pipeline end-to-end without the
+        caller needing their own IFC file. Useful from Claude Code when
+        validating that the orchestrator loaded correctly.
+        """
+        fixture = (
+            Path(__file__).resolve().parents[2]
+            / "tests"
+            / "fixtures"
+            / "sample_house.ifc"
+        )
+        if ctx is not None:
+            await ctx.info(f"extract_ifc_boq_sample fixture={fixture}")
+        return extract_boq(fixture, level=level)

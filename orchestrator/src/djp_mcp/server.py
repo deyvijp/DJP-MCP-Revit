@@ -23,6 +23,7 @@ from fastmcp import FastMCP
 
 from djp_mcp import __version__
 from djp_mcp.dev_tools import register_dev_tools
+from djp_mcp.ifc_tools import register_ifc_tools
 from djp_mcp.revit_client import RevitClient
 
 log = logging.getLogger("djp_mcp")
@@ -42,6 +43,10 @@ def build_server(*, dev: bool, revit_ws_url: str, revit_token: str | None) -> Fa
     # keeps its own reference). FastMCP has no mcp.state dict; share state via closures
     # or lifespan context managers — see docs/decisions for the pattern we settled on.
     revit = RevitClient(url=revit_ws_url, token=revit_token)
+
+    # IFC-backed tools are safe read-only; always available so the Linux dev
+    # flow works even when --dev is off.
+    register_ifc_tools(mcp)
 
     if dev:
         register_dev_tools(mcp, revit)
