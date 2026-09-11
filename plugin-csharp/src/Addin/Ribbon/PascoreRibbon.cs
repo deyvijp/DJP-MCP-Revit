@@ -1,55 +1,103 @@
 using System;
 using System.Reflection;
 using Autodesk.Revit.UI;
+using DJPMCP.Plugin.Addin.Cotas;
 
 namespace DJPMCP.Plugin.Addin.Ribbon;
 
 /// <summary>
-///   Builds the PASCORE tab on the Revit ribbon.
+///   Construye la pestaña Pascore en la cinta de Revit.
 ///
-///   Revit composes the ribbon once, during <c>OnStartup</c>: there is no API to
-///   add a tab or a button to a running session. Anything that must appear
-///   without restarting Revit therefore has to live *inside* a panel whose
-///   content is refreshed at runtime, not as a new ribbon button.
+///   Revit compone la cinta una sola vez, durante <c>OnStartup</c>: no hay API
+///   para añadir una pestaña o un botón a una sesión ya arrancada. Lo que deba
+///   aparecer sin reiniciar Revit tiene que vivir *dentro* de un panel acoplable
+///   cuyo contenido se refresque en caliente, no como un botón nuevo de la cinta.
 ///
-///   That is why the tab stays deliberately small: a few stable entry points
-///   here, and the catalogue of tools served from the orchestrator inside the
-///   dockable panel.
+///   Por eso la pestaña se mantiene corta a propósito: unos pocos puntos de
+///   entrada estables aquí, y el catálogo de herramientas servido desde el
+///   orquestador dentro del panel de chat.
 /// </summary>
 internal static class PascoreRibbon
 {
-    private const string TabName = "PASCORE";
+    private const string Pestana = "Pascore";
 
     public static void Build(UIControlledApplication application)
     {
         try
         {
-            application.CreateRibbonTab(TabName);
+            application.CreateRibbonTab(Pestana);
         }
         catch (Autodesk.Revit.Exceptions.ArgumentException)
         {
-            // Tab already exists (another add-in instance, or a reload). Fine.
+            // La pestaña ya existe (otra instancia del addin, o una recarga). Bien así.
         }
 
-        var assemblyPath = Assembly.GetExecutingAssembly().Location;
-        var anotacion = application.CreateRibbonPanel(TabName, "Anotación");
+        var ensamblado = Assembly.GetExecutingAssembly().Location;
+        var panel = application.CreateRibbonPanel(Pestana, "Cotas y medidas");
 
-        var acotar = new PushButtonData(
-            "PascoreAcotarSeleccion",
-            "Acotar\nselección",
-            assemblyPath,
-            typeof(AcotarSeleccionCommand).FullName)
+        // Botón dividido: la mitad grande hace lo más frecuente —las tres cadenas—
+        // y la flecha ofrece cada cadena por separado para los casos sueltos.
+        var acotar = panel.AddItem(new SplitButtonData("PascoreAcotar", "Acotar")) as SplitButton;
+        if (acotar is not null)
         {
-            ToolTip = "Acota los muros seleccionados",
-            LongDescription =
-                "Crea las cadenas de cotas de los muros que tengas seleccionados: " +
-                "una horizontal y una vertical, apoyadas en las caras reales de los " +
-                "muros, así que la cota se actualiza sola si mueves un muro.\n\n" +
-                "Selecciona los muros y pulsa el botón. La cota se sitúa fuera del " +
-                "conjunto, a una distancia proporcional a la escala de la vista.",
-        };
+            acotar.AddPushButton(new PushButtonData(
+                "PascoreAcotarPlanta", "Acotar\nplanta", ensamblado, typeof(AcotarPlantaCommand).FullName)
+            {
+                ToolTip = "Las tres cadenas: huecos, paños y general",
+                LongDescription =
+                    "Dibuja el acotado completo de la planta: la cadena de huecos pegada al dibujo, " +
+                    "la de paños encima y la medida general por fuera, en el eje horizontal y en el vertical.\n\n" +
+                    "Sin nada seleccionado acota la planta entera; con muros seleccionados, solo esos.\n\n" +
+                    "Las cotas se apoyan en las caras reales de los muros, así que se actualizan solas si " +
+                    "mueves un muro. Volver a pulsar sustituye las cadenas anteriores en vez de duplicarlas, " +
+                    "y un solo Ctrl+Z lo deshace todo.",
+            });
 
-        anotacion.AddItem(acotar);
-        Logger.Info("PASCORE ribbon tab created.");
+            acotar.AddPushButton(new PushButtonData(
+                "PascoreAcotarHuecos", "Solo\nhuecos", ensamblado, typeof(AcotarHuecosCommand).FullName)
+            {
+                ToolTip = "Una sola cadena con paños, testas y mochetas de los huecos",
+                LongDescription =
+                    "La cadena más pegada al dibujo: incluye las mochetas de puertas y ventanas, " +
+                    "que es lo que necesita el albañil para replantear los huecos.",
+            });
+
+            acotar.AddPushButton(new PushButtonData(
+                "PascoreAcotarPanos", "Solo\npaños", ensamblado, typeof(AcotarPanosCommand).FullName)
+            {
+                ToolTip = "Una sola cadena con los cuerpos de muro, sin huecos",
+                LongDescription =
+                    "Mide de paño a paño ignorando puertas y ventanas. Es la cadena que se lee " +
+                    "para comprobar las luces de las estancias.",
+            });
+
+            acotar.AddPushButton(new PushButtonData(
+                "PascoreAcotarGeneral", "Solo\ngeneral", ensamblado, typeof(AcotarGeneralCommand).FullName)
+            {
+                ToolTip = "Una única medida de extremo a extremo en cada eje",
+                LongDescription = "La medida exterior total del conjunto, sin cadenas intermedias.",
+            });
+        }
+
+        panel.AddSeparator();
+
+        panel.AddStackedItems(
+            new PushButtonData("PascoreMedir", "Medir", ensamblado, typeof(MedirCommand).FullName)
+            {
+                ToolTip = "Mide la selección sin crear nada",
+                LongDescription =
+                    "Resume lo que tengas seleccionado: metros de muro, área y perímetro de habitaciones, " +
+                    "recuento de puertas y ventanas, y la distancia entre dos elementos.\n\n" +
+                    "No modifica el modelo.",
+            },
+            new PushButtonData("PascoreLimpiarCotas", "Limpiar", ensamblado, typeof(LimpiarCotasCommand).FullName)
+            {
+                ToolTip = "Borra de esta vista las cotas creadas por Pascore",
+                LongDescription =
+                    "Retira las cotas del tipo «Pascore» de la vista activa. " +
+                    "Las cotas que hayas puesto a mano no se tocan.",
+            });
+
+        Logger.Info("Pestaña Pascore creada en la cinta.");
     }
 }
