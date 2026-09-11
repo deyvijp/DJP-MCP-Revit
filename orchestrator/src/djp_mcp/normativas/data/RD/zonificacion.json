@@ -1,0 +1,89 @@
+{
+  "country_code": "RD",
+  "version": "2026-04-20",
+  "source": "Neufert + práctica arquitectónica residencial RD",
+  "description": "Zonificación funcional: social, servicio, privada. Evita conexiones directas incompatibles.",
+  "zones": {
+    "social": {
+      "description": "Recibe visitas, convivencia familiar, actividades con ruido",
+      "rooms": ["sala_estar", "comedor", "terraza", "recibidor", "jardin"],
+      "noise_level": "high",
+      "privacy_level": "low"
+    },
+    "servicio": {
+      "description": "Funciones de servicio, humos, ruido de electrodomésticos",
+      "rooms": ["cocina", "lavanderia", "despensa", "habitacion_servicio", "cuarto_utiles", "garaje"],
+      "noise_level": "medium_high",
+      "privacy_level": "low"
+    },
+    "privada": {
+      "description": "Descanso, intimidad, silencio",
+      "rooms": ["dormitorio_principal", "dormitorio_secundario", "bano_principal", "bano_secundario", "vestidor", "office", "estudio"],
+      "noise_level": "low",
+      "privacy_level": "high"
+    },
+    "circulacion": {
+      "description": "Transiciones entre zonas; buffer de ruido y privacidad",
+      "rooms": ["pasillo", "hall", "vestibulo", "escalera", "foyer"],
+      "noise_level": "medium",
+      "privacy_level": "medium"
+    }
+  },
+  "room_to_zone": {
+    "sala_estar": "social",
+    "comedor": "social",
+    "terraza": "social",
+    "recibidor": "social",
+    "foyer": "social",
+    "cocina": "servicio",
+    "lavanderia": "servicio",
+    "despensa": "servicio",
+    "habitacion_servicio": "servicio",
+    "garaje": "servicio",
+    "dormitorio_principal": "privada",
+    "dormitorio_secundario": "privada",
+    "bano_completo": "privada",
+    "bano_medio_toilette": "social",
+    "bano_accesible_R007": "privada",
+    "vestidor": "privada",
+    "office": "privada",
+    "estudio": "privada",
+    "pasillo": "circulacion",
+    "hall": "circulacion",
+    "vestibulo": "circulacion",
+    "escalera": "circulacion"
+  },
+  "transition_rules": {
+    "privada_to_social_direct": {
+      "allowed": false,
+      "why": "Puerta de habitación NUNCA abre directo a sala; rompe privacidad y expone al visitante al dormitorio.",
+      "required_transition": ["pasillo", "hall", "vestibulo"],
+      "min_transition_depth_m": 1.20,
+      "example_violation": "Dormitorio 2 tiene su puerta dando directo a Sala Estar"
+    },
+    "privada_to_servicio_direct": {
+      "allowed": "case_by_case",
+      "why": "Habitación de servicio puede abrir al área de servicio; dormitorio principal NO debería",
+      "exception": "Suite master → vestidor → lavandería propia es aceptable si privacidad se mantiene"
+    },
+    "social_to_servicio": {
+      "allowed": true,
+      "why": "Comedor → cocina es natural (flujo de comida); sala → terraza también",
+      "acoustic_barrier_recommended": "Cocina cerrada en casas >150m² para aislar ruido electrodomésticos"
+    },
+    "servicio_to_privada_direct": {
+      "allowed": false,
+      "why": "Cocina → dormitorio directo = olores + ruido + no higiénico",
+      "required_transition": ["pasillo"]
+    },
+    "bano_medio_position": {
+      "rule": "Toilette (baño medio) debe estar en zona social pero NO visible desde el comedor",
+      "why": "Acceso para visitas sin cruzar zona privada, pero discreto"
+    }
+  },
+  "bathroom_private_rule": {
+    "en_suite": "bano_completo pegado a dormitorio_principal — permitido",
+    "compartido": "bano_completo en pasillo entre 2+ dormitorios — permitido si sirve ≥2 habitaciones",
+    "forbidden": "bano_completo accesible desde sala_estar directo"
+  }
+}

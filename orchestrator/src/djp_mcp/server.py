@@ -22,10 +22,32 @@ from typing import Literal
 from fastmcp import FastMCP
 
 from djp_mcp import __version__
+from djp_mcp.annotation_tools import register_annotation_tools
 from djp_mcp.architecture_tools import register_architecture_tools
+from djp_mcp.batch_tools import register_batch_tools
+from djp_mcp.common_tools import (
+    register_common_tools,
+    register_discovery_resources,
+    register_normativa_resources,
+)
 from djp_mcp.dev_tools import register_dev_tools
+from djp_mcp.elevations_tools import register_elevation_tools
+from djp_mcp.habitability_tools import register_habitability_tools
 from djp_mcp.ifc_tools import register_ifc_tools
+from djp_mcp.materials_tools import register_materials_tools
+from djp_mcp.odoo_budget_tools import register_odoo_budget_tools
+from djp_mcp.primitives_tools import (
+    register_bedroom_tools,
+    register_house_tools,
+    register_primitive_tools,
+)
+from djp_mcp.query_tools import register_modify_tools, register_query_tools
 from djp_mcp.revit_client import RevitClient
+from djp_mcp.roof_tools import register_roof_tools
+from djp_mcp.schedules_tools import register_schedules_tools
+from djp_mcp.sections_tools import register_section_tools
+from djp_mcp.sheets_tools import register_sheets_tools
+from djp_mcp.validator_tools import register_validator_tools
 
 log = logging.getLogger("djp_mcp")
 
@@ -51,6 +73,46 @@ def build_server(*, dev: bool, revit_ws_url: str, revit_token: str | None) -> Fa
 
     # Real Revit writes — always available; dry-run by default at the tool layer.
     register_architecture_tools(mcp, revit)
+    register_query_tools(mcp, revit)
+    register_modify_tools(mcp, revit)
+
+    # Odoo-inspired generic pivot + discovery Resources (see
+    # docs/decisions/2026-04-19-odoo-mcp-pattern.md). Always-on because
+    # they are read-only / pass-through and cheap in tokens.
+    register_common_tools(mcp, revit)
+    register_discovery_resources(mcp, revit)
+    register_normativa_resources(mcp)
+
+    # Batch operations — multiple ops in one Revit Transaction.
+    register_batch_tools(mcp, revit)
+
+    # High-level primitives — "create bathroom / bedroom" with built-in
+    # wet-wall principle, door-opens-outward, Neufert clearances, etc.
+    # Turn a single LLM tool call into a full, normativa-compliant layout.
+    register_primitive_tools(mcp, revit)
+    register_bedroom_tools(mcp, revit)
+    register_house_tools(mcp)
+
+    # Skill validators — bioclimática, zonificación, adyacencias, estructural.
+    # Each is a pure function over Normativa; exposed so the LLM can verify
+    # proposed placements *before* committing to Revit.
+    register_validator_tools(mcp)
+
+    # Habitability audit — full room walkthrough test (area, light, clearances).
+    register_habitability_tools(mcp, revit)
+
+    # 10-agents merge: documentation + budget + structural extras.
+    register_schedules_tools(mcp, revit)
+    register_sheets_tools(mcp, revit)
+    register_elevation_tools(mcp, revit)
+    register_section_tools(mcp, revit)
+    register_roof_tools(mcp, revit)
+    register_materials_tools(mcp, revit)
+    register_odoo_budget_tools(mcp, revit)
+
+    # Smart annotations — labels placed in clear zones (no overlap with walls
+    # or furniture). Includes audit tool for misplaced text.
+    register_annotation_tools(mcp, revit)
 
     if dev:
         register_dev_tools(mcp, revit)

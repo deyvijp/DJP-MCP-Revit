@@ -59,18 +59,29 @@ def register_architecture_tools(mcp: FastMCP, revit: RevitClient) -> None:
             f"revit_create_wall apply={apply} "
             f"start=({start_x},{start_y}) end=({end_x},{end_y}) h={height_m}m"
         )
+        _connect_hint = (
+            "Ensure Revit is open with the DJP plugin loaded and a document active."
+        )
         try:
             result = await revit.call("Architecture.CreateWall", payload)
         except RevitAuthError as exc:
-            return {"ok": False, "reason": "auth failed", "hint": str(exc)}
+            return {
+                "ok": False,
+                "reason": "auth failed",
+                "hint": f"{exc}. {_connect_hint}",
+            }
         except RevitNotConnectedError as exc:
             return {
                 "ok": False,
                 "reason": str(exc),
-                "hint": "Abrí Revit con el plugin DJP cargado y un documento activo.",
+                "hint": _connect_hint,
             }
         except RevitCommandError as exc:
-            return {"ok": False, "reason": exc.code, "hint": exc.message}
+            return {
+                "ok": False,
+                "reason": exc.code,
+                "hint": f"{exc.message}. {_connect_hint}",
+            }
         return {"ok": True, **result}
 
     @mcp.tool(name="revit_create_room")
@@ -124,6 +135,53 @@ def register_architecture_tools(mcp: FastMCP, revit: RevitClient) -> None:
         await ctx.info(f"revit_create_text_note apply={apply} text='{text}' at=({x},{y})")
         try:
             result = await revit.call("Annotation.CreateTextNote", payload)
+        except RevitAuthError as exc:
+            return {"ok": False, "reason": "auth failed", "hint": str(exc)}
+        except RevitNotConnectedError as exc:
+            return {"ok": False, "reason": str(exc)}
+        except RevitCommandError as exc:
+            return {"ok": False, "reason": exc.code, "hint": exc.message}
+        return {"ok": True, **result}
+
+    @mcp.tool(name="revit_list_door_types")
+    async def list_door_types(ctx: Context) -> dict[str, Any]:
+        """List door FamilySymbols loaded in the active document."""
+        await ctx.info("revit_list_door_types")
+        try:
+            return await revit.call("Query.ListDoorTypes", {})
+        except RevitAuthError as exc:
+            return {"ok": False, "reason": "auth failed", "hint": str(exc)}
+        except RevitNotConnectedError as exc:
+            return {"ok": False, "reason": str(exc)}
+        except RevitCommandError as exc:
+            return {"ok": False, "reason": exc.code, "hint": exc.message}
+
+    @mcp.tool(name="revit_create_door")
+    async def create_door(
+        ctx: Context,
+        wall_id: Annotated[int, Field(description="Host wall element id.")],
+        offset_m: Annotated[
+            float,
+            Field(ge=0, description="Offset from wall start in meters (center of door)."),
+        ],
+        type_name: Annotated[
+            str | None,
+            Field(description="Door type name; defaults to the first available."),
+        ] = None,
+        apply: Annotated[
+            bool, Field(description="Set True to commit. Defaults to dry-run preview.")
+        ] = False,
+    ) -> dict[str, Any]:
+        """Place a door hosted on a wall at given offset from wall start."""
+        payload = {
+            "wall_id": wall_id,
+            "offset_m": offset_m,
+            "type_name": type_name,
+            "dry_run": not apply,
+        }
+        await ctx.info(f"revit_create_door apply={apply} wall={wall_id} offset={offset_m}m")
+        try:
+            result = await revit.call("Architecture.CreateDoor", payload)
         except RevitAuthError as exc:
             return {"ok": False, "reason": "auth failed", "hint": str(exc)}
         except RevitNotConnectedError as exc:

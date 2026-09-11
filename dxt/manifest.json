@@ -1,0 +1,107 @@
+{
+  "dxt_version": "0.1",
+  "name": "djp-revit",
+  "display_name": "DJP-MCP Revit + Odoo",
+  "version": "0.0.3",
+  "description": "MCP bidireccional Autodesk Revit ↔ Odoo 18. Primitivas arquitectónicas, normativas RD, plan reader IFC.",
+  "long_description": "Bridge entre Autodesk Revit (via plugin .addin WebSocket) y Odoo 18. Diseñado para arquitectos en República Dominicana: expone ~30 tools para crear muros, puertas, ventanas, habitaciones, baños; validar normativas (R-007/R-022/R-008); sincronizar BOQ a Odoo; y leer planos IFC/raster.",
+  "author": {
+    "name": "Deyvi JP",
+    "email": "deyvideveloper@gmail.com"
+  },
+  "license": "MIT",
+  "keywords": ["revit", "bim", "architecture", "odoo", "erp", "dominican-republic", "ifc"],
+  "homepage": "https://github.com/DeyviJP/DJP-MCP-Revit",
+  "icon": "icon.png",
+  "server": {
+    "type": "binary",
+    "entry_point": "wsl.exe",
+    "mcp_config": {
+      "command": "wsl.exe",
+      "args": [
+        "-d",
+        "${user_config.wsl_distro}",
+        "--",
+        "${user_config.uv_path}",
+        "run",
+        "--directory",
+        "${user_config.orchestrator_path}",
+        "python",
+        "-m",
+        "djp_mcp.server",
+        "--transport",
+        "stdio",
+        "--dev"
+      ],
+      "env": {
+        "DJP_REVIT_WS_URL": "${user_config.revit_ws_url}",
+        "DJP_REVIT_WS_TOKEN": "${user_config.revit_ws_token}",
+        "DJP_LOG_LEVEL": "${user_config.log_level}",
+        "DJP_EMIT_MODE": "compact",
+        "WSLENV": "DJP_REVIT_WS_URL:DJP_REVIT_WS_TOKEN:DJP_LOG_LEVEL:DJP_EMIT_MODE"
+      }
+    }
+  },
+  "user_config": {
+    "wsl_distro": {
+      "type": "string",
+      "title": "Distro WSL",
+      "description": "Nombre de la distro WSL donde corre el orchestrator. Listar con: wsl -l -v",
+      "default": "Ubuntu-24.04",
+      "required": true
+    },
+    "uv_path": {
+      "type": "string",
+      "title": "Ruta al binario uv (dentro de WSL)",
+      "description": "Ruta absoluta al comando uv. Verificar con: wsl -d <distro> -- which uv",
+      "default": "/home/deyvijp/.local/bin/uv",
+      "required": true
+    },
+    "orchestrator_path": {
+      "type": "string",
+      "title": "Ruta al proyecto orchestrator (dentro de WSL)",
+      "description": "Carpeta que contiene el pyproject.toml del FastMCP server.",
+      "default": "/opt/dev-arquitectura/DJP-MCP-Revit/orchestrator",
+      "required": true
+    },
+    "revit_ws_url": {
+      "type": "string",
+      "title": "URL del plugin Revit (desde WSL)",
+      "description": "ws:// al plugin DJP-MCP cargado en Revit. Desde WSL el host Windows no es 127.0.0.1; usar la IP Windows (ej. 192.168.5.4) o el mirrored mode de WSL 2.",
+      "default": "ws://192.168.5.4:17820",
+      "required": true
+    },
+    "revit_ws_token": {
+      "type": "string",
+      "title": "Revit Bridge Token",
+      "description": "Token generado por install/windows-prep.ps1 al configurar el plugin. Ver env user Windows DJP_REVIT_WS_TOKEN.",
+      "required": true,
+      "sensitive": true
+    },
+    "log_level": {
+      "type": "string",
+      "title": "Nivel de logging",
+      "description": "DEBUG / INFO / WARNING / ERROR",
+      "default": "INFO",
+      "required": false
+    }
+  },
+  "tools": [
+    {"name": "dev_ping_revit", "description": "Ping al plugin Revit (health)."},
+    {"name": "revit_propose_bedroom", "description": "Plan dormitorio con cabecera/closet/cama auto."},
+    {"name": "revit_apply_bedroom", "description": "Construye dormitorio completo en 1 call."},
+    {"name": "revit_propose_bathroom", "description": "Plan baño con wet-wall + clearances R-008."},
+    {"name": "revit_apply_bathroom", "description": "Construye baño completo en 1 call."},
+    {"name": "revit_create_elevations", "description": "4 fachadas en 1 call."},
+    {"name": "revit_create_section", "description": "Corte longitudinal/transversal."},
+    {"name": "revit_create_sheet", "description": "Crear plano con title block."},
+    {"name": "revit_create_schedule", "description": "Schedule de doors/windows/walls."},
+    {"name": "revit_compute_material_takeoff", "description": "BOQ con costos RD."},
+    {"name": "odoo_upsert_budget", "description": "Sync presupuesto a Odoo (dry-run + ITBIS)."},
+    {"name": "validate_plan_measurements", "description": "Auditoría completa R-008/R-022/Neufert."}
+  ],
+  "compatibility": {
+    "claude_desktop": ">=1.2.0",
+    "platforms": ["win32"]
+  }
+}

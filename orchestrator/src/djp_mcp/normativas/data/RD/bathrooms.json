@@ -1,0 +1,74 @@
+{
+  "country_code": "RD",
+  "version": "2026-04-20",
+  "source": "MIVED R-008 + Neufert + práctica RD",
+  "fixture_clearances": {
+    "inodoro": {
+      "min_front_m": 0.60,
+      "typical_front_m": 0.75,
+      "min_side_m": 0.20,
+      "typical_side_m": 0.30,
+      "standard_width_m": 0.40,
+      "standard_depth_m": 0.70,
+      "notes": "Frente 0.75 m ideal, 0.60 m absoluto. Lados 0.30 m ideales (permite colgar portarrollos)."
+    },
+    "inodoro_accesible_R007": {
+      "min_front_m": 0.75,
+      "min_side_access_m": 0.80,
+      "transfer_side_m": 1.20,
+      "notes": "Un lado debe tener 1.20 m para transferencia silla-ruedas → inodoro."
+    },
+    "lavabo": {
+      "min_front_m": 0.70,
+      "typical_front_m": 0.90,
+      "rotation_radius_m": 0.90,
+      "height_m": 0.85,
+      "height_accessible_R007_m": 0.80,
+      "notes": "Radio giro 0.90 m permite agacharse y girar para alcanzar toallas."
+    },
+    "ducha_pan": {
+      "min_interior_m": [0.80, 0.80],
+      "typical_interior_m": [0.90, 0.90],
+      "accessible_R007_m": [1.50, 1.50],
+      "access_clearance_m": 0.80,
+      "notes": "0.80 × 0.80 funcional. 0.90 × 0.90 cómodo. Ducha accesible sin pérdida de nivel (piso continuo)."
+    },
+    "bañera": {
+      "typical_dims_m": [1.70, 0.80],
+      "access_clearance_m": 0.80,
+      "notes": "Para baños master o accesible (con asiento de transferencia)."
+    }
+  },
+  "wet_wall_principle": {
+    "description": "Concentrar todos los sanitarios contra UNA sola pared ('pared húmeda') minimiza tendido de cañerías.",
+    "benefits": [
+      "Menor metraje de tubería",
+      "Un solo muro a impermeabilizar en altura completa",
+      "Acceso único para mantenimiento"
+    ],
+    "exceptions": "Baños master grandes pueden tener dos paredes húmedas (ducha+bañera en una, inodoro+lavabo en otra)."
+  },
+  "ventilation": {
+    "natural": {
+      "min_ratio": 0.10,
+      "recommended_tropical_ratio": 0.15,
+      "window_types_rd": [
+        "Celosía (louver) fija — ventila 24/7, estándar RD",
+        "Ventana con contraventana — privacidad controlable",
+        "Ventana corrediza alta — sin invasión espacio exterior"
+      ],
+      "min_sill_m": 1.60,
+      "notes": "Sill 1.60 m da privacidad sobre lavabo (altura 0.85 m) y estatura promedio visitante."
+    },
+    "mechanical": {
+      "min_flow_rate_m3_h": 25,
+      "typical_flow_rate_m3_h": 50,
+      "notes": "Extractor obligatorio si no hay ventana natural (R-022). Flujo ≥25 m³/h por baño."
+    }
+  },
+  "wall_thickness_bathroom": {
+    "perimeter_cm": 15,
+    "stall_partition_cm": 10,
+    "notes": "Perimeter 15 cm para albergar ductos plomería. Stall ducha 10 cm partición impermeabilizada."
+  }
+}

@@ -1,0 +1,128 @@
+{
+  "country_code": "RD",
+  "version": "2026-04-20",
+  "source": "Neufert + R-022 + práctica constructiva residencial RD",
+  "description": "Reglas funcionales de distribución: dónde va cada elemento y por qué.",
+  "bathroom_completo": {
+    "wet_wall_principle": {
+      "rule": "Concentrar inodoro + lavabo + ducha contra UNA sola pared (la 'pared húmeda').",
+      "why": "Minimiza tendido de cañerías, impermeabilización localizada, acceso único para mantenimiento.",
+      "pick_wet_wall": "La pared más larga que NO contiene la puerta de entrada NI la ventana principal."
+    },
+    "fixture_order_along_wet_wall": {
+      "order": ["ducha", "inodoro", "lavabo"],
+      "why": "Orden de mayor a menor humedad: ducha en punta (fácil aislar), inodoro al medio, lavabo cerca de la puerta (entrar → lavarse manos rápido).",
+      "spacing_between_m": 0.60,
+      "spacing_rationale": "R-008: inodoro requiere 0.20 m lateral + circulación 0.40 m = 0.60 m entre fixtures contiguos."
+    },
+    "shower": {
+      "prefer_corner": true,
+      "why_corner": "2 paredes gratis como cerramiento impermeable, mampara solo 1-2 paneles, drenaje fácil en esquina.",
+      "min_interior_m": [0.80, 0.80],
+      "typical_m": [0.90, 0.90],
+      "stall_wall_height_m": 2.40,
+      "door_type_preferences": ["mampara_vidrio", "cortina", "abierta_con_curb"]
+    },
+    "toilet": {
+      "position_along_wet_wall": "centro",
+      "why_center": "Tanque contra muro, espacio a ambos lados para cepillo/portarrollos; evita esquinas (tapa toca muro).",
+      "min_clearance_front_m": 0.60,
+      "typical_clearance_front_m": 0.75,
+      "min_clearance_sides_m": 0.20,
+      "prefer_side_with_more_space": true,
+      "tank_vs_wall_m": 0.00
+    },
+    "lavabo": {
+      "position_along_wet_wall": "cerca_de_puerta",
+      "why_near_door": "Al entrar y antes de salir del baño, lavarse manos. Reduce recorrido.",
+      "min_clearance_front_m": 0.70,
+      "typical_clearance_front_m": 0.90,
+      "height_m": 0.85
+    },
+    "door": {
+      "open_direction": "outward",
+      "why_outward": "Seguridad: si alguien se desmaya adentro, abrir desde fuera sin empujar el cuerpo.",
+      "prefer_wall": "opposite_to_wet_wall",
+      "why_opposite": "Al entrar, la vista se abre hacia los sanitarios (orientación natural); la puerta no bloquea nada al abrir afuera.",
+      "offset_from_corner_m": 0.15,
+      "why_offset": "Deja un muro ciego a un lado de la puerta (enganche, repisas, toalleros).",
+      "min_width_m": 0.70,
+      "typical_width_m": 0.80,
+      "accessible_min_m": 0.85
+    },
+    "window": {
+      "prefer_wall": "facade",
+      "why_facade": "Ventilación natural hacia exterior; pared opuesta o perpendicular a la puerta para ventilación cruzada.",
+      "position_on_wall": "centro_vertical_alto",
+      "sill_height_min_m": 1.60,
+      "why_high_sill": "Privacidad sobre lavabo/ducha (altura 85-95cm); nadie ve desde afuera en altura de pie.",
+      "min_area_ratio": 0.10,
+      "recommended_area_ratio_tropical": 0.15,
+      "type_preferences_RD": [
+        "celosia_fija_ventilacion_24_7",
+        "corrediza_alta",
+        "contraventana_vidrio_esmerilado"
+      ]
+    },
+    "forbidden_placements": [
+      "inodoro_debajo_ventana (frío en cuerpo desnudo)",
+      "lavabo_atras_puerta (choque al abrir)",
+      "ducha_contra_pared_con_puerta (agua salpica afuera)",
+      "ventana_detras_espejo (contraluz molesta)"
+    ]
+  },
+  "bathroom_medio_toilette": {
+    "wet_wall_principle": {
+      "rule": "Inodoro + lavabo contra UNA pared. Sin ducha.",
+      "why": "Baño de visitas, acceso social; espacio pequeño (1.5-2 m²)."
+    },
+    "fixture_order_along_wet_wall": {
+      "order": ["inodoro", "lavabo"]
+    },
+    "door": {"open_direction": "outward", "min_width_m": 0.70}
+  },
+  "bedroom_principal": {
+    "bed": {
+      "position": "cabecera_contra_muro_solido",
+      "why_solid_wall": "Sin puerta ni ventana detrás: sensación de refugio, sin frío ni ruido directo sobre cabeza.",
+      "centered_on_wall": true,
+      "headboard_offset_from_wall_m": 0.10,
+      "prefer_wall": "pared_larga_opuesta_a_puerta"
+    },
+    "nightstands": {
+      "flanking_bed": true,
+      "why_flanking": "A la altura de cabecera; pegadas a la cama para alcance desde acostado.",
+      "clearance_from_lateral_wall_min_m": 0.00,
+      "clearance_from_bed_side_m": 0.00,
+      "typical_width_m": 0.40
+    },
+    "closet": {
+      "prefer_wall": "pared_lateral_mas_larga_o_detras_cabecera",
+      "why_not_foot_of_bed": "Puertas closet abiertas + pie de cama genera choque; el pasillo queda saturado.",
+      "walkin_min_interior_m": [1.50, 1.50],
+      "empotrado_depth_m": 0.60
+    },
+    "window": {
+      "prefer_wall": "opuesta_a_puerta_o_perpendicular",
+      "why_not_over_bed": "Frío, ruido, luz de mañana directa en cara.",
+      "sill_height_m": 1.00,
+      "min_area_ratio": 0.10
+    },
+    "door": {
+      "open_direction": "inward",
+      "why_inward": "Privacidad; al abrirse la hoja crea una 'entrada' visual sin exponer todo el cuarto.",
+      "prefer_swing_hinge_on_wall_closet": true,
+      "why_hinge_closet_side": "Al entrar, la puerta tapa el closet (privacidad doble); y al cerrarla queda plegada contra muro (no obstruye circulación)."
+    }
+  },
+  "kitchen": {
+    "work_triangle": {
+      "rule": "Fregadero, cocina, refrigerador en triángulo de perímetro 3.6-6.6 m.",
+      "sides_m": {"min": 1.20, "max": 2.70}
+    },
+    "layout_preferences": ["lineal", "L", "U", "isla"],
+    "counter_depth_m": 0.60,
+    "upper_cabinets_height_m": 1.40,
+    "backsplash_height_m": 0.60
+  }
+}

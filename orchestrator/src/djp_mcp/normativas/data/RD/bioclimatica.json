@@ -1,0 +1,100 @@
+{
+  "country_code": "RD",
+  "version": "2026-04-20",
+  "source": "Análisis solar por latitud RD (18°-19° N) + práctica bioclimática Caribe",
+  "description": "Orientación solar y recomendaciones de aperturas según zona climática.",
+  "zones": {
+    "DN_Santo_Domingo": {
+      "city_name": "Santo Domingo (Distrito Nacional)",
+      "latitude": 18.47,
+      "longitude": -69.90,
+      "climate": "tropical_humedo",
+      "wind_dominant_direction": "east_trade_winds",
+      "sun_path_notes": "Sol mañana por E, sur bajo noviembre-febrero, OESTE brutal 13-18h"
+    },
+    "Santiago": {
+      "city_name": "Santiago de los Caballeros",
+      "latitude": 19.45,
+      "longitude": -70.70,
+      "climate": "tropical_seco_valle",
+      "wind_dominant_direction": "east_northeast",
+      "sun_path_notes": "Valle Cibao, sol directo en O muy agresivo por reflexión montaña"
+    },
+    "Puerto_Plata": {
+      "city_name": "Puerto Plata",
+      "latitude": 19.80,
+      "longitude": -70.68,
+      "climate": "tropical_humedo_costero",
+      "wind_dominant_direction": "northeast_sea_breeze",
+      "sun_path_notes": "Brisa marina N constante; fachada N gana ventilación, O recibe sol tarde"
+    },
+    "Punta_Cana": {
+      "city_name": "Punta Cana / Bávaro",
+      "latitude": 18.58,
+      "longitude": -68.38,
+      "climate": "tropical_costero_seco",
+      "wind_dominant_direction": "east_sea_breeze",
+      "sun_path_notes": "Costa este: mañana con sol de mar, tarde calor seco tierra adentro"
+    },
+    "default_RD": {
+      "city_name": "República Dominicana (genérico)",
+      "latitude": 18.7,
+      "longitude": -70.0,
+      "climate": "tropical_humedo",
+      "wind_dominant_direction": "east",
+      "sun_path_notes": "Usar cuando la ciudad específica no está definida"
+    }
+  },
+  "rules": {
+    "windows": {
+      "preferred_sides": ["north", "east"],
+      "why_preferred": "Norte: luz indirecta constante, nunca sol directo en latitudes 18-20N. Este: sol de mañana (suave, secante).",
+      "acceptable_sides": ["south"],
+      "why_acceptable_south": "Sol mediodía alto (fácil de bloquear con alero 0.60m) en climas 18N.",
+      "avoid_sides": ["west"],
+      "why_avoid_west": "Sol de tarde 13-18h: brutal, eleva temp interior 5-10°C, deslumbramiento. SÓLO con protección: persianas externas o voladizo ≥1.0m.",
+      "if_must_use_west": {
+        "protections_required_any_of": [
+          "persiana_externa_movil",
+          "voladizo_exterior_min_1m",
+          "doble_vidrio_low_e",
+          "cortina_blackout_interior",
+          "pérgola_vegetacion"
+        ]
+      }
+    },
+    "bedrooms": {
+      "ideal_orientation": "east",
+      "why": "Luz de mañana despierta natural; no recibe sol tarde (calor nocturno)",
+      "acceptable": ["north", "southeast"],
+      "avoid": ["west"],
+      "why_avoid_west": "Cuarto se calienta toda la tarde, imposible dormir sin A/C fuerte"
+    },
+    "living_rooms": {
+      "ideal_orientation": "north",
+      "why": "Luz estable todo el día sin sol directo; mejor para TV (sin reflejos) y convivencia",
+      "acceptable": ["east", "south"],
+      "avoid_if_possible": "west"
+    },
+    "kitchens": {
+      "ideal_orientation": "north",
+      "why": "Evita calor solar sobre calor de cocción; ventilación cruzada E-O para extraer humos",
+      "ventilation_required": ["east_opening", "west_extraction"]
+    },
+    "bathrooms": {
+      "preference": "any_with_natural_ventilation",
+      "why": "Baños priorizan ventilación sobre orientación solar; extractor mecánico OK si no hay fachada"
+    },
+    "laundry_utility": {
+      "ideal_orientation": "west",
+      "why": "Sol de tarde SECA ropa rápido; aquí el sol agresivo es VENTAJA, no problema",
+      "notes": "Única zona donde se recomienda O activamente"
+    }
+  },
+  "shading": {
+    "overhang_min_m_per_window_height": 0.3,
+    "why": "Voladizo = 30% de altura ventana bloquea sol mediodía trópicos",
+    "typical_window_height_m": 1.2,
+    "recommended_overhang_m": 0.6
+  }
+}

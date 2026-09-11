@@ -1,0 +1,68 @@
+{
+  "country_code": "RD",
+  "version": "2026-04-20",
+  "source": "Práctica constructiva residencial RD (bloque hormigón 6\" y 8\")",
+  "wall_uses": {
+    "fachada_residencial_1_2_niveles": {
+      "thickness_cm": 15,
+      "material": "Bloque hueco de hormigón 6\" con repello ambos lados",
+      "revit_type_hint": "15CM",
+      "applicable_levels": [1, 2],
+      "notes": "Estándar casas unifamiliares hasta 2 niveles"
+    },
+    "fachada_residencial_3_plus_niveles": {
+      "thickness_cm": 20,
+      "material": "Bloque hueco de hormigón 8\"",
+      "revit_type_hint": "20CM",
+      "applicable_levels": [3, 4, 5, 6],
+      "notes": "Edificios residenciales multinivel"
+    },
+    "medianero_entre_apartamentos": {
+      "thickness_cm": 20,
+      "material": "Bloque 8\" con aislación acústica (lana mineral o EPS)",
+      "revit_type_hint": "20CM",
+      "notes": "Requisito acústico entre unidades habitacionales; puede ir 2x10cm con cámara intermedia"
+    },
+    "muro_carga_interior": {
+      "thickness_cm": 15,
+      "material": "Bloque 6\"",
+      "revit_type_hint": "15CM",
+      "notes": "Muros estructurales interiores que soportan losas"
+    },
+    "divisor_interior_no_estructural": {
+      "thickness_cm": 10,
+      "material": "Partición con yeso laminado (drywall) o bloque 4\"",
+      "revit_type_hint": "Partición con capa de yeso",
+      "notes": "Entre habitaciones del mismo apartamento; no soporta carga"
+    },
+    "perimeter_wet_room": {
+      "thickness_cm": 15,
+      "material": "Bloque 6\" con impermeabilización",
+      "revit_type_hint": "15CM",
+      "notes": "Baños, cocinas, áreas húmedas — absorbe ductos de plomería"
+    },
+    "closet_empotrado": {
+      "thickness_cm": 10,
+      "material": "Partición con yeso o melamina estructurada",
+      "revit_type_hint": "Partición con capa de yeso",
+      "notes": "Encerramiento closets simples y walk-in"
+    },
+    "stall_ducha": {
+      "thickness_cm": 10,
+      "material": "Partición con capa de yeso impermeabilizada o bloque 4\" revestido",
+      "revit_type_hint": "Partición con capa de yeso",
+      "notes": "Muro parcial del receptor de ducha; típicamente 2.40m altura"
+    }
+  },
+  "heights": {
+    "interior_residential": {
+      "typical_m": 2.70,
+      "min_m": 2.40,
+      "notes": "Altura libre techo acabado. Bajo vigas puede reducirse a 2.40 mínimo R-022."
+    },
+    "ducha_stall": {
+      "typical_m": 2.40,
+      "notes": "Altura del muro del stall; deja gap superior para ventilación y iluminación"
+    }
+  }
+}

@@ -1,0 +1,64 @@
+{
+  "country_code": "RD",
+  "version": "2026-04-20",
+  "source": "Bubble diagram residencial RD — Neufert + práctica local",
+  "description": "Grafo de adyacencias: qué cuartos DEBEN, DEBERÍAN o NO DEBEN estar pegados. Base matemática para space planning.",
+  "legend": {
+    "must": "Adyacencia obligatoria (muro compartido o puerta directa)",
+    "should": "Recomendado (mejora funcionalidad)",
+    "should_not": "Evitar (genera conflictos funcionales)",
+    "must_not": "Prohibido (viola privacidad / norma / funcionalidad crítica)"
+  },
+  "edges": [
+    {"a": "comedor", "b": "cocina", "relation": "must", "why": "Flujo de servicio de comida; ahorro de energía térmica"},
+    {"a": "cocina", "b": "lavanderia", "relation": "should", "why": "Comparten ductos de agua/desagüe, bajante común"},
+    {"a": "cocina", "b": "despensa", "relation": "should", "why": "Almacenaje de alimentos al lado del preparado"},
+    {"a": "sala_estar", "b": "comedor", "relation": "should", "why": "Convivencia continua; abierto o puerta grande"},
+    {"a": "sala_estar", "b": "terraza", "relation": "should", "why": "Extensión exterior de la sala; ampliación en fiestas"},
+    {"a": "recibidor", "b": "sala_estar", "relation": "should", "why": "Flujo de llegada → zona social"},
+    {"a": "recibidor", "b": "bano_medio_toilette", "relation": "should", "why": "Toilette para visitas cerca de la entrada, no en zona privada"},
+
+    {"a": "dormitorio_principal", "b": "bano_completo", "relation": "should", "why": "Master suite: baño en-suite"},
+    {"a": "dormitorio_principal", "b": "vestidor", "relation": "should", "why": "Master suite completo"},
+    {"a": "dormitorio_secundario", "b": "bano_completo", "relation": "should", "why": "Baño compartido en pasillo entre dormitorios secundarios"},
+    {"a": "dormitorio_secundario", "b": "dormitorio_secundario", "relation": "should_not", "why": "Evitar que pared común deje pasar ruido de juegos/música"},
+
+    {"a": "cocina", "b": "dormitorio_principal", "relation": "should_not", "why": "Olores + ruido electrodomésticos molestan el descanso"},
+    {"a": "cocina", "b": "dormitorio_secundario", "relation": "should_not", "why": "Igual que arriba"},
+    {"a": "lavanderia", "b": "dormitorio_principal", "relation": "should_not", "why": "Ruido de lavadora/secadora perturba sueño"},
+
+    {"a": "bano_completo", "b": "sala_estar", "relation": "must_not", "why": "Baño visible desde área social es inaceptable culturalmente y huele"},
+    {"a": "bano_completo", "b": "comedor", "relation": "must_not", "why": "Zona de comida junto a sanitarios: no higiénico"},
+    {"a": "garaje", "b": "dormitorio", "relation": "must_not", "why": "Monóxido de carbono + ruido; normativa exige buffer"},
+
+    {"a": "escalera", "b": "sala_estar", "relation": "should", "why": "Escalera visible desde sala = elemento arquitectónico, fácil circulación"},
+    {"a": "pasillo", "b": "dormitorio_principal", "relation": "must", "why": "Transición obligatoria entre zona social y privada"},
+    {"a": "pasillo", "b": "dormitorio_secundario", "relation": "must", "why": "Idem"},
+    {"a": "pasillo", "b": "bano_completo", "relation": "should", "why": "Acceso desde zona neutra en baños compartidos"},
+
+    {"a": "dormitorio_secundario", "b": "sala_estar", "relation": "must_not", "why": "Puerta directa viola privacidad (debe ir por pasillo)"},
+    {"a": "dormitorio_principal", "b": "sala_estar", "relation": "must_not", "why": "Master suite NO directo a sala"}
+  ],
+  "typical_programs": {
+    "apartamento_2_hab": {
+      "rooms": ["recibidor", "sala_estar", "comedor", "cocina", "bano_medio_toilette",
+                "pasillo", "dormitorio_principal", "bano_completo",
+                "dormitorio_secundario"],
+      "total_area_m2": 70
+    },
+    "apartamento_3_hab": {
+      "rooms": ["recibidor", "sala_estar", "comedor", "cocina", "lavanderia", "bano_medio_toilette",
+                "pasillo", "dormitorio_principal", "bano_completo",
+                "dormitorio_secundario", "dormitorio_secundario_2", "bano_completo_compartido"],
+      "total_area_m2": 120
+    },
+    "casa_unifamiliar_4_hab_2_niveles": {
+      "rooms_nivel_1": ["recibidor", "sala_estar", "comedor", "cocina", "lavanderia",
+                        "bano_medio_toilette", "terraza", "escalera", "garaje"],
+      "rooms_nivel_2": ["pasillo", "dormitorio_principal", "bano_completo", "vestidor",
+                        "dormitorio_secundario", "dormitorio_secundario_2",
+                        "dormitorio_secundario_3", "bano_completo_compartido"],
+      "total_area_m2": 220
+    }
+  }
+}

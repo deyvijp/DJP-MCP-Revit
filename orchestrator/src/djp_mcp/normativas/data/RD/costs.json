@@ -1,0 +1,393 @@
+{
+  "country_code": "RD",
+  "version": "2026-04-20",
+  "currency": "DOP",
+  "source": "Práctica constructiva residencial RD 2024-2026, mercado Santo Domingo + Santiago. Referencias: CODIA, ferreterías mayoristas (Ochoa, Ferretería Americana), distribuidores Cemex/Domicem.",
+  "tax_rate": 0.18,
+  "tax_name": "ITBIS",
+  "categories": {
+    "mampostería": {
+      "block_4_inch": {
+        "unit": "und",
+        "price_dop": 25,
+        "yield_per_m2_wall": 12.5,
+        "labor_dop_per_m2": 750,
+        "notes": "Bloque hueco 4\" hormigón, divisiones interiores no estructurales"
+      },
+      "block_6_inch": {
+        "unit": "und",
+        "price_dop": 35,
+        "yield_per_m2_wall": 12.5,
+        "labor_dop_per_m2": 850,
+        "notes": "Bloque hueco 6\" hormigón, uso general muros divisorios"
+      },
+      "block_8_inch": {
+        "unit": "und",
+        "price_dop": 50,
+        "yield_per_m2_wall": 12.5,
+        "labor_dop_per_m2": 950,
+        "notes": "Bloque hueco 8\" hormigón, muros perimetrales y carga liviana"
+      },
+      "mortero_pega": {
+        "unit": "saco",
+        "price_dop": 295,
+        "yield_per_m2_wall": 0.4,
+        "notes": "Mezcla cemento+cal saco 42.5 kg para pega de bloques"
+      },
+      "cemento_portland": {
+        "unit": "saco",
+        "price_dop": 380,
+        "notes": "Cemento gris Portland Tipo I, saco 42.5 kg (Cemex/Domicem)"
+      },
+      "arena_lavada": {
+        "unit": "m3",
+        "price_dop": 1450,
+        "notes": "Arena lavada de río puesta en obra"
+      },
+      "grava_3_4": {
+        "unit": "m3",
+        "price_dop": 1650,
+        "notes": "Grava 3/4\" para concreto"
+      },
+      "varilla_3_8": {
+        "unit": "qq",
+        "price_dop": 3850,
+        "notes": "Varilla corrugada 3/8\" grado 40, quintal (100 lb)"
+      },
+      "varilla_1_2": {
+        "unit": "qq",
+        "price_dop": 3950,
+        "notes": "Varilla corrugada 1/2\" grado 60, quintal (100 lb)"
+      },
+      "varilla_5_8": {
+        "unit": "qq",
+        "price_dop": 4050,
+        "notes": "Varilla corrugada 5/8\" grado 60, quintal (100 lb)"
+      },
+      "concreto_columna": {
+        "unit": "m3",
+        "price_dop": 6800,
+        "labor_dop_per_m3": 4500,
+        "notes": "Concreto 3000 psi mezclado en obra para columnas"
+      },
+      "concreto_losa": {
+        "unit": "m3",
+        "price_dop": 6500,
+        "labor_dop_per_m3": 3800,
+        "notes": "Concreto 3000 psi para losa maciza/aligerada"
+      },
+      "concreto_zapata": {
+        "unit": "m3",
+        "price_dop": 6300,
+        "labor_dop_per_m3": 3500,
+        "notes": "Concreto 3000 psi para zapatas y cimentación"
+      }
+    },
+    "plomería": {
+      "tubería_pvc_4": {
+        "unit": "m",
+        "price_dop": 320,
+        "labor_dop_per_m": 180,
+        "notes": "Tubería PVC SDR-41 4\" para drenaje sanitario"
+      },
+      "tubería_pvc_2": {
+        "unit": "m",
+        "price_dop": 175,
+        "labor_dop_per_m": 140,
+        "notes": "Tubería PVC SDR-41 2\" para desagüe lavabos/regaderas"
+      },
+      "tubería_pvc_1_2_presion": {
+        "unit": "m",
+        "price_dop": 95,
+        "labor_dop_per_m": 110,
+        "notes": "Tubería PVC presión 1/2\" agua fría"
+      },
+      "tubería_cobre_1_2": {
+        "unit": "m",
+        "price_dop": 485,
+        "labor_dop_per_m": 220,
+        "notes": "Tubería cobre tipo L 1/2\" para agua caliente"
+      },
+      "inodoro_economico": {
+        "unit": "und",
+        "price_dop": 5500,
+        "labor_dop_each": 1800,
+        "notes": "Inodoro de tanque blanco línea económica (Edesa/Corona)"
+      },
+      "inodoro_estandar": {
+        "unit": "und",
+        "price_dop": 9800,
+        "labor_dop_each": 2200,
+        "notes": "Inodoro one-piece línea media (American Standard)"
+      },
+      "lavabo_pedestal": {
+        "unit": "und",
+        "price_dop": 3850,
+        "labor_dop_each": 1500,
+        "notes": "Lavabo con pedestal blanco línea económica"
+      },
+      "lavamanos_empotrar": {
+        "unit": "und",
+        "price_dop": 4250,
+        "labor_dop_each": 1700,
+        "notes": "Lavamanos para empotrar en mueble baño"
+      },
+      "regadera_economica": {
+        "unit": "und",
+        "price_dop": 1850,
+        "labor_dop_each": 950,
+        "notes": "Regadera fija cromada con llave mezcladora"
+      },
+      "regadera_lujo": {
+        "unit": "und",
+        "price_dop": 8500,
+        "labor_dop_each": 1400,
+        "notes": "Regadera teléfono cromada con barra deslizante"
+      },
+      "calentador_50_gal": {
+        "unit": "und",
+        "price_dop": 18500,
+        "labor_dop_each": 2800,
+        "notes": "Calentador eléctrico 50 galones (General Electric/Bosch)"
+      },
+      "fregadero_acero_doble": {
+        "unit": "und",
+        "price_dop": 6850,
+        "labor_dop_each": 1600,
+        "notes": "Fregadero acero inoxidable doble poceta para cocina"
+      }
+    },
+    "eléctrica": {
+      "cable_thhn_14awg": {
+        "unit": "m",
+        "price_dop": 28,
+        "notes": "Cable THHN 14 AWG, circuitos iluminación"
+      },
+      "cable_thhn_12awg": {
+        "unit": "m",
+        "price_dop": 38,
+        "notes": "Cable THHN 12 AWG, circuitos tomacorrientes generales"
+      },
+      "cable_thhn_10awg": {
+        "unit": "m",
+        "price_dop": 60,
+        "notes": "Cable THHN 10 AWG, circuitos 30A (calentador, A/A)"
+      },
+      "cable_thhn_8awg": {
+        "unit": "m",
+        "price_dop": 95,
+        "notes": "Cable THHN 8 AWG, alimentadores principales"
+      },
+      "tubería_emt_1_2": {
+        "unit": "m",
+        "price_dop": 85,
+        "labor_dop_per_m": 120,
+        "notes": "Tubería metálica EMT 1/2\" para canalización"
+      },
+      "tomacorriente_120v": {
+        "unit": "und",
+        "price_dop": 110,
+        "labor_dop_each": 250,
+        "notes": "Tomacorriente dúplex 120V 15A polarizado"
+      },
+      "tomacorriente_gfci": {
+        "unit": "und",
+        "price_dop": 850,
+        "labor_dop_each": 350,
+        "notes": "Tomacorriente GFCI 120V para baños y cocina"
+      },
+      "interruptor_simple": {
+        "unit": "und",
+        "price_dop": 95,
+        "labor_dop_each": 220,
+        "notes": "Interruptor simple 1 polo 15A"
+      },
+      "interruptor_3_vias": {
+        "unit": "und",
+        "price_dop": 165,
+        "labor_dop_each": 280,
+        "notes": "Interruptor 3 vías para circuitos conmutados"
+      },
+      "panel_8_circuitos": {
+        "unit": "und",
+        "price_dop": 5850,
+        "labor_dop_each": 3500,
+        "notes": "Panel eléctrico 8 espacios 100A (Square D/General Electric)"
+      },
+      "panel_16_circuitos": {
+        "unit": "und",
+        "price_dop": 9850,
+        "labor_dop_each": 4500,
+        "notes": "Panel eléctrico 16 espacios 200A"
+      },
+      "breaker_15A": {
+        "unit": "und",
+        "price_dop": 285,
+        "notes": "Breaker enchufable 15A 1 polo"
+      },
+      "breaker_20A": {
+        "unit": "und",
+        "price_dop": 320,
+        "notes": "Breaker enchufable 20A 1 polo"
+      },
+      "lámpara_led_techo": {
+        "unit": "und",
+        "price_dop": 1650,
+        "labor_dop_each": 350,
+        "notes": "Plafón LED 18W techo blanco frío"
+      }
+    },
+    "terminaciones": {
+      "repello": {
+        "unit": "m2",
+        "price_dop": 360,
+        "labor_dop_per_m2": 280,
+        "notes": "Repello fino una cara con cemento+arena, espesor 1.5 cm"
+      },
+      "pintura_economy": {
+        "unit": "galón",
+        "price_dop": 950,
+        "yield_m2_per_gallon": 35,
+        "labor_dop_per_m2": 95,
+        "notes": "Pintura látex económica interior (Tropical/Popular)"
+      },
+      "pintura_premium": {
+        "unit": "galón",
+        "price_dop": 2250,
+        "yield_m2_per_gallon": 38,
+        "labor_dop_per_m2": 120,
+        "notes": "Pintura látex premium lavable (Sherwin Williams/Comex)"
+      },
+      "pintura_exterior_acrilica": {
+        "unit": "galón",
+        "price_dop": 1850,
+        "yield_m2_per_gallon": 30,
+        "labor_dop_per_m2": 140,
+        "notes": "Pintura acrílica elastomérica para exteriores"
+      },
+      "piso_cerámica_economy": {
+        "unit": "m2",
+        "price_dop": 345,
+        "labor_dop_per_m2": 450,
+        "notes": "Cerámica nacional 30x30 o 45x45 económica"
+      },
+      "piso_cerámica_estandar": {
+        "unit": "m2",
+        "price_dop": 595,
+        "labor_dop_per_m2": 520,
+        "notes": "Cerámica importada 45x45 o 60x60 línea media"
+      },
+      "piso_porcelanato": {
+        "unit": "m2",
+        "price_dop": 1450,
+        "labor_dop_per_m2": 650,
+        "notes": "Porcelanato rectificado 60x60 (Portobello/Cerámicas Pesa)"
+      },
+      "piso_madera": {
+        "unit": "m2",
+        "price_dop": 2850,
+        "labor_dop_per_m2": 750,
+        "notes": "Piso laminado tipo madera 8mm AC4 con base"
+      },
+      "azulejo_pared_baño": {
+        "unit": "m2",
+        "price_dop": 485,
+        "labor_dop_per_m2": 580,
+        "notes": "Azulejo pared baño 25x40 línea media"
+      },
+      "puerta_madera_estandar": {
+        "unit": "und",
+        "price_dop": 4850,
+        "labor_dop_each": 1200,
+        "notes": "Puerta madera prensada 0.80x2.10 con marco"
+      },
+      "puerta_madera_solida": {
+        "unit": "und",
+        "price_dop": 12500,
+        "labor_dop_each": 1800,
+        "notes": "Puerta madera sólida cedro/caoba 0.90x2.10 con marco"
+      },
+      "puerta_principal_metálica": {
+        "unit": "und",
+        "price_dop": 18500,
+        "labor_dop_each": 2500,
+        "notes": "Puerta metálica seguridad 0.95x2.10 con marco y cerradura"
+      },
+      "ventana_aluminio_corredera_120x120": {
+        "unit": "und",
+        "price_dop": 8950,
+        "labor_dop_each": 1600,
+        "notes": "Ventana aluminio natural corredera 1.20x1.20 con vidrio claro 4mm"
+      },
+      "ventana_aluminio_corredera_180x120": {
+        "unit": "und",
+        "price_dop": 13500,
+        "labor_dop_each": 2000,
+        "notes": "Ventana aluminio corredera 1.80x1.20 con vidrio claro 4mm"
+      },
+      "ventana_aluminio_fijo_60x60": {
+        "unit": "und",
+        "price_dop": 3450,
+        "labor_dop_each": 850,
+        "notes": "Ventana aluminio fija 0.60x0.60 baño con vidrio escarchado"
+      },
+      "cielo_raso_pvc": {
+        "unit": "m2",
+        "price_dop": 685,
+        "labor_dop_per_m2": 380,
+        "notes": "Cielo raso PVC con perfilería de aluminio"
+      },
+      "cielo_raso_yeso": {
+        "unit": "m2",
+        "price_dop": 850,
+        "labor_dop_per_m2": 520,
+        "notes": "Cielo raso de yeso panel con estructura metálica"
+      }
+    },
+    "estructura": {
+      "acero_estructural": {
+        "unit": "kg",
+        "price_dop": 95,
+        "labor_dop_per_kg": 35,
+        "notes": "Perfilería estructural ASTM A36 (vigas, columnas metálicas)"
+      },
+      "concreto_premezclado_3000psi": {
+        "unit": "m3",
+        "price_dop": 7250,
+        "labor_dop_per_m3": 850,
+        "notes": "Concreto premezclado 3000 psi entregado en obra (Cemex/Domicem)"
+      },
+      "concreto_premezclado_4000psi": {
+        "unit": "m3",
+        "price_dop": 8150,
+        "labor_dop_per_m3": 850,
+        "notes": "Concreto premezclado 4000 psi para elementos estructurales críticos"
+      },
+      "encofrado_madera": {
+        "unit": "m2",
+        "price_dop": 580,
+        "labor_dop_per_m2": 420,
+        "notes": "Encofrado madera pino tratado para columnas/vigas, 4 usos"
+      },
+      "encofrado_metalico": {
+        "unit": "m2",
+        "price_dop": 285,
+        "labor_dop_per_m2": 380,
+        "notes": "Alquiler encofrado metálico modular por m2 por uso"
+      },
+      "alambre_amarre": {
+        "unit": "qq",
+        "price_dop": 3450,
+        "notes": "Alambre dulce 18 calibre para amarre acero, quintal"
+      }
+    }
+  },
+  "labor_overhead": {
+    "factor": 1.35,
+    "notes": "Multiplicador por imprevistos + supervisión + pequeñas herramientas + andamios"
+  },
+  "transportation": {
+    "factor": 1.05,
+    "notes": "5% para flete dentro Santo Domingo metro / Santiago centro"
+  }
+}

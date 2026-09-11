@@ -8,6 +8,7 @@ here must update that document first.
 from __future__ import annotations
 
 import asyncio
+import contextlib
 import json
 import logging
 import time
@@ -116,10 +117,8 @@ class RevitClient:
             if task is not None:
                 task.cancel()
         if ws is not None:
-            try:
+            with contextlib.suppress(Exception):
                 await ws.close()
-            except Exception:  # noqa: BLE001 — best-effort shutdown
-                pass
 
     # ── internals ───────────────────────────────────────────────────────
 

@@ -1,0 +1,37 @@
+{
+  "country_code": "RD",
+  "version": "2026-04-20",
+  "source": "MIVED + Neufert + práctica RD",
+  "closet_types": {
+    "empotrado_lineal": {
+      "min_depth_m": 0.60,
+      "typical_depth_m": 0.65,
+      "min_door_width_m": 0.60,
+      "typical_height_m": 2.40,
+      "min_width_m": 0.90,
+      "notes": "Profundidad 0.60 m = perchero 0.55 m + 0.05 m clearance puerta. Ancho mínimo 0.90 m evita ser un 'closetito' inútil."
+    },
+    "walkin": {
+      "min_interior_width_m": 1.50,
+      "min_interior_depth_m": 1.50,
+      "typical_interior_dims_m": [1.80, 1.80],
+      "min_door_width_m": 0.70,
+      "typical_height_m": 2.40,
+      "notes": "1.50 × 1.50 m interior permite giro con ropa colgada en ambos lados. Menor que esto funciona como empotrado profundo, no walk-in."
+    },
+    "vestidor": {
+      "min_interior_width_m": 2.50,
+      "min_interior_depth_m": 1.80,
+      "typical_interior_dims_m": [3.00, 2.00],
+      "min_door_width_m": 0.80,
+      "typical_height_m": 2.40,
+      "notes": "Vestidor master: incluye tocador, banco, espejo triple. Común en dormitorio principal RD clase media/alta."
+    }
+  },
+  "internal_components": {
+    "barra_colgar_altura_m": 1.80,
+    "entrepano_zapatos_altura_max_m": 0.40,
+    "separacion_entrepanos_estandar_m": 0.35,
+    "notes": "Zapatera abajo, 2 barras colgar (1.80 m camisas, 1.10 m pantalones doblados), estantes arriba para maletas."
+  }
+}

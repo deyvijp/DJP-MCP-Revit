@@ -1,4 +1,5 @@
 using System;
+using System.Collections.Generic;
 using System.Linq;
 using System.Text.Json;
 using System.Text.Json.Serialization;
@@ -81,24 +82,28 @@ internal sealed class CreateWallCommand : IDjpCommand
         }
 
         long createdId;
-        using (var tx = new Transaction(doc, "DJP: CreateWall"))
+        IReadOnlyList<string> warnings;
+        using (var tx = TxHelper.Start(doc, "DJP: CreateWall"))
         {
-            tx.Start();
             try
             {
-                var curve = Line.CreateBound(p1, p2);
-                var wall = Wall.Create(doc, curve, wallType.Id, level.Id, heightFt, 0.0, false, false);
-                createdId = wall.Id.Value;
-                tx.Commit();
+                createdId = CreateWallCore(doc, p1, p2, heightFt, level, wallType);
+                var status = tx.Commit();
+                warnings = TxHelper.GetWarnings(tx);
+                if (status != TransactionStatus.Committed)
+                {
+                    throw new InvalidOperationException(
+                        $"Wall commit returned {status}. Warnings={warnings.Count}.");
+                }
             }
             catch
             {
-                tx.RollBack();
+                if (tx.HasStarted() && !tx.HasEnded()) tx.RollBack();
                 throw;
             }
         }
 
-        Logger.Info($"CreateWall committed: id={createdId} len={lengthM:F3}m level='{level.Name}'");
+        Logger.Info($"CreateWall committed: id={createdId} len={lengthM:F3}m level='{level.Name}' warnings={warnings.Count}");
 
         return Serialize(new CreateWallResult
         {
@@ -110,8 +115,32 @@ internal sealed class CreateWallCommand : IDjpCommand
             WallTypeName = wallType.Name,
             Start = args.Start,
             End = args.End,
+            Warnings = warnings.ToList(),
         });
     }
+
+    /// <summary>
+    ///   Transaction-less core: creates the Revit Wall and returns its id.
+    ///   Caller must already be in an active Transaction (e.g. through
+    ///   <see cref="TxHelper"/>). Shared with <c>BatchCreateWallsCommand</c>
+    ///   so batch and single-wall paths exercise identical logic.
+    /// </summary>
+    public static long CreateWallCore(
+        Document doc, XYZ p1, XYZ p2, double heightFt, Level level, WallType wallType)
+    {
+        var curve = Line.CreateBound(p1, p2);
+        var wall = Wall.Create(doc, curve, wallType.Id, level.Id, heightFt, 0.0, false, false);
+        return wall.Id.Value;
+    }
+
+    /// <summary>Exposed for batch command so it can resolve the same way.</summary>
+    public static Level? ResolveLevelShared(Document doc, string? name) => ResolveLevel(doc, name);
+
+    /// <summary>Exposed for batch command.</summary>
+    public static WallType? ResolveWallTypeShared(Document doc, string? name) => ResolveWallType(doc, name);
+
+    /// <summary>Exposed for batch command.</summary>
+    public static double ToFeetShared(double meters) => ToFeet(meters);
 
     private static double ToFeet(double meters) =>
         UnitUtils.ConvertToInternalUnits(meters, UnitTypeId.Meters);
@@ -191,5 +220,6 @@ internal sealed class CreateWallCommand : IDjpCommand
         [JsonPropertyName("start")] public Point2D Start { get; set; } = new();
         [JsonPropertyName("end")] public Point2D End { get; set; } = new();
         [JsonPropertyName("note")] public string? Note { get; set; }
+        [JsonPropertyName("warnings")] public List<string>? Warnings { get; set; }
     }
 }

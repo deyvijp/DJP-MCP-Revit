@@ -1,0 +1,48 @@
+# docker-compose para Dokploy.
+#
+# Dokploy detecta este compose automáticamente si el tipo de app es "Compose".
+# Las vars de entorno van en el panel de Dokploy (no committear secretos).
+# Traefik (integrado a Dokploy) expone el servicio bajo el dominio que definas
+# en la UI de Dokploy + TLS Let's Encrypt automático — no hacen falta labels.
+#
+# Local dev (sin Dokploy):
+#   cp .env.example .env.local && edit
+#   docker compose --env-file .env.local up --build
+#   curl http://localhost:8765/mcp/
+
+services:
+  djp-mcp:
+    build:
+      context: ./orchestrator
+      dockerfile: Dockerfile
+    image: djp-mcp:latest
+    container_name: djp-mcp
+    restart: unless-stopped
+
+    environment:
+      # Transport público — HTTP+SSE para MCP remoto.
+      DJP_TRANSPORT: http
+      DJP_HTTP_HOST: 0.0.0.0
+      DJP_HTTP_PORT: 8765
+      DJP_LOG_LEVEL: ${DJP_LOG_LEVEL:-INFO}
+      DJP_EMIT_MODE: ${DJP_EMIT_MODE:-compact}
+
+      # Revit bridge — opcional en remoto. Si no se setea, las tools revit_*
+      # responden "not configured". La idea es que el VPS NO tenga acceso al
+      # Revit del usuario; para Revit el cliente conecta a un MCP LOCAL
+      # paralelo (stdio → plugin).
+      DJP_REVIT_WS_URL: ${DJP_REVIT_WS_URL:-}
+      DJP_REVIT_WS_TOKEN: ${DJP_REVIT_WS_TOKEN:-}
+
+      # RAG docs
+      FIRECRAWL_API_KEY: ${FIRECRAWL_API_KEY:-}
+
+      # Odoo 18
+      ODOO_URL: ${ODOO_URL:-}
+      ODOO_DB: ${ODOO_DB:-}
+      ODOO_USER: ${ODOO_USER:-}
+      ODOO_PASSWORD: ${ODOO_PASSWORD:-}
+
+    # Puerto sólo para debug local. En producción Dokploy/Traefik fronta.
+    ports:
+      - "${HOST_PORT:-8765}:8765"

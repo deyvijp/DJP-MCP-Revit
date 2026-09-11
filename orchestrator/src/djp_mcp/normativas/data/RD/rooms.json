@@ -1,0 +1,69 @@
+{
+  "country_code": "RD",
+  "version": "2026-04-20",
+  "source": "MIVED R-022 (habitabilidad) + práctica RD",
+  "room_types": {
+    "dormitorio_principal": {
+      "min_area_m2": 10.0,
+      "typical_area_m2": 14.0,
+      "min_short_side_m": 2.60,
+      "ventilation_min_ratio": 0.10,
+      "illumination_min_ratio": 0.15,
+      "notes": "R-022 dormitorio principal ≥10 m². Pared corta ≥2.60 m para que quepa cama king + circulación."
+    },
+    "dormitorio_secundario": {
+      "min_area_m2": 9.0,
+      "typical_area_m2": 11.0,
+      "min_short_side_m": 2.40,
+      "ventilation_min_ratio": 0.10,
+      "illumination_min_ratio": 0.15,
+      "notes": "Dormitorios hijos; cama individual o twin."
+    },
+    "sala_estar": {
+      "min_area_m2": 12.0,
+      "typical_area_m2": 18.0,
+      "min_short_side_m": 3.00,
+      "ventilation_min_ratio": 0.10,
+      "illumination_min_ratio": 0.15
+    },
+    "comedor": {
+      "min_area_m2": 9.0,
+      "typical_area_m2": 12.0,
+      "min_short_side_m": 2.70
+    },
+    "cocina": {
+      "min_area_m2": 4.0,
+      "typical_area_m2": 7.0,
+      "min_short_side_m": 1.50,
+      "ventilation_min_ratio": 0.10,
+      "notes": "Cocina cerrada. Abierta sigue regla del espacio contiguo."
+    },
+    "bano_completo": {
+      "min_area_m2": 3.0,
+      "typical_area_m2": 5.0,
+      "min_short_side_m": 1.20,
+      "ventilation_min_ratio": 0.10,
+      "illumination_min_ratio": 0.10,
+      "notes": "Inodoro + lavabo + ducha. Ventilación natural o mecánica."
+    },
+    "bano_medio_toilette": {
+      "min_area_m2": 1.5,
+      "typical_area_m2": 2.0,
+      "min_short_side_m": 0.90,
+      "notes": "WC + lavabo, sin ducha. Acceso social."
+    },
+    "bano_accesible_R007": {
+      "min_area_m2": 4.0,
+      "typical_area_m2": 6.25,
+      "min_short_side_m": 1.80,
+      "min_rotation_radius_m": 1.50,
+      "notes": "R-007 exige radio giro libre 1.50 m para silla de ruedas."
+    },
+    "pasillo_circulacion": {
+      "min_width_m": 1.10,
+      "typical_width_m": 1.20,
+      "min_width_accessible_m": 1.20,
+      "notes": "R-007 1.20 m para accesibilidad."
+    }
+  }
+}

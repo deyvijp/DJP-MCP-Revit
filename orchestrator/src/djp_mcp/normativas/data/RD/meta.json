@@ -1,0 +1,18 @@
+{
+  "country_code": "RD",
+  "country_name": "República Dominicana",
+  "version": "2026-04-20",
+  "sources": [
+    "MIVED Reglamento R-007 (accesibilidad, 2011)",
+    "MIVED Reglamento R-008 (instalaciones sanitarias)",
+    "MIVED Reglamento R-022 (habitabilidad — áreas mínimas, ventilación e iluminación)",
+    "Práctica constructiva residencial RD 2020-2026 (bloque hormigón 6\" y 8\")",
+    "Neufert — Arte de proyectar en arquitectura, 17ma ed."
+  ],
+  "categories": ["walls", "closets", "doors", "rooms", "bathrooms", "clearances"],
+  "units": {
+    "length": "meter",
+    "area": "square_meter",
+    "thickness": "centimeter"
+  }
+}

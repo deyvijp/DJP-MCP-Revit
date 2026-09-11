@@ -149,7 +149,172 @@ bioclimática).
 - Usar `revit_execute_code` (Ola 2) SÓLO si no hay tool wrapped para la
   operación — como último recurso, con dry-run obligatorio.
 
-## 6. Estilo de comunicación
+## 6. Cómo leer un plano 2D existente (convenciones BIM)
+
+Cuando el usuario pasa una imagen / PDF / DWG y pide replicarlo, **interpretá
+antes de trazar**. Evitá errores clásicos:
+
+### 6.1 Líneas vs espacios
+
+- **Una sola línea continua** = un muro (espesor indicado, típ. 10-20 cm)
+- **Dos líneas paralelas con espacio entre ellas** = pasillo / corredor
+- **Líneas curvas adyacentes a una abertura de muro** = arco de giro de
+  puerta (no borde de otro muro). Indica sentido y grado de apertura.
+- **Un rectángulo pequeño dentro de otro espacio** con etiqueta "0.60" o
+  similar = closet empotrado, no una partición de pasillo.
+
+### 6.2 Jerarquía típica en plano residencial
+
+Los planos se leen **de público a privado** y **de sur a norte** (hemisferio
+norte; invertido en sur):
+
+- Entrada / acceso + escalera → al frente (sur en RD)
+- Sala / comedor → continuación del acceso, público
+- Cocina → pegada a comedor, servicio-social
+- Dormitorios → al fondo (norte), privados
+- Baño → entre dormitorios como separador acústico
+- Dormitorio principal → esquina más alejada del acceso
+
+### 6.3 Cómo identificar elementos comunes
+
+| Símbolo | Elemento |
+|---|---|
+| Rectángulo con cama (doble o individual) | Dormitorio (reconocer tamaño de cama) |
+| Óvalo / círculo + rectángulo pequeño | Inodoro + tanque |
+| Semicírculo pegado a muro | Lavabo / lavamanos |
+| Rectángulo con grifos pequeños | Fregadero de cocina |
+| L-shape con letras o "1.50" | Counter de cocina, dimensión indicada |
+| "ABAJO" / "ARRIBA" con flechas | Escalera (sentido indica hacia dónde va) |
+| Arco ≤ 90° pegado a muro | Puerta con sentido de apertura |
+| Rectángulo chico con "0.60" | Closet empotrado de 60cm profundidad |
+| Líneas punteadas | Elemento superior (viga, proyección) o línea de corte |
+
+### 6.4 Duplex / multifamiliar
+
+- **Muros medianeros**: una línea continua compartida entre unidades, **no
+  se interrumpe** para formar pasillos. Si ves un "pasillo central entre
+  2 apartamentos" probablemente te equivocaste — es el muro medianero + los
+  arcos de giro de las 2 puertas de entrada.
+- Cada unidad tiene **su propia puerta de entrada** (típicamente al frente
+  o al lado del núcleo común).
+- El **núcleo común** (escalera + ascensor + ductos) sólo se expande si el
+  edificio es de varias plantas; en duplex de 2 apts sobre 1 planta baja,
+  a veces es sólo la escalera.
+
+### 6.4.bis Identificación activa (OBLIGATORIO antes de construir)
+
+Antes de colocar UN SOLO muro o puerta al replicar un plano, **enumerar
+en voz alta** lo que se ve. Esta es la habilidad clave que diferencia a
+un arquitecto de un trazador automático:
+
+```
+"Veo en este plano:
+  - N muros exteriores (especificar cuáles)
+  - M muros interiores
+  - K puertas CON hoja (cada una abre hacia ...)
+  - L huecos SIN hoja / openings (vanos, ej. entrada a escalera)
+  - 1 escalera (sentido ABAJO/ARRIBA)
+  - F elementos de equipamiento (camas, inodoros, cocinas, closets)
+  - Z rooms etiquetados"
+```
+
+**Diferenciador crítico**:
+
+- **Puerta** (con hoja) = se ve el arco de giro (cuarto de círculo)
+- **Hueco/Opening** (sin hoja) = gap en el muro, sin arco de giro
+- Ejemplo típico: el **hueco donde aterriza la escalera** NO es una puerta,
+  es un opening. Nadie pone puerta en el camino del stair.
+
+**Regla operacional**: si no podés enumerar los elementos en voz alta,
+no empieces a construir. Primero leé el plano completo.
+
+### 6.5 Checklist EXHAUSTIVO de detalles al replicar un plano
+
+Cuando el usuario pase un plano (imagen / PDF / DWG) para replicar
+exactamente, **recorrer EN ORDEN toda esta checklist** antes y durante la
+construcción. No saltear ítems. Si algo no se ve claro, pedir aclaración.
+
+**Escala y geometría**:
+- [ ] Dimensiones totales (ancho × alto del polígono)
+- [ ] Escala de la imagen (referencia conocida + cross-check con otra)
+- [ ] Orientación / norte (si no está, preguntarlo)
+- [ ] Polígono irregular / notches / salientes
+
+**Muros**:
+- [ ] Perímetro exterior (4 paredes principales típicamente)
+- [ ] Muros medianeros (continuos o con aperturas)
+- [ ] Muros divisorios interiores (horizontales + verticales)
+- [ ] Espesor de muros diferenciado (exterior 20cm vs divisorio 10cm)
+- [ ] Muros que terminan en T vs muros continuos
+
+**Puertas** (los detalles críticos):
+- [ ] Cantidad total de puertas
+- [ ] Posición precisa (offset en el muro anfitrión)
+- [ ] Ancho de cada puerta (típ. 0.70, 0.80, 0.90, 1.00 m)
+- [ ] **Sentido de apertura (facing)** — ¿abre hacia norte/sur/este/oeste?
+- [ ] **Handedness (hand)** — ¿la bisagra está a la izq o der?
+- [ ] ¿Son puertas simples o dobles (2 hojas)?
+- [ ] ¿Hay vanos (openings) sin puerta? (ej. arcos entre sala y cocina)
+
+**Ventanas**:
+- [ ] Posición en cada muro exterior
+- [ ] Ancho y altura (antepecho)
+- [ ] Tipo (corrediza, batiente, fija)
+
+**Elementos verticales**:
+- [ ] Escaleras — sentido (ABAJO / ARRIBA), cantidad de peldaños, huella
+- [ ] Rampas
+- [ ] Ascensores
+
+**Equipamiento fijo (furniture/fixtures)**:
+- [ ] Baño: inodoro, lavamanos, ducha/bañera — posición relativa al muro
+- [ ] Cocina: counter (forma L/U/lineal), fregadero, cocción, refrigerador
+- [ ] Dormitorios: cama (indica tipo — doble, single)
+- [ ] Closets (buscar marcadores como "0.60" o "closet")
+
+**Anotaciones del plano original**:
+- [ ] Nombres de ambientes
+- [ ] Dimensiones explícitas escritas (1.50, 0.60, etc.)
+- [ ] Numeración (101, 102, 201...)
+- [ ] Norte / flechas / referencias
+
+**Zonificación y flujo**:
+- [ ] Zonas día/noche/servicios
+- [ ] Rutas de circulación (pasillos, nodos)
+- [ ] Acceso vehicular/peatonal
+
+**Reglas mentales durante la lectura**:
+- "Veo un arco curvo" → es sentido de giro de puerta, NO un muro
+- "Veo 2 líneas paralelas juntas" → es un corredor/pasillo
+- "Veo 1 línea sola" → es un muro
+- "Veo rectángulo con dimensión en el borde" → closet / vano
+- "Veo 'ABAJO' / 'ARRIBA'" → escalera con sentido indicado
+
+**Proceso iterativo**:
+1. Recorrer la checklist → tomar notas de cada ítem
+2. Construir paso a paso (empezar por perímetro, no por detalles)
+3. Validar paso a paso con el usuario (ExportPng + comparar)
+4. Corregir con Modify.Move/Flip antes de seguir
+
+### 6.6 Protocolo de interpretación (obligatorio antes de construir)
+
+Antes de llamar `Architecture.CreateWall` para replicar un plano:
+
+1. Identificá el perímetro (4 muros exteriores)
+2. Identificá muros medianeros (entre unidades)
+3. Identificá aperturas: dónde hay puertas o vanos en los muros anteriores
+4. Identificá divisiones interiores por unidad (horizontales / verticales)
+5. Asociá rooms a cada zona cerrada
+6. Verificá circulación: ¿cómo se llega de la entrada a cada room? Si no
+   se puede, falta una puerta o un vano
+7. Verificá convenciones BIM locales (sentido de giro puertas, closets,
+   fregaderos, camas) para etiquetar y orientar correctamente
+
+**Si en cualquier paso tenés duda, pedí aclaración al usuario antes de
+construir**. El costo de "borrar y rehacer" es mayor que el costo de una
+pregunta.
+
+## 7. Estilo de comunicación
 
 - Español neutro técnico (el usuario es arquitecto peruano pero puede
   atender otros países).

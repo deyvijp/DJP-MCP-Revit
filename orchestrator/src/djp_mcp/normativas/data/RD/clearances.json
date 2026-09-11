@@ -1,0 +1,83 @@
+{
+  "country_code": "RD",
+  "version": "2026-04-20",
+  "source": "Neufert 17ma ed. + MIVED R-007 (accesibilidad)",
+  "clearances_m": {
+    "door_swing_vs_furniture": {
+      "min": 0.50,
+      "typical": 0.60,
+      "notes": "Arco de puerta no debe chocar con muebles. Si choca, mover puerta o mueble."
+    },
+    "bed_lateral_vs_wall": {
+      "min": 0.60,
+      "typical": 0.70,
+      "notes": "Lado de cama ↔ muro, para hacer la cama."
+    },
+    "bed_foot_vs_closet_doors": {
+      "min": 1.00,
+      "typical": 1.20,
+      "notes": "Pie cama ↔ puertas closet: abrir closet + circular simultáneamente."
+    },
+    "bed_vs_nightstand": {
+      "min": 0.00,
+      "notes": "Mesa de noche pegada a cama es lo normal."
+    },
+    "nightstand_vs_wall_lateral": {
+      "min": 0.00,
+      "notes": "Mesa pegada a muro lateral (opcional, depende del layout)."
+    },
+    "bed_vs_window_sill_height": {
+      "min": 1.00,
+      "notes": "Alféizar ≥1.00 m si ventana detrás de cabecera; evita frío nocturno y ruido."
+    },
+    "corridor_width_residential": {
+      "min": 1.10,
+      "accessible_R007": 1.20,
+      "typical": 1.20,
+      "notes": "Ancho libre entre muros. 1.20 m estándar accesibilidad."
+    },
+    "dining_chair_pullout": {
+      "min": 0.75,
+      "typical": 0.90,
+      "notes": "Espacio detrás de silla para separarla y sentarse."
+    },
+    "dining_circulation": {
+      "min": 1.00,
+      "typical": 1.20,
+      "notes": "Detrás de silla ocupada + alguien caminando."
+    },
+    "kitchen_counter_to_wall_opposite": {
+      "min": 1.20,
+      "typical": 1.50,
+      "notes": "Abrir puertas bajo mesada + segunda persona pasando."
+    },
+    "kitchen_counter_to_counter_u_shape": {
+      "min": 1.20,
+      "typical": 1.50,
+      "notes": "Cocina en U; espacio entre counters paralelos."
+    },
+    "toilet_front_clearance": {
+      "min": 0.60,
+      "typical": 0.75,
+      "accessible_R007": 0.75
+    },
+    "toilet_side_clearance": {
+      "min": 0.20,
+      "typical": 0.30,
+      "accessible_R007_transfer": 1.20
+    },
+    "lavabo_front_clearance": {
+      "min": 0.70,
+      "typical": 0.90
+    },
+    "shower_access_clearance": {
+      "min": 0.80,
+      "typical": 0.90
+    }
+  },
+  "rotation_radii_m": {
+    "wheelchair_accessible_R007": 1.50,
+    "furniture_general": 0.90,
+    "notes": "Radio giro silla ruedas R-007 estándar internacional."
+  }
+}

@@ -1,0 +1,78 @@
+{
+  "country_code": "RD",
+  "version": "2026-04-20",
+  "source": "Reglamento R-001 MIVED + práctica estructural residencial RD + ACI 318",
+  "description": "Módulo estructural: rejilla de columnas, claros máximos, espesores de losa. Garantiza que el plano es CONSTRUIBLE.",
+  "grid": {
+    "residential_1_2_levels": {
+      "column_spacing_x_m": {"min": 3.0, "typical": 4.0, "max": 5.0, "absolute_max": 6.0},
+      "column_spacing_y_m": {"min": 3.0, "typical": 4.0, "max": 5.0, "absolute_max": 6.0},
+      "why_typical_4m": "Claro 4m con losa maciza 12cm = óptimo costo/comportamiento en RD. 6m requiere vigas peraltadas + armado pesado."
+    },
+    "residential_3_plus_levels": {
+      "column_spacing_x_m": {"min": 3.0, "typical": 4.5, "max": 5.5, "absolute_max": 6.0},
+      "column_spacing_y_m": {"min": 3.0, "typical": 4.5, "max": 5.5, "absolute_max": 6.0},
+      "why_larger": "Columnas más cargadas, espaciado mayor distribuye mejor peso"
+    },
+    "columns": {
+      "residential_1_2_levels": {
+        "section_min_cm": [25, 25],
+        "section_typical_cm": [30, 30],
+        "why": "Bloque 6\" de muro no alcanza, columna 30x30 embebida en tabique 20cm con repello es lo común"
+      },
+      "residential_3_plus_levels": {
+        "section_min_cm": [30, 30],
+        "section_typical_cm": [35, 35]
+      }
+    },
+    "beams": {
+      "depth_rule": "peralte_min_m = luz_m / 12",
+      "typical_residential_cm": [20, 40],
+      "why": "Luz 4m → peralte 33cm, con ancho 20cm y armado 4#5 es estándar RD"
+    }
+  },
+  "slabs": {
+    "macizo": {
+      "thickness_cm": 12,
+      "max_span_m": 4.0,
+      "typical_use": "Losa residencial entre columnas 4x4m"
+    },
+    "aligerada_casetones": {
+      "thickness_cm": 25,
+      "max_span_m": 6.0,
+      "typical_use": "Claros mayores (sala grande sin columnas internas)"
+    }
+  },
+  "R_001_circulaciones": {
+    "pasillo_residencial": {
+      "ancho_util_min_m": 0.90,
+      "ancho_util_recomendado_m": 1.00,
+      "ancho_accesible_R007_m": 1.20,
+      "why": "R-001 RD mínimo 0.90m; 1.00m confort; 1.20m silla de ruedas"
+    },
+    "escalera": {
+      "ancho_util_min_m": 0.90,
+      "ancho_util_recomendado_m": 1.00,
+      "huella_min_m": 0.28,
+      "contrahuella_max_m": 0.18,
+      "descanso_cada_n_escalones": 15,
+      "altura_pasamano_m": 0.90
+    },
+    "puertas_paso": {
+      "ancho_util_min_m": 0.80,
+      "altura_util_min_m": 2.10
+    }
+  },
+  "column_placement_rules": {
+    "prefer_wall_intersections": true,
+    "why": "Columna embebida en muro se ve menos, no invade circulación",
+    "avoid_middle_of_room": true,
+    "if_column_in_middle": "Sólo en salones grandes (>35m²) con propósito arquitectónico",
+    "snap_to_wall_tolerance_m": 0.15,
+    "grid_snap_tolerance_m": 0.30
+  },
+  "voladizo_max_m": {
+    "residential": 1.50,
+    "why": "Voladizo >1.5m requiere contrapeso o viga invertida; 1.5m cubre balcones típicos"
+  }
+}

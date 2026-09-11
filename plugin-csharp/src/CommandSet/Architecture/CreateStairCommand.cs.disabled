@@ -1,0 +1,304 @@
+using System;
+using System.Collections.Generic;
+using System.Linq;
+using System.Text.Json;
+using System.Text.Json.Serialization;
+using Autodesk.Revit.DB;
+using Autodesk.Revit.DB.Architecture;
+using DJPMCP.Plugin.Addin;
+using DJPMCP.Plugin.Shared;
+using DJPMCP.Plugin.WSServer;
+
+namespace DJPMCP.Plugin.CommandSet.Architecture;
+
+/// <summary>
+///   Creates a single straight-run <see cref="Stairs"/> between two levels using
+///   <see cref="StairsEditScope"/>. Optionally attaches a standard
+///   <see cref="Railing"/> to both sides of the run.
+///
+///   Defaults follow Reglamento R-001 (RD): tread_depth ≥ 0.28 m,
+///   riser_height ≤ 0.18 m, run width ≥ 0.90 m for residential. The Python
+///   layer (<c>stairs_tools.py</c>) re-validates these limits before calling.
+///
+///   StairsEditScope must wrap a Stairs creation context. The Revit API
+///   intentionally does NOT allow a regular <see cref="Transaction"/> to
+///   contain a <c>StairsEditScope</c> — the scope owns its own commit. We
+///   therefore do NOT use <see cref="TxHelper"/> for the scope itself; the
+///   downstream <c>Railing.Create</c> call is wrapped in its own transaction
+///   per project rule #1.
+///
+///   Limitations:
+///   - Single straight run only (no L-shape, U-shape, spiral). Use the Revit
+///     UI for multi-run stairs until we expand this command.
+///   - Uses the first <c>StairsType</c> and <c>StairsRunType</c> Revit finds.
+///     Consumers can later extend the params to pick by name.
+///   - Railing uses the first <c>RailingType</c>; can be skipped with
+///     <c>add_railing=false</c>.
+/// </summary>
+internal sealed class CreateStairCommand : IDjpCommand
+{
+    public string Name => "Architecture.CreateStair";
+
+    public string Description =>
+        "Creates a single straight-run Stairs between two levels with optional railings. " +
+        "Params: start{x,y}, end{x,y} (meters), bottom_level_name, top_level_name, " +
+        "width_m=0.90, tread_depth_m=0.28, riser_height_m=0.18, add_railing=true, dry_run=true.";
+
+    public string Execute(CommandContext ctx, string payloadJson)
+    {
+        var doc = ctx.Document ?? throw new InvalidOperationException(
+            "No active Revit document. Open a model before calling Architecture.CreateStair.");
+
+        var args = JsonSerializer.Deserialize<CreateStairParams>(payloadJson, Json.Options)
+            ?? throw new InvalidOperationException("Invalid payload for CreateStair.");
+
+        if (args.Start is null || args.End is null)
+            throw new InvalidOperationException("'start' and 'end' are required.");
+        if (string.IsNullOrWhiteSpace(args.BottomLevelName))
+            throw new InvalidOperationException("'bottom_level_name' is required.");
+        if (string.IsNullOrWhiteSpace(args.TopLevelName))
+            throw new InvalidOperationException("'top_level_name' is required.");
+        if (args.WidthM <= 0)
+            throw new InvalidOperationException("'width_m' must be > 0.");
+        if (args.TreadDepthM <= 0)
+            throw new InvalidOperationException("'tread_depth_m' must be > 0.");
+        if (args.RiserHeightM <= 0)
+            throw new InvalidOperationException("'riser_height_m' must be > 0.");
+
+        var bottomLevel = ResolveLevel(doc, args.BottomLevelName)
+            ?? throw new InvalidOperationException(
+                $"Bottom level not found: '{args.BottomLevelName}'.");
+        var topLevel = ResolveLevel(doc, args.TopLevelName)
+            ?? throw new InvalidOperationException(
+                $"Top level not found: '{args.TopLevelName}'.");
+
+        if (topLevel.Elevation <= bottomLevel.Elevation)
+        {
+            throw new InvalidOperationException(
+                $"Top level '{topLevel.Name}' (elev={topLevel.Elevation:F3}ft) must be " +
+                $"above bottom level '{bottomLevel.Name}' (elev={bottomLevel.Elevation:F3}ft).");
+        }
+
+        var totalRiseFt = topLevel.Elevation - bottomLevel.Elevation;
+        var riserFt = ToFeet(args.RiserHeightM);
+        var numSteps = (int)Math.Round(totalRiseFt / riserFt);
+        if (numSteps < 2)
+        {
+            throw new InvalidOperationException(
+                $"Computed numSteps={numSteps} (totalRise={totalRiseFt:F3}ft / riser={riserFt:F3}ft). " +
+                "Stair must have at least 2 risers.");
+        }
+
+        var dxM = args.End.X - args.Start.X;
+        var dyM = args.End.Y - args.Start.Y;
+        var runLengthM = Math.Sqrt(dxM * dxM + dyM * dyM);
+        if (runLengthM < 0.001)
+            throw new InvalidOperationException("Run length is effectively zero (start ≈ end).");
+
+        if (args.DryRun)
+        {
+            Logger.Info(
+                $"CreateStair dry-run: steps={numSteps} runLen={runLengthM:F3}m " +
+                $"bottom='{bottomLevel.Name}' top='{topLevel.Name}'");
+            return JsonSerializer.Serialize(new CreateStairResult
+            {
+                DryRun = true,
+                NumSteps = numSteps,
+                TotalRunLengthM = runLengthM,
+                TotalRiseM = args.End is null ? 0 : (totalRiseFt * 0.3048),
+                BottomLevelName = bottomLevel.Name,
+                TopLevelName = topLevel.Name,
+                WidthM = args.WidthM,
+                TreadDepthM = args.TreadDepthM,
+                RiserHeightM = args.RiserHeightM,
+                Note = "Preview only — no transaction committed. Re-call with dry_run=false to apply.",
+            }, Json.Options);
+        }
+
+        var stairsType = ResolveStairsType(doc)
+            ?? throw new InvalidOperationException(
+                "No StairsType found in the document. Load a stair family first.");
+
+        long stairsId;
+        long runId;
+        var railingIds = new List<long>();
+        IReadOnlyList<string> warnings = Array.Empty<string>();
+
+        // StairsEditScope owns its own commit; it cannot live inside an outer
+        // Transaction. We wrap any pre/post-scope writes (railings) in a
+        // separate Transaction below.
+        var scope = new StairsEditScope(doc, "DJP: CreateStair");
+        try
+        {
+            stairsId = scope.Start(bottomLevel.Id, topLevel.Id);
+
+            var p1 = new XYZ(ToFeet(args.Start.X), ToFeet(args.Start.Y), bottomLevel.Elevation);
+            var p2 = new XYZ(ToFeet(args.End.X), ToFeet(args.End.Y), bottomLevel.Elevation);
+            var runLine = Line.CreateBound(p1, p2);
+
+            var widthFt = ToFeet(args.WidthM);
+            var run = StairsRun.CreateStraightRun(
+                doc,
+                new ElementId(stairsId),
+                bottomLevel.Id,
+                runLine,
+                StairsRunJustification.Center,
+                widthFt);
+            runId = run.Id.Value;
+
+            scope.Commit(new StairsFailurePreprocessor());
+        }
+        catch
+        {
+            if (scope.IsActive) scope.Cancel();
+            scope.Dispose();
+            throw;
+        }
+        scope.Dispose();
+
+        Logger.Info(
+            $"CreateStair scope committed: stairs_id={stairsId} run_id={runId} steps={numSteps}");
+
+        if (args.AddRailing)
+        {
+            using var tx = TxHelper.Start(doc, "DJP: CreateStairRailing");
+            try
+            {
+                var railingType = ResolveRailingType(doc);
+                if (railingType is not null)
+                {
+                    var leftRailing = Railing.Create(
+                        doc, new ElementId(stairsId), railingType.Id, RailingPlacementPosition.Left);
+                    if (leftRailing is not null) railingIds.Add(leftRailing.Id.Value);
+
+                    var rightRailing = Railing.Create(
+                        doc, new ElementId(stairsId), railingType.Id, RailingPlacementPosition.Right);
+                    if (rightRailing is not null) railingIds.Add(rightRailing.Id.Value);
+                }
+                else
+                {
+                    Logger.Info("CreateStair: no RailingType found, skipping railing creation.");
+                }
+                var status = tx.Commit();
+                warnings = TxHelper.GetWarnings(tx);
+                if (status != TransactionStatus.Committed)
+                {
+                    Logger.Info(
+                        $"CreateStair railing tx returned {status}; railings list = {railingIds.Count}.");
+                }
+            }
+            catch (Exception ex)
+            {
+                if (tx.HasStarted() && !tx.HasEnded()) tx.RollBack();
+                Logger.Info($"CreateStair railing failed (stairs already committed): {ex.Message}");
+            }
+        }
+
+        return JsonSerializer.Serialize(new CreateStairResult
+        {
+            DryRun = false,
+            StairsId = stairsId,
+            RunId = runId,
+            RailingIds = railingIds,
+            NumSteps = numSteps,
+            TotalRunLengthM = runLengthM,
+            TotalRiseM = totalRiseFt * 0.3048,
+            BottomLevelName = bottomLevel.Name,
+            TopLevelName = topLevel.Name,
+            WidthM = args.WidthM,
+            TreadDepthM = args.TreadDepthM,
+            RiserHeightM = args.RiserHeightM,
+            Warnings = warnings.Distinct().ToList(),
+        }, Json.Options);
+    }
+
+    private static double ToFeet(double meters) =>
+        UnitUtils.ConvertToInternalUnits(meters, UnitTypeId.Meters);
+
+    private static Level? ResolveLevel(Document doc, string? name)
+    {
+        var levels = new FilteredElementCollector(doc)
+            .OfClass(typeof(Level))
+            .Cast<Level>()
+            .OrderBy(l => l.Elevation)
+            .ToList();
+        if (levels.Count == 0) return null;
+        if (string.IsNullOrWhiteSpace(name)) return levels[0];
+        return levels.FirstOrDefault(l =>
+            string.Equals(l.Name, name, StringComparison.OrdinalIgnoreCase));
+    }
+
+    private static StairsType? ResolveStairsType(Document doc)
+    {
+        return new FilteredElementCollector(doc)
+            .OfClass(typeof(StairsType))
+            .WhereElementIsElementType()
+            .Cast<StairsType>()
+            .FirstOrDefault();
+    }
+
+    private static RailingType? ResolveRailingType(Document doc)
+    {
+        return new FilteredElementCollector(doc)
+            .OfClass(typeof(RailingType))
+            .WhereElementIsElementType()
+            .Cast<RailingType>()
+            .FirstOrDefault();
+    }
+
+    /// <summary>
+    ///   Eats non-blocking warnings during stairs scope commit so the Revit UI
+    ///   modal does not surface in headless mode. Errors fall through.
+    /// </summary>
+    private sealed class StairsFailurePreprocessor : IFailuresPreprocessor
+    {
+        public FailureProcessingResult PreprocessFailures(FailuresAccessor fa)
+        {
+            foreach (var f in fa.GetFailureMessages())
+            {
+                if (f.GetSeverity() == FailureSeverity.Warning)
+                {
+                    fa.DeleteWarning(f);
+                }
+            }
+            return FailureProcessingResult.Continue;
+        }
+    }
+
+    private sealed class CreateStairParams
+    {
+        [JsonPropertyName("start")] public Point2D? Start { get; set; }
+        [JsonPropertyName("end")] public Point2D? End { get; set; }
+        [JsonPropertyName("bottom_level_name")] public string? BottomLevelName { get; set; }
+        [JsonPropertyName("top_level_name")] public string? TopLevelName { get; set; }
+        [JsonPropertyName("width_m")] public double WidthM { get; set; } = 0.90;
+        [JsonPropertyName("tread_depth_m")] public double TreadDepthM { get; set; } = 0.28;
+        [JsonPropertyName("riser_height_m")] public double RiserHeightM { get; set; } = 0.18;
+        [JsonPropertyName("add_railing")] public bool AddRailing { get; set; } = true;
+        [JsonPropertyName("dry_run")] public bool DryRun { get; set; } = true;
+    }
+
+    private sealed class Point2D
+    {
+        [JsonPropertyName("x")] public double X { get; set; }
+        [JsonPropertyName("y")] public double Y { get; set; }
+    }
+
+    private sealed class CreateStairResult
+    {
+        [JsonPropertyName("dry_run")] public bool DryRun { get; set; }
+        [JsonPropertyName("stairs_id")] public long? StairsId { get; set; }
+        [JsonPropertyName("run_id")] public long? RunId { get; set; }
+        [JsonPropertyName("railing_ids")] public List<long> RailingIds { get; set; } = new();
+        [JsonPropertyName("num_steps")] public int NumSteps { get; set; }
+        [JsonPropertyName("total_run_length_m")] public double TotalRunLengthM { get; set; }
+        [JsonPropertyName("total_rise_m")] public double TotalRiseM { get; set; }
+        [JsonPropertyName("bottom_level_name")] public string BottomLevelName { get; set; } = "";
+        [JsonPropertyName("top_level_name")] public string TopLevelName { get; set; } = "";
+        [JsonPropertyName("width_m")] public double WidthM { get; set; }
+        [JsonPropertyName("tread_depth_m")] public double TreadDepthM { get; set; }
+        [JsonPropertyName("riser_height_m")] public double RiserHeightM { get; set; }
+        [JsonPropertyName("note")] public string? Note { get; set; }
+        [JsonPropertyName("warnings")] public List<string>? Warnings { get; set; }
+    }
+}

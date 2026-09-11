@@ -3,6 +3,11 @@ using Autodesk.Revit.UI;
 using DJPMCP.Plugin.CommandSet.Access;
 using DJPMCP.Plugin.CommandSet.Annotation;
 using DJPMCP.Plugin.CommandSet.Architecture;
+using DJPMCP.Plugin.CommandSet.Batch;
+using DJPMCP.Plugin.CommandSet.Modify;
+using DJPMCP.Plugin.CommandSet.Quantities;
+using DJPMCP.Plugin.CommandSet.Query;
+using DJPMCP.Plugin.CommandSet.View;
 using DJPMCP.Plugin.WSServer;
 
 namespace DJPMCP.Plugin.Addin;
@@ -82,5 +87,47 @@ public sealed class DjpApplication : IExternalApplication
         CommandRegistry.Register(new DeleteElementCommand());
         CommandRegistry.Register(new CreateTextNoteCommand());
         CommandRegistry.Register(new CreateLinearDimensionCommand());
+        CommandRegistry.Register(new CreateDoorCommand());
+        CommandRegistry.Register(new ListDoorTypesCommand());
+        CommandRegistry.Register(new ListWallTypesCommand());
+        // Sprint 1 — self-correction toolkit
+        CommandRegistry.Register(new ExportPngCommand());
+        CommandRegistry.Register(new ListWallsCommand());
+        CommandRegistry.Register(new ListRoomsCommand());
+        CommandRegistry.Register(new ListDoorsCommand());
+        CommandRegistry.Register(new GetElementAtCommand());
+        CommandRegistry.Register(new GetDocumentInfoCommand());
+        CommandRegistry.Register(new GetSelectionCommand());
+        CommandRegistry.Register(new ListFamilySymbolsCommand());
+        CommandRegistry.Register(new PlaceFamilyInstanceCommand());
+        CommandRegistry.Register(new GetFamilyBoundingBoxCommand());
+        CommandRegistry.Register(new ExtractPlanCommand());
+        CommandRegistry.Register(new AnalyzeWallSegmentsCommand());
+        CommandRegistry.Register(new GetRoomContextCommand());
+        CommandRegistry.Register(new CreateFloorCommand());
+        CommandRegistry.Register(new GetElementLocationCommand());
+        CommandRegistry.Register(new IsZoneEmptyCommand());
+        CommandRegistry.Register(new MoveElementCommand());
+        CommandRegistry.Register(new FlipElementCommand());
+        CommandRegistry.Register(new CopyElementsCommand());
+        CommandRegistry.Register(new AllowWallJoinCommand());
+        // Batch — N ops in one Transaction (Odoo-style atomicity).
+        CommandRegistry.Register(new BatchCreateWallsCommand());
+        CommandRegistry.Register(new BatchCreateDoorsCommand());
+        // Windows
+        CommandRegistry.Register(new CreateWindowCommand());
+        CommandRegistry.Register(new ListWindowTypesCommand());
+
+        // 10-agents merge: schedules, sheets, elevations, sections, roofs.
+        CommandRegistry.Register(new CreateScheduleCommand());
+        CommandRegistry.Register(new CreateSheetCommand());
+        CommandRegistry.Register(new PlaceViewOnSheetCommand());
+        CommandRegistry.Register(new ListSheetsCommand());
+        CommandRegistry.Register(new CreateElevationCommand());
+        CommandRegistry.Register(new CreateSectionCommand());
+        CommandRegistry.Register(new CreateRoofCommand());
+        CommandRegistry.Register(new ListRoofTypesCommand());
+        // Stairs: API in Revit 2025 has breaking signature changes; deferred.
+        // CommandRegistry.Register(new CreateStairCommand());
     }
 }

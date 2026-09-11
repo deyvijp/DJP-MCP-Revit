@@ -1,0 +1,65 @@
+{
+  "country_code": "RD",
+  "version": "2026-04-20",
+  "source": "MIVED R-007 (accesibilidad 2011) + práctica RD",
+  "door_uses": {
+    "entrada_principal_vivienda": {
+      "min_width_m": 0.90,
+      "typical_width_m": 0.90,
+      "min_height_m": 2.10,
+      "opens": "inward",
+      "notes": "Puerta principal de la vivienda; 0.90 m permite paso de mudanza sin desmontar."
+    },
+    "dormitorio_principal": {
+      "min_width_m": 0.85,
+      "typical_width_m": 0.90,
+      "min_height_m": 2.10,
+      "opens": "inward",
+      "notes": "R-007 exige 0.85 m mínimo. Por regla, 0.90 m es mejor para futura accesibilidad."
+    },
+    "dormitorio_secundario": {
+      "min_width_m": 0.80,
+      "typical_width_m": 0.80,
+      "min_height_m": 2.10,
+      "opens": "inward",
+      "notes": "Dormitorios hijos, habitación de servicio."
+    },
+    "bano_no_accesible": {
+      "min_width_m": 0.70,
+      "typical_width_m": 0.80,
+      "min_height_m": 2.10,
+      "opens": "outward",
+      "notes": "ABRE HACIA AFUERA — regla de seguridad: si alguien se desmaya adentro, se puede abrir desde fuera sin empujar contra el cuerpo."
+    },
+    "bano_accesible_R007": {
+      "min_width_m": 0.85,
+      "typical_width_m": 0.90,
+      "min_height_m": 2.10,
+      "opens": "outward",
+      "notes": "R-007 exige 0.85 m y radio de giro interior 1.50 m."
+    },
+    "closet_empotrado": {
+      "min_width_m": 0.60,
+      "typical_width_m": 0.80,
+      "notes": "Puertas abatibles o corredizas."
+    },
+    "walkin_closet": {
+      "min_width_m": 0.70,
+      "typical_width_m": 0.80,
+      "opens": "inward",
+      "notes": "Similar a cuarto pequeño."
+    },
+    "servicio_lavanderia": {
+      "min_width_m": 0.70,
+      "typical_width_m": 0.80,
+      "opens": "outward",
+      "notes": "Mismo criterio de emergencia que baño."
+    },
+    "cocina": {
+      "min_width_m": 0.80,
+      "typical_width_m": 0.90,
+      "opens": "inward",
+      "notes": "Si la cocina es cerrada; cocinas abiertas no llevan puerta."
+    }
+  }
+}
