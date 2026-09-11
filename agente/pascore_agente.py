@@ -32,7 +32,7 @@ import urllib.error
 import urllib.request
 from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 
-VERSION = "PascoreAgente/0.4"
+VERSION = "PascoreAgente/0.6"
 PUERTO = int(os.environ.get("PASCORE_PUERTO", "8765"))
 
 # Catalogo que ve el usuario en el desplegable de Revit. El campo "modelos" es
@@ -46,6 +46,18 @@ PROVEEDORES = {
         "credencial": "Token de tu cuenta Pascore",
         "modelos": ["pascore-estudio", "pascore-pro"],
         "nota": "Inicias sesion en Pascore y nosotros ponemos el modelo. Sin claves. Todavia no disponible: el servidor esta en construccion.",
+    },
+    # --- tu propia suscripcion, a traves del cliente oficial de Anthropic ---
+    "claudecode": {
+        "titulo": "Claude Code (tu suscripcion)",
+        "formato": "cli",
+        "url": "",
+        "variable": "",
+        "credencial": "",
+        "modelos": ["por defecto", "opus", "sonnet", "haiku"],
+        "nota": ("Usa tu suscripcion de Claude a traves de Claude Code, que es cliente "
+                 "oficial de Anthropic. Hace falta tenerlo instalado y con sesion iniciada "
+                 "en este equipo. No consume claves de API."),
     },
     # --- clave propia del estudio: funciona hoy, paga al proveedor ---
     "anthropic": {
@@ -132,6 +144,30 @@ _login_candado = threading.Lock()
 # Guardado de la clave
 # --------------------------------------------------------------------------
 
+# Windows abre una consola por cada proceso hijo si no se le dice lo contrario.
+# En un servicio que vive detras de Revit eso serian ventanas negras
+# parpadeando en cada mensaje del chat.
+SIN_VENTANA = 0x08000000 if os.name == "nt" else 0
+
+
+def ejecutar(args: list[str], timeout: int = 60):
+    """subprocess.run sin consola y sin heredar la del padre."""
+    import subprocess
+
+    return subprocess.run(
+        args,
+        capture_output=True,
+        text=True,
+        # Sin esto, Python descodifica la salida con la pagina de codigos ANSI
+        # de Windows y los acentos llegan rotos: "arrancA3" en vez de "arranco".
+        encoding="utf-8",
+        errors="replace",
+        timeout=timeout,
+        shell=False,
+        creationflags=SIN_VENTANA,
+    )
+
+
 def carpeta_config() -> str:
     base = os.environ.get("APPDATA") or os.path.join(os.path.expanduser("~"), ".config")
     return os.path.join(base, "Pascore")
@@ -193,7 +229,11 @@ def guardar_config(proveedor: str, modelo: str, clave: str | None) -> None:
         json.dump(datos, f, ensure_ascii=False, indent=2)
     if os.name == "nt":
         # Solo el usuario: nadie mas de la maquina deberia poder leerlo.
-        os.system('icacls "%s" /inheritance:r /grant:r "%%USERNAME%%:F" >nul 2>&1' % ruta)
+        try:
+            ejecutar(["icacls", ruta, "/inheritance:r", "/grant:r",
+                      "%s:F" % os.environ.get("USERNAME", "")], timeout=15)
+        except Exception:
+            pass
 
 
 def leer_config() -> dict:
@@ -227,8 +267,121 @@ def cargar_env_del_usuario() -> None:
 
 
 def necesita_clave(proveedor: str | None) -> bool:
-    """Ollama corre en la propia maquina: no hay nada que autenticar."""
-    return bool(proveedor) and proveedor != "ollama"
+    """Ollama corre aqui mismo y Claude Code trae su propia sesion iniciada."""
+    return bool(proveedor) and proveedor not in ("ollama", "claudecode")
+
+
+_cli_claude: list[str] | None = None
+
+
+def buscar_en_wsl() -> str | None:
+    """Ruta de Claude Code dentro de WSL, o None si no esta."""
+    import subprocess
+
+    # Un simple ls sobre las rutas habituales: el bucle con [ -x ] no sobrevive
+    # al paso por wsl.exe y devolvia vacio.
+    rastreo = (
+        "ls -1 $HOME/.local/bin/claude /usr/local/bin/claude /usr/bin/claude "
+        "2>/dev/null | head -1"
+    )
+    try:
+        r = ejecutar(["wsl.exe", "--", "sh", "-c", rastreo], timeout=30)
+    except Exception:
+        return None
+    # WSL devuelve UTF-16 en algunas configuraciones; nos quedamos con lo legible.
+    salida = (r.stdout or "").replace("\x00", "").strip()
+    return salida.splitlines()[0].strip() if salida else None
+
+
+def comando_claude() -> list[str] | None:
+    """Como invocar Claude Code desde aqui.
+
+    Se busca primero en Windows y despues dentro de WSL, que es donde suele
+    estar instalado cuando se trabaja con Linux por debajo. El resultado se
+    recuerda para no sondear en cada mensaje.
+    """
+    global _cli_claude
+    if _cli_claude is not None:
+        return _cli_claude or None
+
+    import shutil
+
+    candidatos: list[list[str]] = []
+    explicito = os.environ.get("PASCORE_CLAUDE_CLI")
+    if explicito:
+        candidatos.append(explicito.split())
+    for nombre in ("claude.cmd", "claude.exe", "claude"):
+        ruta = shutil.which(nombre)
+        if ruta:
+            candidatos.append([ruta])
+    if os.name == "nt":
+        # Instalado dentro de WSL, que es lo habitual cuando se trabaja con
+        # Linux por debajo. Un WSL no interactivo no lee el .profile, asi que
+        # ~/.local/bin no esta en el PATH: hay que dar con la ruta a mano.
+        candidatos.append(["wsl.exe", "--", "claude"])
+        ruta_wsl = buscar_en_wsl()
+        if ruta_wsl:
+            candidatos.insert(0, ["wsl.exe", "--", ruta_wsl])
+
+    for cand in candidatos:
+        try:
+            r = ejecutar(cand + ["--version"], timeout=30)
+            if r.returncode == 0 and "Claude Code" in (r.stdout or ""):
+                _cli_claude = cand
+                return cand
+        except Exception:
+            continue
+
+    _cli_claude = []
+    return None
+
+
+# Claude Code puede usar herramientas y entonces se queda esperando permiso,
+# que en un servicio sin consola significa colgarse. Aqui solo conversa.
+HERRAMIENTAS_VETADAS = [
+    "Bash", "Edit", "Write", "Read", "Glob", "Grep",
+    "WebFetch", "WebSearch", "Task", "NotebookEdit",
+]
+
+
+def preguntar_a_claude_code(modelo: str, historial: list[dict]) -> str:
+    """Una sola llamada en modo impresion, con la conversacion ya redactada."""
+    prefijo = comando_claude()
+    if prefijo is None:
+        raise RuntimeError(
+            "No encuentro Claude Code en este equipo. Instalalo e inicia sesion, "
+            "o indica su ruta en PASCORE_CLAUDE_CLI."
+        )
+
+    lineas = []
+    for m in historial[:-1]:
+        quien = "Usuario" if m["role"] == "user" else "Pascore"
+        lineas.append(f"{quien}: {m['content']}")
+    lineas.append(f"Usuario: {historial[-1]['content']}")
+    lineas.append("")
+    lineas.append("Pascore:")
+    texto = "\n".join(lineas)
+
+    args = prefijo + [
+        "-p", texto,
+        "--output-format", "text",
+        "--append-system-prompt", INSTRUCCIONES,
+        "--disallowed-tools", *HERRAMIENTAS_VETADAS,
+        # Sin esto hereda los servidores MCP personales del usuario e intenta
+        # arrancarlos en cada mensaje: lento, ruidoso y ajeno a Pascore.
+        "--mcp-config", '{"mcpServers":{}}',
+        "--strict-mcp-config",
+    ]
+    if modelo and modelo != "por defecto":
+        args += ["--model", modelo]
+
+    # Lista de argumentos y shell=False: el texto del usuario nunca pasa por
+    # un interprete de comandos.
+    r = ejecutar(args, timeout=300)
+    if r.returncode != 0:
+        detalle = (r.stderr or "").strip().splitlines()
+        raise RuntimeError("Claude Code fallo: " + (detalle[-1] if detalle else f"codigo {r.returncode}"))
+    return (r.stdout or "").strip()
 
 
 def configuracion() -> tuple[str | None, str | None, str | None]:
@@ -277,6 +430,9 @@ def pedir_al_modelo(proveedor: str, modelo: str, clave: str, historial: list[dic
     datos = PROVEEDORES[proveedor]
     formato = datos["formato"]
     url = url_de(proveedor)
+
+    if formato == "cli":
+        return preguntar_a_claude_code(modelo, historial)
 
     if formato == "anthropic":
         cuerpo = {
@@ -342,6 +498,66 @@ def pedir_al_modelo(proveedor: str, modelo: str, clave: str, historial: list[dic
     if formato == "ollama":
         return (respuesta.get("message", {}).get("content") or "").strip()
     return (respuesta["choices"][0]["message"]["content"] or "").strip()
+
+
+# --------------------------------------------------------------------------
+# Sesion de Claude Code
+#
+# Claude Code trae su propio inicio de sesion contra la cuenta de Anthropic:
+# el mismo que usa cualquiera desde la terminal o desde VS Code. Aqui solo se
+# consulta y se dispara; la credencial nunca pasa por Pascore.
+# --------------------------------------------------------------------------
+
+def estado_claude() -> dict:
+    prefijo = comando_claude()
+    if prefijo is None:
+        return {
+            "instalado": False,
+            "conectado": False,
+            "detalle": "Claude Code no esta en este equipo.",
+        }
+    try:
+        r = ejecutar(prefijo + ["auth", "status"], timeout=45)
+        datos = json.loads((r.stdout or "").strip() or "{}")
+    except Exception as ex:
+        return {"instalado": True, "conectado": False, "detalle": str(ex)[:200]}
+
+    metodo = datos.get("authMethod") or ""
+    return {
+        "instalado": True,
+        "conectado": bool(datos.get("loggedIn")),
+        "correo": datos.get("email") or "",
+        "metodo": metodo,
+        # claude.ai es la suscripcion; console es facturacion por uso de API.
+        "suscripcion": metodo == "claude.ai",
+    }
+
+
+def iniciar_login_claude() -> dict:
+    """Lanza el inicio de sesion de Claude Code de forma visible.
+
+    Esta es la unica ventana que Pascore deja aparecer, y solo cuando el
+    usuario pulsa el boton: el flujo pide abrir el navegador y confirmar, y
+    esconderlo dejaria al usuario esperando sin saber que hacer.
+    """
+    prefijo = comando_claude()
+    if prefijo is None:
+        return {"ok": False, "detalle": "Claude Code no esta instalado en este equipo."}
+
+    import subprocess
+
+    try:
+        if os.name == "nt":
+            # start abre su propia consola y devuelve el control al momento.
+            subprocess.Popen(
+                ["cmd.exe", "/c", "start", "Iniciar sesion en Claude", *prefijo, "auth", "login", "--claudeai"],
+                shell=False,
+            )
+        else:
+            subprocess.Popen(prefijo + ["auth", "login", "--claudeai"])
+    except Exception as ex:
+        return {"ok": False, "detalle": str(ex)[:200]}
+    return {"ok": True, "detalle": "Completa el inicio de sesion en la ventana que se abrio."}
 
 
 # --------------------------------------------------------------------------
@@ -478,6 +694,8 @@ class Manejador(BaseHTTPRequestHandler):
             self._responder(200, self._estado())
         elif ruta == "/config":
             self._responder(200, self._estado())
+        elif ruta == "/claude/estado":
+            self._responder(200, estado_claude())
         elif ruta == "/login/estado":
             with _login_candado:
                 self._responder(200, dict(_login))
@@ -504,7 +722,9 @@ class Manejador(BaseHTTPRequestHandler):
             self._responder(400, {"error": "el cuerpo no es JSON"})
             return
 
-        if ruta == "/login/iniciar":
+        if ruta == "/claude/login":
+            self._responder(200, iniciar_login_claude())
+        elif ruta == "/login/iniciar":
             self._responder(200, iniciar_login())
         elif ruta == "/config":
             self._guardar(entrada)
@@ -593,7 +813,15 @@ class Manejador(BaseHTTPRequestHandler):
         self._responder(200, {"reply": texto, "modelo": modelo})
 
     def log_message(self, formato: str, *args) -> None:
-        sys.stderr.write("%s - %s\n" % (self.address_string(), formato % args))
+        # Arrancado con pythonw.exe no hay consola y sys.stderr es None: escribir
+        # ahi lanza AttributeError dentro del manejador, la conexion se cierra sin
+        # respuesta y el agente parece muerto aunque este escuchando.
+        if sys.stderr is None:
+            return
+        try:
+            sys.stderr.write("%s - %s\n" % (self.address_string(), formato % args))
+        except Exception:
+            pass
 
 
 def main() -> None:

@@ -65,6 +65,7 @@ internal sealed class VistaChat : UserControl
     public VistaChat()
     {
         Background = Paleta.Fondo;
+        FontFamily = Paleta.Tipografia;
 
         var raiz = new Grid();
         raiz.RowDefinitions.Add(new RowDefinition { Height = GridLength.Auto });
@@ -77,15 +78,27 @@ internal sealed class VistaChat : UserControl
             Text = "Comprobando el agente…",
             Foreground = Paleta.TextoTenue,
             FontSize = 11,
-            Margin = new Thickness(12, 8, 12, 8),
             TextWrapping = TextWrapping.Wrap,
         };
+        var rotulo = new TextBlock
+        {
+            Text = "ASISTENTE",
+            Foreground = Paleta.TextoTenue,
+            FontSize = 9,
+            FontWeight = FontWeights.SemiBold,
+            Margin = new Thickness(0, 0, 0, 3),
+        };
+        rotulo.SetValue(TextBlock.TextAlignmentProperty, TextAlignment.Left);
+        var pilaCabecera = new StackPanel { Margin = new Thickness(12, 7, 12, 7) };
+        pilaCabecera.Children.Add(rotulo);
+        pilaCabecera.Children.Add(_estado);
+
         var cabecera = new Border
         {
-            Background = Paleta.Fondo,
+            Background = Paleta.Barra,
             BorderBrush = Paleta.Borde,
             BorderThickness = new Thickness(0, 0, 0, 1),
-            Child = _estado,
+            Child = pilaCabecera,
         };
         Grid.SetRow(cabecera, 0);
         raiz.Children.Add(cabecera);
@@ -120,14 +133,15 @@ internal sealed class VistaChat : UserControl
         _enviar = new Button
         {
             Content = "Enviar",
-            Width = 82,
-            Height = 30,
-            Margin = new Thickness(8, 0, 0, 0),
+            Width = 72,
+            Height = 26,
+            Margin = new Thickness(6, 0, 0, 0),
             Background = Paleta.Acento,
             Foreground = Brushes.White,
             BorderThickness = new Thickness(0),
             Cursor = Cursors.Hand,
-            FontWeight = FontWeights.SemiBold,
+            FontSize = 12,
+            VerticalAlignment = VerticalAlignment.Bottom,
         };
         _enviar.Click += (_, _) => _ = EnviarAsync();
 
@@ -151,6 +165,7 @@ internal sealed class VistaChat : UserControl
 
         var marcoPie = new Border
         {
+            Background = Paleta.Barra,
             BorderBrush = Paleta.Borde,
             BorderThickness = new Thickness(0, 1, 0, 0),
             Child = pie,
@@ -298,16 +313,34 @@ internal sealed class VistaChat : UserControl
         pila.Children.Add(cabecera);
         pila.Children.Add(cuerpo);
 
-        var burbuja = new Border
+        // Filete a la izquierda en vez de burbuja: es el lenguaje de Revit para
+        // distinguir bloques sin meter formas ajenas al programa.
+        var filete = new Border
+        {
+            Width = 3,
+            Background = aviso ? Paleta.Acento
+                : quien == "Tú" ? Paleta.Borde : Paleta.Acento,
+        };
+
+        var caja = new Border
         {
             Background = fondo,
             BorderBrush = Paleta.Borde,
-            BorderThickness = new Thickness(1),
-            CornerRadius = new CornerRadius(6),
-            Padding = new Thickness(10, 8, 10, 9),
-            Margin = new Thickness(0, 0, 0, 8),
+            BorderThickness = new Thickness(0, 1, 1, 1),
+            CornerRadius = new CornerRadius(0, Paleta.Redondeo, Paleta.Redondeo, 0),
+            Padding = new Thickness(9, 7, 9, 8),
             Child = pila,
         };
+
+        var fila2 = new Grid { Margin = new Thickness(0, 0, 0, 6) };
+        fila2.ColumnDefinitions.Add(new ColumnDefinition { Width = GridLength.Auto });
+        fila2.ColumnDefinitions.Add(new ColumnDefinition { Width = new GridLength(1, GridUnitType.Star) });
+        Grid.SetColumn(filete, 0);
+        Grid.SetColumn(caja, 1);
+        fila2.Children.Add(filete);
+        fila2.Children.Add(caja);
+
+        var burbuja = new Border { Child = fila2 };
 
         _hilo.Children.Add(burbuja);
         _scroll.ScrollToEnd();

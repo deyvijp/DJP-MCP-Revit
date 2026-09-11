@@ -1,5 +1,6 @@
 using System;
 using System.Windows.Media;
+using FontFamily = System.Windows.Media.FontFamily;
 using Autodesk.Revit.UI;
 
 // Autodesk.Revit.DB entra por using global e incluye su propio Color.
@@ -45,6 +46,18 @@ internal static class Paleta
         return brocha;
     }
 
+    /// <summary>
+    ///   La tipografía de la interfaz de Revit. Usar otra delata al instante que
+    ///   el panel es de fuera.
+    /// </summary>
+    public static FontFamily Tipografia { get; } = new("Segoe UI");
+
+    /// <summary>
+    ///   Revit dibuja cajas, no burbujas. Un radio de 2 px lee como parte del
+    ///   programa; uno de 6 px, como una app de mensajería incrustada.
+    /// </summary>
+    public const double Redondeo = 2.0;
+
     /// <summary>Ámbar de Pascore. El mismo de los iconos de la cinta.</summary>
     public static SolidColorBrush Acento { get; } = B("#E69128");
 
@@ -54,9 +67,12 @@ internal static class Paleta
     public static SolidColorBrush TextoTenue => Oscuro ? B("#9A9A9A") : B("#6E6E6E");
     public static SolidColorBrush Borde => Oscuro ? B("#4A4A4A") : B("#D6D6D6");
 
-    /// <summary>Burbuja de lo que escribe el usuario.</summary>
-    public static SolidColorBrush BurbujaUsuario => Oscuro ? B("#3D4450") : B("#E8EEF6");
+    /// <summary>Fondo de lo que escribe el usuario.</summary>
+    public static SolidColorBrush BurbujaUsuario => Oscuro ? B("#353C46") : B("#ECF1F7");
 
-    /// <summary>Burbuja de la respuesta del agente.</summary>
-    public static SolidColorBrush BurbujaAgente => Oscuro ? B("#343434") : B("#FFFFFF");
+    /// <summary>Fondo de la respuesta del agente.</summary>
+    public static SolidColorBrush BurbujaAgente => Oscuro ? B("#323232") : B("#FFFFFF");
+
+    /// <summary>Fondo de las cabeceras y el pie, un punto por debajo del cuerpo.</summary>
+    public static SolidColorBrush Barra => Oscuro ? B("#262626") : B("#F0F0F0");
 }

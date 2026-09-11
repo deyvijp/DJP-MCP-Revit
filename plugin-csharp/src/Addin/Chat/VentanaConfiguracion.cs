@@ -196,14 +196,26 @@ internal sealed class VentanaConfiguracion : Window
         // La cuenta de Pascore no se teclea: se inicia sesión en el navegador y
         // el agente recoge el token, como hace cualquier CLI moderno.
         bool esCuenta = p.Id == "pascore";
-        _sesion.Visibility = esCuenta ? System.Windows.Visibility.Visible : System.Windows.Visibility.Collapsed;
+        bool esClaudeCode = p.Id == "claudecode";
+        _sesion.Visibility = esCuenta || esClaudeCode
+            ? System.Windows.Visibility.Visible
+            : System.Windows.Visibility.Collapsed;
+        _sesion.Content = esClaudeCode ? "Conectar Claude" : "Iniciar sesión";
 
-        bool pide = !string.IsNullOrEmpty(p.Credencial) && !esCuenta;
+        bool pide = !string.IsNullOrEmpty(p.Credencial) && !esCuenta && !esClaudeCode;
         _credencialTitulo.Text = esCuenta
             ? "Sesión de Pascore"
+            : esClaudeCode ? "Sesión de Claude"
             : pide ? p.Credencial : "Este proveedor no necesita credencial";
+
+        if (esClaudeCode)
+        {
+            _ = MostrarSesionClaudeAsync();
+        }
         _credencialTitulo.Visibility = System.Windows.Visibility.Visible;
-        _clave.Visibility = esCuenta ? System.Windows.Visibility.Collapsed : System.Windows.Visibility.Visible;
+        _clave.Visibility = esCuenta || esClaudeCode
+            ? System.Windows.Visibility.Collapsed
+            : System.Windows.Visibility.Visible;
         _clave.IsEnabled = pide;
         _clave.Password = "";
         _clave.Tag = pide && _hayClaveGuardada && p.Id == _estado?.Proveedor ? ClaveYaGuardada : null;
@@ -271,8 +283,25 @@ internal sealed class VentanaConfiguracion : Window
     ///   código y espera a que el agente recoja el token. El usuario no teclea
     ///   ninguna credencial aquí.
     /// </summary>
+    /// <summary>Pinta quién está conectado en Claude Code, si es que hay alguien.</summary>
+    private async System.Threading.Tasks.Task MostrarSesionClaudeAsync()
+    {
+        _resultado.Foreground = Paleta.TextoTenue;
+        _resultado.Text = "Consultando la sesión de Claude…";
+        var sesion = await _agente.SesionClaudeAsync().ConfigureAwait(true);
+        _resultado.Foreground = sesion.Conectado ? Paleta.TextoTenue : Paleta.Acento;
+        _resultado.Text = sesion.Resumen();
+    }
+
     private async System.Threading.Tasks.Task IniciarSesionAsync()
     {
+        // Claude Code trae su propio inicio de sesión; no hay que inventarse otro.
+        if (_proveedores.SelectedItem is Proveedor pc && pc.Id == "claudecode")
+        {
+            await ConectarClaudeAsync().ConfigureAwait(true);
+            return;
+        }
+
         _sesion.IsEnabled = false;
         _resultado.Foreground = Paleta.TextoTenue;
         _resultado.Text = "Pidiendo un código a Pascore…";
@@ -327,6 +356,45 @@ internal sealed class VentanaConfiguracion : Window
             }
             _resultado.Foreground = Paleta.Acento;
             _resultado.Text = "Se agotó la espera del inicio de sesión.";
+        }
+        catch (Exception ex)
+        {
+            _resultado.Foreground = Paleta.Acento;
+            _resultado.Text = ex.Message;
+        }
+        finally
+        {
+            _sesion.IsEnabled = true;
+        }
+    }
+
+    private async System.Threading.Tasks.Task ConectarClaudeAsync()
+    {
+        _sesion.IsEnabled = false;
+        try
+        {
+            var r = await _agente.ConectarClaudeAsync().ConfigureAwait(true);
+            _resultado.Foreground = r.Ok ? Paleta.TextoTenue : Paleta.Acento;
+            _resultado.Text = r.Detalle ?? "";
+
+            if (r.Ok)
+            {
+                // Se espera a que termine en la ventana que se abrió.
+                for (int i = 0; i < 60; i++)
+                {
+                    await System.Threading.Tasks.Task.Delay(3000).ConfigureAwait(true);
+                    var sesion = await _agente.SesionClaudeAsync().ConfigureAwait(true);
+                    if (sesion.Conectado)
+                    {
+                        _resultado.Foreground = Paleta.TextoTenue;
+                        _resultado.Text = sesion.Resumen();
+                        Guardado?.Invoke();
+                        return;
+                    }
+                }
+                _resultado.Foreground = Paleta.Acento;
+                _resultado.Text = "Se agotó la espera del inicio de sesión de Claude.";
+            }
         }
         catch (Exception ex)
         {

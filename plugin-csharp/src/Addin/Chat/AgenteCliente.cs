@@ -90,6 +90,40 @@ internal sealed class EstadoSesion
     public string? Detalle { get; set; }
 }
 
+/// <summary>La sesión de Claude Code que hay en este equipo.</summary>
+internal sealed class SesionClaude
+{
+    [JsonPropertyName("instalado")]
+    public bool Instalado { get; set; }
+
+    [JsonPropertyName("conectado")]
+    public bool Conectado { get; set; }
+
+    [JsonPropertyName("correo")]
+    public string? Correo { get; set; }
+
+    /// <summary>true si entra por suscripción; false si factura por uso de API.</summary>
+    [JsonPropertyName("suscripcion")]
+    public bool Suscripcion { get; set; }
+
+    [JsonPropertyName("detalle")]
+    public string? Detalle { get; set; }
+
+    public string Resumen()
+    {
+        if (!Instalado)
+        {
+            return "Claude Code no está instalado en este equipo.";
+        }
+        if (!Conectado)
+        {
+            return "Claude Code está instalado pero sin sesión iniciada.";
+        }
+        var via = Suscripcion ? "con tu suscripción" : "facturando por uso de API";
+        return $"Conectado como {Correo} {via}.";
+    }
+}
+
 /// <summary>Resultado de probar la credencial contra el proveedor.</summary>
 internal sealed class ResultadoPrueba
 {
@@ -269,6 +303,37 @@ internal sealed class AgenteCliente
         catch (Exception ex)
         {
             return new EstadoSesion { Estado = "error", Detalle = ex.Message };
+        }
+    }
+
+    /// <summary>Sesión de Claude Code en este equipo.</summary>
+    public async Task<SesionClaude> SesionClaudeAsync(CancellationToken ct = default)
+    {
+        try
+        {
+            var r = await Http.GetAsync($"{_base}/claude/estado", ct).ConfigureAwait(false);
+            var texto = await r.Content.ReadAsStringAsync().ConfigureAwait(false);
+            return JsonSerializer.Deserialize<SesionClaude>(texto) ?? new SesionClaude();
+        }
+        catch (Exception ex)
+        {
+            return new SesionClaude { Detalle = ex.Message };
+        }
+    }
+
+    /// <summary>Dispara el inicio de sesión de Claude Code.</summary>
+    public async Task<ResultadoPrueba> ConectarClaudeAsync(CancellationToken ct = default)
+    {
+        using var contenido = new StringContent("{}", Encoding.UTF8, "application/json");
+        var r = await Http.PostAsync($"{_base}/claude/login", contenido, ct).ConfigureAwait(false);
+        var texto = await r.Content.ReadAsStringAsync().ConfigureAwait(false);
+        try
+        {
+            return JsonSerializer.Deserialize<ResultadoPrueba>(texto) ?? new ResultadoPrueba();
+        }
+        catch (JsonException)
+        {
+            return new ResultadoPrueba { Ok = false, Detalle = Recorta(texto) };
         }
     }
 
