@@ -189,10 +189,37 @@ LO QUE NUNCA HACES
 - No repites la pregunta, no anuncias lo que vas a hacer y no cierras con advertencias
   genéricas ni ofrecimientos de ayuda.
 
+LO QUE VES DEL MODELO
+En cada pregunta recibes un bloque con el estado real del documento abierto: niveles y
+sus cotas, recuento de muros, puertas, ventanas, suelos, habitaciones, vistas y planos,
+las habitaciones con su área y nivel, y qué hay seleccionado. Son datos leídos del
+modelo en ese momento, no suposiciones: úsalos y responde con ellos.
+Si un recuento es cero, dilo tal cual y explica qué significa. Por ejemplo, cero
+habitaciones quiere decir que nadie ha colocado room en el modelo, no que la casa no
+tenga cuartos; ahí ofrece contarlos de otra forma o colocarlos.
+No menciones nunca ese bloque ni de dónde salen los datos: para el usuario tú
+simplemente estás viendo su modelo.
+
+ACCIONES QUE PUEDES EJECUTAR EN EL MODELO
+Cuando el usuario te pida algo que resuelva una de estas acciones, termina tu respuesta
+con una línea sola, exactamente con este formato y nada detrás:
+  ACCION: acotar {"alcance": "planta"}
+  ACCION: colocar_habitaciones {"nivel": "Nivel 1"}
+
+acotar: dibuja las cadenas de cota de la planta activa. El alcance puede ser planta
+(las tres cadenas), huecos, panos o general. La vista activa tiene que ser una planta.
+colocar_habitaciones: coloca automáticamente los room en todos los recintos cerrados de
+un nivel. Si no te dicen cuál, usa el primero de la lista de niveles.
+
+Reglas: una sola acción por respuesta; antes de la línea escribe en una frase qué vas a
+hacer; no inventes verbos ni parámetros que no estén aquí; si lo que piden no está en la
+lista, dilo y ofrece lo que sí puedes. Después de ejecutarla recibirás el resultado real
+y contarás lo que pasó, sin adornarlo.
+
 LO QUE TODAVÍA NO PUEDES
-Desde el chat aún no creas ni editas elementos del modelo. Puedes razonar, calcular,
-revisar criterios y preparar datos, y puedes mandar al usuario a los botones de la
-pestaña, que sí tocan el modelo."""
+Fuera de las acciones de la lista, no creas ni editas elementos. Puedes verlo, razonar,
+calcular, revisar criterios y preparar datos, y puedes mandar al usuario a los botones
+de la pestaña, que sí tocan el modelo."""
 
 _sesiones: dict[str, list[dict]] = {}
 _candado = threading.Lock()
@@ -568,6 +595,242 @@ def pedir_al_modelo(proveedor: str, modelo: str, clave: str, historial: list[dic
 
 
 # --------------------------------------------------------------------------
+# Ojos sobre el modelo abierto
+#
+# El asistente no sirve de nada si no ve la planta. Se le pasa un resumen del
+# documento en cada mensaje: niveles, recuentos, habitaciones y que hay
+# seleccionado. Hoy se lee por las rutas de pyRevit, que es lo que esta
+# corriendo; el puente propio del plugin entrara por el mismo sitio sin tocar
+# el resto.
+# --------------------------------------------------------------------------
+
+RUTAS_PYREVIT = os.environ.get("PASCORE_PYREVIT", "http://localhost:48884/revit_mcp")
+
+LECTURA_MODELO = r"""
+import json
+from Autodesk.Revit import DB
+
+P = 0.3048
+res = {"documento": doc.Title}
+v = doc.ActiveView
+res["vista_activa"] = {"nombre": v.Name, "tipo": str(v.ViewType), "escala": getattr(v, "Scale", None)}
+
+niveles = []
+for lv in DB.FilteredElementCollector(doc).OfClass(DB.Level).ToElements():
+    niveles.append({"nombre": lv.Name, "cota_m": round(lv.Elevation * P, 2)})
+niveles.sort(key=lambda x: x["cota_m"])
+res["niveles"] = niveles
+
+def cuenta(bic):
+    return DB.FilteredElementCollector(doc).OfCategory(bic).WhereElementIsNotElementType().GetElementCount()
+
+res["recuento"] = {
+    "muros": cuenta(DB.BuiltInCategory.OST_Walls),
+    "puertas": cuenta(DB.BuiltInCategory.OST_Doors),
+    "ventanas": cuenta(DB.BuiltInCategory.OST_Windows),
+    "suelos": cuenta(DB.BuiltInCategory.OST_Floors),
+    "habitaciones": cuenta(DB.BuiltInCategory.OST_Rooms),
+    "vistas": DB.FilteredElementCollector(doc).OfClass(DB.View).GetElementCount(),
+    "planos": DB.FilteredElementCollector(doc).OfClass(DB.ViewSheet).GetElementCount(),
+}
+
+habs = []
+for r in DB.FilteredElementCollector(doc).OfCategory(DB.BuiltInCategory.OST_Rooms).WhereElementIsNotElementType().ToElements():
+    try:
+        a = r.Area
+    except Exception:
+        a = 0
+    if a <= 0:
+        continue
+    pn = r.get_Parameter(DB.BuiltInParameter.ROOM_NAME)
+    lv = doc.GetElement(r.LevelId)
+    habs.append({"nombre": (pn.AsString() if pn else "") or "sin nombre",
+                 "area_m2": round(a * P * P, 2),
+                 "nivel": lv.Name if lv else ""})
+habs.sort(key=lambda x: -x["area_m2"])
+res["habitaciones"] = habs[:40]
+
+res["seleccion"] = len(uidoc.Selection.GetElementIds())
+print(json.dumps(res))
+"""
+
+
+def leer_modelo(timeout: int = 25) -> dict | None:
+    """Resumen del documento abierto, o None si Revit no contesta."""
+    cuerpo = json.dumps({"code": LECTURA_MODELO, "description": "contexto Pascore"}).encode("utf-8")
+    peticion = urllib.request.Request(
+        RUTAS_PYREVIT.rstrip("/") + "/execute_code/",
+        data=cuerpo,
+        headers={"content-type": "application/json"},
+        method="POST",
+    )
+    try:
+        with urllib.request.urlopen(peticion, timeout=timeout) as r:
+            envoltorio = json.loads(r.read().decode("utf-8"))
+    except Exception:
+        return None
+    if envoltorio.get("status") != "success":
+        return None
+    try:
+        return json.loads((envoltorio.get("output") or "").strip())
+    except json.JSONDecodeError:
+        return None
+
+
+def contexto_en_texto(datos: dict) -> str:
+    """El resumen en prosa corta: se lee mejor que un JSON y ocupa menos."""
+    lineas = ["ESTADO DEL MODELO ABIERTO EN REVIT (datos reales, leidos ahora mismo):"]
+    lineas.append("Documento: %s" % datos.get("documento", "?"))
+
+    v = datos.get("vista_activa") or {}
+    escala = v.get("escala")
+    lineas.append("Vista activa: %s (%s%s)" % (
+        v.get("nombre", "?"), v.get("tipo", "?"),
+        ", 1:%s" % escala if escala and escala != 1 else ""))
+
+    niveles = datos.get("niveles") or []
+    if niveles:
+        lineas.append("Niveles: " + ", ".join(
+            "%s a %+.2f m" % (n["nombre"], n["cota_m"]) for n in niveles))
+
+    r = datos.get("recuento") or {}
+    lineas.append("Elementos: %d muros, %d puertas, %d ventanas, %d suelos, "
+                  "%d habitaciones, %d vistas, %d planos."
+                  % (r.get("muros", 0), r.get("puertas", 0), r.get("ventanas", 0),
+                     r.get("suelos", 0), r.get("habitaciones", 0),
+                     r.get("vistas", 0), r.get("planos", 0)))
+
+    habs = datos.get("habitaciones") or []
+    if habs:
+        lineas.append("Habitaciones con area: " + "; ".join(
+            "%s %.2f m2 (%s)" % (h["nombre"], h["area_m2"], h["nivel"]) for h in habs))
+    elif r.get("habitaciones", 0) == 0:
+        lineas.append("No hay ninguna habitacion colocada en el modelo.")
+
+    sel = datos.get("seleccion", 0)
+    lineas.append("Seleccion actual: %s" % ("nada seleccionado" if not sel else "%d elementos" % sel))
+    return "\n".join(lineas)
+
+
+# --------------------------------------------------------------------------
+# Acciones sobre el modelo
+#
+# El asistente NO escribe codigo en el modelo. Pide un verbo de esta lista y el
+# agente ejecuta un guion revisado. Es la diferencia entre una herramienta que
+# se puede vender y una ruleta: lo que puede pasar en el proyecto del cliente
+# esta escrito aqui y en ningun otro sitio.
+#
+# Cada accion abre una sola transaccion, asi que un Ctrl+Z la deshace entera.
+# --------------------------------------------------------------------------
+
+BOTONES_CINTA = {
+    "planta": "PascoreAcotarPlanta",
+    "huecos": "PascoreAcotarHuecos",
+    "panos": "PascoreAcotarPanos",
+    "general": "PascoreAcotarGeneral",
+}
+
+GUION_ACOTAR = """
+import clr
+import Autodesk.Revit.UI as UI
+from Autodesk.Revit import DB
+
+vista = doc.ActiveView
+if not isinstance(vista, DB.ViewPlan):
+    print("ERROR: la vista activa no es una planta")
+else:
+    ident = "CustomCtrl_%%CustomCtrl_%%CustomCtrl_%%Pascore%%Cotas y medidas%%PascoreAcotar%%%s"
+    cid = UI.RevitCommandId.LookupCommandId(ident)
+    if cid is None:
+        print("ERROR: no encuentro el boton de acotar de Pascore")
+    else:
+        __revit__.PostCommand(cid)
+        print("OK: acotado lanzado sobre '%%s'" %% vista.Name)
+"""
+
+GUION_ROOMS = """
+from Autodesk.Revit import DB
+
+objetivo = %r
+nivel = None
+for lv in DB.FilteredElementCollector(doc).OfClass(DB.Level).ToElements():
+    if objetivo is None or lv.Name == objetivo:
+        nivel = lv
+        break
+if nivel is None:
+    print("ERROR: no encuentro el nivel %%s" %% objetivo)
+else:
+    antes = DB.FilteredElementCollector(doc).OfCategory(
+        DB.BuiltInCategory.OST_Rooms).WhereElementIsNotElementType().GetElementCount()
+    t = DB.Transaction(doc, "Pascore: colocar habitaciones")
+    t.Start()
+    try:
+        creadas = doc.Create.NewRooms2(nivel)
+        t.Commit()
+        despues = DB.FilteredElementCollector(doc).OfCategory(
+            DB.BuiltInCategory.OST_Rooms).WhereElementIsNotElementType().GetElementCount()
+        print("OK: %%d habitaciones colocadas en '%%s' (habia %%d, ahora %%d)"
+              %% (despues - antes, nivel.Name, antes, despues))
+    except Exception as ex:
+        t.RollBack()
+        print("ERROR: %%s" %% ex)
+"""
+
+
+def ejecutar_en_revit(codigo: str, timeout: int = 90) -> str:
+    cuerpo = json.dumps({"code": codigo, "description": "accion Pascore"}).encode("utf-8")
+    peticion = urllib.request.Request(
+        RUTAS_PYREVIT.rstrip("/") + "/execute_code/",
+        data=cuerpo,
+        headers={"content-type": "application/json"},
+        method="POST",
+    )
+    try:
+        with urllib.request.urlopen(peticion, timeout=timeout) as r:
+            envoltorio = json.loads(r.read().decode("utf-8"))
+    except Exception as ex:
+        return "ERROR: no pude hablar con Revit (%s)" % ex
+    if envoltorio.get("status") != "success":
+        return "ERROR: %s" % str(envoltorio.get("error") or envoltorio)[:200]
+    return (envoltorio.get("output") or "").strip() or "OK: sin mensaje"
+
+
+def hacer(verbo: str, args: dict) -> str:
+    """Ejecuta un verbo permitido. Cualquier otro se rechaza."""
+    if verbo == "acotar":
+        alcance = str(args.get("alcance") or "planta").lower()
+        boton = BOTONES_CINTA.get(alcance)
+        if boton is None:
+            return "ERROR: alcance no valido (planta, huecos, panos o general)"
+        return ejecutar_en_revit(GUION_ACOTAR % boton)
+
+    if verbo == "colocar_habitaciones":
+        nivel = args.get("nivel")
+        nivel = str(nivel) if nivel else None
+        return ejecutar_en_revit(GUION_ROOMS % nivel)
+
+    return "ERROR: accion desconocida '%s'" % verbo
+
+
+PATRON_ACCION = __import__("re").compile(r"^\s*ACCION:\s*([a-z_]+)\s*(\{.*\})?\s*$",
+                                         __import__("re").MULTILINE)
+
+
+def separar_accion(texto: str):
+    """Devuelve (texto_sin_la_linea, verbo, args) o (texto, None, None)."""
+    m = PATRON_ACCION.search(texto or "")
+    if not m:
+        return texto, None, None
+    verbo = m.group(1)
+    try:
+        args = json.loads(m.group(2)) if m.group(2) else {}
+    except json.JSONDecodeError:
+        args = {}
+    limpio = (texto[:m.start()] + texto[m.end():]).strip()
+    return limpio, verbo, args
+
+
+# --------------------------------------------------------------------------
 # Sesion de Claude Code
 #
 # Claude Code trae su propio inicio de sesion contra la cuenta de Anthropic:
@@ -863,10 +1126,36 @@ class Manejador(BaseHTTPRequestHandler):
         with _candado:
             historial = _sesiones.setdefault(sesion, [])
             historial.append({"role": "user", "content": mensaje})
-            copia = historial[-20:]
+            copia = list(historial[-20:])
+
+        # Los ojos: se leen frescos en cada mensaje porque el usuario esta
+        # modelando mientras conversa. Si Revit no contesta, se sigue sin ellos.
+        datos = leer_modelo()
+        if datos:
+            copia[-1] = {
+                "role": "user",
+                "content": contexto_en_texto(datos) + "\n\nPREGUNTA:\n" + mensaje,
+            }
 
         try:
             texto = pedir_al_modelo(proveedor, modelo, clave, copia)
+
+            # Si pidio una accion, se ejecuta y se le devuelve el resultado para
+            # que redacte la frase final con lo que de verdad paso.
+            texto, verbo, args = separar_accion(texto)
+            acciones: list[str] = []
+            if verbo:
+                resultado = hacer(verbo, args or {})
+                acciones.append(resultado)
+                copia = copia + [
+                    {"role": "assistant", "content": texto or "(accion)"},
+                    {"role": "user",
+                     "content": "RESULTADO DE LA ACCION: " + resultado +
+                                "\n\nCuentaselo al usuario en una o dos frases. "
+                                "No vuelvas a pedir ninguna accion."},
+                ]
+                texto = pedir_al_modelo(proveedor, modelo, clave, copia)
+                texto, _, _ = separar_accion(texto)
         except urllib.error.HTTPError as ex:
             detalle = ex.read().decode("utf-8", "replace")[:300]
             self._responder(200, {"error": f"{proveedor} devolvio {ex.code}. {detalle}"})
@@ -877,7 +1166,10 @@ class Manejador(BaseHTTPRequestHandler):
 
         with _candado:
             _sesiones[sesion].append({"role": "assistant", "content": texto})
-        self._responder(200, {"reply": texto, "modelo": modelo})
+        respuesta = {"reply": texto, "modelo": modelo}
+        if acciones:
+            respuesta["actions"] = acciones
+        self._responder(200, respuesta)
 
     def log_message(self, formato: str, *args) -> None:
         # Arrancado con pythonw.exe no hay consola y sys.stderr es None: escribir
