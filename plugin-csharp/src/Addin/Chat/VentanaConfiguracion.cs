@@ -1,0 +1,344 @@
+using System;
+using System.Linq;
+using System.Windows;
+using System.Windows.Controls;
+using System.Windows.Media;
+
+using Grid = System.Windows.Controls.Grid;
+
+namespace DJPMCP.Plugin.Addin.Chat;
+
+/// <summary>
+///   Configuración del modelo, dentro de Revit.
+///
+///   La ventana no guarda nada por su cuenta: se lo pide al agente, que es quien
+///   custodia la credencial y quien la cifra. Así la clave no pasa por el DLL ni
+///   queda en ningún archivo que escriba Revit, y cambiar de modelo no obliga a
+///   reiniciar nada.
+///
+///   El catálogo de proveedores tampoco está escrito aquí: se lee del agente. Un
+///   proveedor nuevo aparece en el desplegable sin tocar el plugin.
+/// </summary>
+internal sealed class VentanaConfiguracion : Window
+{
+    private const string ClaveYaGuardada = "•••••••• (ya guardada)";
+
+    private readonly AgenteCliente _agente;
+    private readonly ComboBox _proveedores = new();
+    private readonly ComboBox _modelos = new() { IsEditable = true };
+    private readonly PasswordBox _clave = new();
+    private readonly TextBlock _credencialTitulo = new();
+    private readonly TextBlock _nota = new();
+    private readonly TextBlock _resultado = new();
+    private readonly Button _probar;
+    private readonly Button _guardar;
+    private readonly Button _sesion;
+
+    private Proveedor[] _catalogo = Array.Empty<Proveedor>();
+    private EstadoAgente? _estado;
+    private bool _hayClaveGuardada;
+
+    public VentanaConfiguracion(AgenteCliente agente)
+    {
+        _agente = agente;
+
+        Title = "Pascore · configuración del modelo";
+        Width = 520;
+        SizeToContent = SizeToContent.Height;
+        ResizeMode = ResizeMode.NoResize;
+        WindowStartupLocation = WindowStartupLocation.CenterScreen;
+        Background = Paleta.Fondo;
+
+        var pila = new StackPanel { Margin = new Thickness(18) };
+
+        pila.Children.Add(Titulo("Proveedor"));
+        _proveedores.Margin = new Thickness(0, 0, 0, 4);
+        _proveedores.SelectionChanged += (_, _) => AlCambiarProveedor();
+        pila.Children.Add(_proveedores);
+
+        _nota.Foreground = Paleta.TextoTenue;
+        _nota.FontSize = 11;
+        _nota.TextWrapping = TextWrapping.Wrap;
+        _nota.Margin = new Thickness(0, 0, 0, 14);
+        pila.Children.Add(_nota);
+
+        pila.Children.Add(Titulo("Modelo"));
+        _modelos.Margin = new Thickness(0, 0, 0, 14);
+        pila.Children.Add(_modelos);
+
+        _credencialTitulo.Foreground = Paleta.Texto;
+        _credencialTitulo.FontWeight = FontWeights.SemiBold;
+        _credencialTitulo.FontSize = 12;
+        _credencialTitulo.Margin = new Thickness(0, 0, 0, 4);
+        pila.Children.Add(_credencialTitulo);
+
+        _clave.Margin = new Thickness(0, 0, 0, 4);
+        _clave.Padding = new Thickness(6, 4, 6, 4);
+        _clave.Background = Paleta.FondoEntrada;
+        _clave.Foreground = Paleta.Texto;
+        _clave.BorderBrush = Paleta.Borde;
+        pila.Children.Add(_clave);
+
+        _sesion = Boton("Iniciar sesión", secundario: true);
+        _sesion.Width = 130;
+        _sesion.Margin = new Thickness(0, 0, 0, 4);
+        _sesion.HorizontalAlignment = HorizontalAlignment.Left;
+        _sesion.Visibility = System.Windows.Visibility.Collapsed;
+        _sesion.Click += (_, _) => _ = IniciarSesionAsync();
+        pila.Children.Add(_sesion);
+
+        _resultado.TextWrapping = TextWrapping.Wrap;
+        _resultado.FontSize = 11;
+        _resultado.Foreground = Paleta.TextoTenue;
+        _resultado.Margin = new Thickness(0, 6, 0, 14);
+        pila.Children.Add(_resultado);
+
+        // --- botones ---
+        _probar = Boton("Probar", secundario: true);
+        _probar.Click += (_, _) => _ = ProbarAsync();
+
+        _guardar = Boton("Guardar", secundario: false);
+        _guardar.Click += (_, _) => _ = GuardarAsync();
+
+        var cerrar = Boton("Cerrar", secundario: true);
+        cerrar.Click += (_, _) => Close();
+
+        var fila = new StackPanel
+        {
+            Orientation = Orientation.Horizontal,
+            HorizontalAlignment = HorizontalAlignment.Right,
+        };
+        fila.Children.Add(_probar);
+        fila.Children.Add(_guardar);
+        fila.Children.Add(cerrar);
+        pila.Children.Add(fila);
+
+        Content = pila;
+        Loaded += async (_, _) => await CargarAsync();
+    }
+
+    private static TextBlock Titulo(string texto) => new()
+    {
+        Text = texto,
+        Foreground = Paleta.Texto,
+        FontWeight = FontWeights.SemiBold,
+        FontSize = 12,
+        Margin = new Thickness(0, 0, 0, 4),
+    };
+
+    private static Button Boton(string texto, bool secundario) => new()
+    {
+        Content = texto,
+        Width = 96,
+        Height = 30,
+        Margin = new Thickness(8, 0, 0, 0),
+        Background = secundario ? Paleta.FondoEntrada : Paleta.Acento,
+        Foreground = secundario ? Paleta.Texto : Brushes.White,
+        BorderBrush = Paleta.Borde,
+        BorderThickness = new Thickness(secundario ? 1 : 0),
+        FontWeight = FontWeights.SemiBold,
+    };
+
+    private async System.Threading.Tasks.Task CargarAsync()
+    {
+        _resultado.Text = "Consultando al agente…";
+        _catalogo = await _agente.ProveedoresAsync().ConfigureAwait(true);
+        _estado = await _agente.EstadoAsync().ConfigureAwait(true);
+
+        if (_catalogo.Length == 0)
+        {
+            _resultado.Foreground = Paleta.Acento;
+            _resultado.Text =
+                $"No hay respuesta del agente en {_agente.Direccion}.\n" +
+                "Arráncalo y vuelve a abrir esta ventana.";
+            _proveedores.IsEnabled = false;
+            _modelos.IsEnabled = false;
+            _clave.IsEnabled = false;
+            _probar.IsEnabled = false;
+            _guardar.IsEnabled = false;
+            return;
+        }
+
+        _proveedores.ItemsSource = _catalogo;
+        var actual = _catalogo.FirstOrDefault(p => p.Id == _estado?.Proveedor) ?? _catalogo[0];
+        _proveedores.SelectedItem = actual;
+
+        _hayClaveGuardada = _estado?.ClavePuesta == true && _estado.NecesitaClave;
+        if (!string.IsNullOrEmpty(_estado?.Modelo))
+        {
+            _modelos.Text = _estado!.Modelo;
+        }
+
+        _resultado.Foreground = Paleta.TextoTenue;
+        _resultado.Text = _estado is null
+            ? ""
+            : _estado.Cifrada
+                ? "La credencial guardada está cifrada con tu cuenta de Windows."
+                : "";
+    }
+
+    private void AlCambiarProveedor()
+    {
+        if (_proveedores.SelectedItem is not Proveedor p)
+        {
+            return;
+        }
+
+        _modelos.ItemsSource = p.Modelos;
+        if (p.Modelos.Length > 0 && (string.IsNullOrWhiteSpace(_modelos.Text) ||
+                                     !p.Modelos.Contains(_modelos.Text)))
+        {
+            _modelos.Text = p.Modelos[0];
+        }
+
+        _nota.Text = p.Nota;
+
+        // La cuenta de Pascore no se teclea: se inicia sesión en el navegador y
+        // el agente recoge el token, como hace cualquier CLI moderno.
+        bool esCuenta = p.Id == "pascore";
+        _sesion.Visibility = esCuenta ? System.Windows.Visibility.Visible : System.Windows.Visibility.Collapsed;
+
+        bool pide = !string.IsNullOrEmpty(p.Credencial) && !esCuenta;
+        _credencialTitulo.Text = esCuenta
+            ? "Sesión de Pascore"
+            : pide ? p.Credencial : "Este proveedor no necesita credencial";
+        _credencialTitulo.Visibility = System.Windows.Visibility.Visible;
+        _clave.Visibility = esCuenta ? System.Windows.Visibility.Collapsed : System.Windows.Visibility.Visible;
+        _clave.IsEnabled = pide;
+        _clave.Password = "";
+        _clave.Tag = pide && _hayClaveGuardada && p.Id == _estado?.Proveedor ? ClaveYaGuardada : null;
+        _resultado.Text = _clave.Tag is string aviso ? aviso : "";
+    }
+
+    /// <summary>Vacío significa «no la cambies», no «bórrala».</summary>
+    private string? ClaveEscrita() =>
+        string.IsNullOrEmpty(_clave.Password) ? null : _clave.Password;
+
+    private async System.Threading.Tasks.Task ProbarAsync()
+    {
+        if (_proveedores.SelectedItem is not Proveedor p)
+        {
+            return;
+        }
+        _probar.IsEnabled = false;
+        _resultado.Foreground = Paleta.TextoTenue;
+        _resultado.Text = "Probando contra el proveedor…";
+        try
+        {
+            var r = await _agente.ProbarAsync(p.Id, _modelos.Text, ClaveEscrita()).ConfigureAwait(true);
+            _resultado.Foreground = r.Ok ? Paleta.TextoTenue : Paleta.Acento;
+            _resultado.Text = r.Ok ? $"Funciona. {r.Detalle}" : $"No funciona. {r.Detalle ?? r.Error}";
+        }
+        catch (Exception ex)
+        {
+            _resultado.Foreground = Paleta.Acento;
+            _resultado.Text = ex.Message;
+        }
+        finally
+        {
+            _probar.IsEnabled = true;
+        }
+    }
+
+    private async System.Threading.Tasks.Task GuardarAsync()
+    {
+        if (_proveedores.SelectedItem is not Proveedor p)
+        {
+            return;
+        }
+        _guardar.IsEnabled = false;
+        try
+        {
+            _estado = await _agente.GuardarAsync(p.Id, _modelos.Text, ClaveEscrita()).ConfigureAwait(true);
+            _hayClaveGuardada = _estado?.ClavePuesta == true && _estado.NecesitaClave;
+            _resultado.Foreground = Paleta.TextoTenue;
+            _resultado.Text = $"Guardado. Ahora mismo: {_estado?.Resumen()}";
+            Guardado?.Invoke();
+        }
+        catch (Exception ex)
+        {
+            _resultado.Foreground = Paleta.Acento;
+            _resultado.Text = $"No se pudo guardar: {ex.Message}";
+        }
+        finally
+        {
+            _guardar.IsEnabled = true;
+        }
+    }
+
+    /// <summary>
+    ///   Inicio de sesión por código de dispositivo: abre el navegador, enseña el
+    ///   código y espera a que el agente recoja el token. El usuario no teclea
+    ///   ninguna credencial aquí.
+    /// </summary>
+    private async System.Threading.Tasks.Task IniciarSesionAsync()
+    {
+        _sesion.IsEnabled = false;
+        _resultado.Foreground = Paleta.TextoTenue;
+        _resultado.Text = "Pidiendo un código a Pascore…";
+        try
+        {
+            var inicio = await _agente.IniciarSesionAsync().ConfigureAwait(true);
+            if (!inicio.Ok)
+            {
+                _resultado.Foreground = Paleta.Acento;
+                _resultado.Text = $"No se pudo iniciar sesión. {inicio.Detalle}";
+                return;
+            }
+
+            if (!string.IsNullOrWhiteSpace(inicio.Url))
+            {
+                try
+                {
+                    System.Diagnostics.Process.Start(new System.Diagnostics.ProcessStartInfo(inicio.Url!)
+                    {
+                        UseShellExecute = true,
+                    });
+                }
+                catch (Exception)
+                {
+                    // Sin navegador por defecto: queda la URL a la vista.
+                }
+            }
+
+            _resultado.Text =
+                $"Confirma en el navegador con el código {inicio.Codigo}.\n{inicio.Url}";
+
+            // Sondeo hasta que el agente tenga el token o se agote el plazo.
+            for (int i = 0; i < 120; i++)
+            {
+                await System.Threading.Tasks.Task.Delay(3000).ConfigureAwait(true);
+                var estado = await _agente.EstadoSesionAsync().ConfigureAwait(true);
+                if (estado.Estado == "listo")
+                {
+                    _estado = await _agente.EstadoAsync().ConfigureAwait(true);
+                    _hayClaveGuardada = true;
+                    _resultado.Foreground = Paleta.TextoTenue;
+                    _resultado.Text = $"Sesión iniciada. Ahora mismo: {_estado?.Resumen()}";
+                    Guardado?.Invoke();
+                    return;
+                }
+                if (estado.Estado == "error")
+                {
+                    _resultado.Foreground = Paleta.Acento;
+                    _resultado.Text = $"No se completó la sesión. {estado.Detalle}";
+                    return;
+                }
+            }
+            _resultado.Foreground = Paleta.Acento;
+            _resultado.Text = "Se agotó la espera del inicio de sesión.";
+        }
+        catch (Exception ex)
+        {
+            _resultado.Foreground = Paleta.Acento;
+            _resultado.Text = ex.Message;
+        }
+        finally
+        {
+            _sesion.IsEnabled = true;
+        }
+    }
+
+    /// <summary>Avisa al panel de chat para que refresque su barra de estado.</summary>
+    public event Action? Guardado;
+}

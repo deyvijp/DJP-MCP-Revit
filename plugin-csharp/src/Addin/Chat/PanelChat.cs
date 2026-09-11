@@ -172,16 +172,32 @@ internal sealed class VistaChat : UserControl
             Paleta.BurbujaAgente);
     }
 
-    /// <summary>Sondea el agente y refleja el resultado en la barra de estado.</summary>
+    /// <summary>
+    ///   Sondea el agente y refleja en la barra qué modelo hay puesto. Si no
+    ///   contesta, intenta arrancarlo antes de darlo por perdido: es lo que
+    ///   permite que el usuario solo tenga que pulsar Chat.
+    /// </summary>
     public async void ComprobarAgente()
     {
         try
         {
-            bool vivo = await _agente.DisponibleAsync().ConfigureAwait(true);
-            _estado.Text = vivo
-                ? $"Agente conectado · {_agente.Direccion}"
-                : $"Agente no disponible en {_agente.Direccion}. Arráncalo para poder conversar.";
-            _estado.Foreground = vivo ? Paleta.TextoTenue : Paleta.Acento;
+            var estado = await _agente.EstadoAsync().ConfigureAwait(true);
+
+            if (estado is null && AgenteProceso.AsegurarEncendido() is not null)
+            {
+                await System.Threading.Tasks.Task.Delay(1500).ConfigureAwait(true);
+                estado = await _agente.EstadoAsync().ConfigureAwait(true);
+            }
+
+            if (estado is null)
+            {
+                _estado.Text = $"Agente no disponible en {_agente.Direccion}. Arráncalo para poder conversar.";
+                _estado.Foreground = Paleta.Acento;
+                return;
+            }
+
+            _estado.Text = $"Modelo: {estado.Resumen()}";
+            _estado.Foreground = estado.ClavePuesta ? Paleta.TextoTenue : Paleta.Acento;
         }
         catch (Exception)
         {

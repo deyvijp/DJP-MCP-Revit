@@ -8,6 +8,101 @@ using System.Threading.Tasks;
 
 namespace DJPMCP.Plugin.Addin.Chat;
 
+/// <summary>Un proveedor de modelo que ofrece el agente.</summary>
+internal sealed class Proveedor
+{
+    [JsonPropertyName("id")]
+    public string Id { get; set; } = "";
+
+    [JsonPropertyName("titulo")]
+    public string Titulo { get; set; } = "";
+
+    [JsonPropertyName("modelos")]
+    public string[] Modelos { get; set; } = Array.Empty<string>();
+
+    /// <summary>Cómo llamar a la credencial en la ventana. Vacío si no hace falta ninguna.</summary>
+    [JsonPropertyName("credencial")]
+    public string Credencial { get; set; } = "";
+
+    [JsonPropertyName("nota")]
+    public string Nota { get; set; } = "";
+
+    public override string ToString() => Titulo;
+}
+
+/// <summary>Cómo está configurado el agente ahora mismo.</summary>
+internal sealed class EstadoAgente
+{
+    [JsonPropertyName("proveedor")]
+    public string? Proveedor { get; set; }
+
+    [JsonPropertyName("titulo")]
+    public string? Titulo { get; set; }
+
+    [JsonPropertyName("modelo")]
+    public string? Modelo { get; set; }
+
+    [JsonPropertyName("clave_puesta")]
+    public bool ClavePuesta { get; set; }
+
+    [JsonPropertyName("necesita_clave")]
+    public bool NecesitaClave { get; set; }
+
+    [JsonPropertyName("cifrada")]
+    public bool Cifrada { get; set; }
+
+    /// <summary>Resumen corto para la barra de estado del chat.</summary>
+    public string Resumen()
+    {
+        if (string.IsNullOrEmpty(Proveedor))
+        {
+            return "sin modelo configurado";
+        }
+        var nombre = string.IsNullOrEmpty(Titulo) ? Proveedor! : Titulo!;
+        return ClavePuesta ? $"{nombre} · {Modelo}" : $"{nombre} · falta la credencial";
+    }
+}
+
+/// <summary>Lo que hace falta para que el usuario complete el inicio de sesión en el navegador.</summary>
+internal sealed class InicioSesion
+{
+    [JsonPropertyName("ok")]
+    public bool Ok { get; set; }
+
+    [JsonPropertyName("codigo")]
+    public string? Codigo { get; set; }
+
+    [JsonPropertyName("url")]
+    public string? Url { get; set; }
+
+    [JsonPropertyName("detalle")]
+    public string? Detalle { get; set; }
+}
+
+/// <summary>Cómo va el inicio de sesión que está en curso.</summary>
+internal sealed class EstadoSesion
+{
+    /// <summary>inactivo · esperando · listo · error</summary>
+    [JsonPropertyName("estado")]
+    public string Estado { get; set; } = "inactivo";
+
+    [JsonPropertyName("detalle")]
+    public string? Detalle { get; set; }
+}
+
+/// <summary>Resultado de probar la credencial contra el proveedor.</summary>
+internal sealed class ResultadoPrueba
+{
+    [JsonPropertyName("ok")]
+    public bool Ok { get; set; }
+
+    [JsonPropertyName("detalle")]
+    public string? Detalle { get; set; }
+
+    [JsonPropertyName("error")]
+    public string? Error { get; set; }
+}
+
 /// <summary>Lo que devuelve el agente: la respuesta y, si las hubo, las acciones que ejecutó.</summary>
 internal sealed class RespuestaAgente
 {
@@ -49,19 +144,75 @@ internal sealed class AgenteCliente
 
     public string Direccion => _base;
 
-    /// <summary>¿Está el agente levantado? Sondeo corto para pintar el estado.</summary>
-    public async Task<bool> DisponibleAsync(CancellationToken ct = default)
+    /// <summary>Estado del agente, o null si no responde.</summary>
+    public async Task<EstadoAgente?> EstadoAsync(CancellationToken ct = default)
     {
         try
         {
-            using var sonda = new CancellationTokenSource(TimeSpan.FromSeconds(2));
+            using var sonda = new CancellationTokenSource(TimeSpan.FromSeconds(3));
             using var unido = CancellationTokenSource.CreateLinkedTokenSource(ct, sonda.Token);
             var r = await Http.GetAsync($"{_base}/salud", unido.Token).ConfigureAwait(false);
-            return r.IsSuccessStatusCode;
+            if (!r.IsSuccessStatusCode)
+            {
+                return null;
+            }
+            var texto = await r.Content.ReadAsStringAsync().ConfigureAwait(false);
+            return JsonSerializer.Deserialize<EstadoAgente>(texto);
         }
         catch (Exception)
         {
-            return false;
+            return null;
+        }
+    }
+
+    /// <summary>Catálogo de proveedores que ofrece el agente.</summary>
+    public async Task<Proveedor[]> ProveedoresAsync(CancellationToken ct = default)
+    {
+        try
+        {
+            var r = await Http.GetAsync($"{_base}/proveedores", ct).ConfigureAwait(false);
+            var texto = await r.Content.ReadAsStringAsync().ConfigureAwait(false);
+            using var doc = JsonDocument.Parse(texto);
+            var lista = doc.RootElement.GetProperty("proveedores").GetRawText();
+            return JsonSerializer.Deserialize<Proveedor[]>(lista) ?? Array.Empty<Proveedor>();
+        }
+        catch (Exception)
+        {
+            return Array.Empty<Proveedor>();
+        }
+    }
+
+    /// <summary>Guarda proveedor, modelo y —si se escribió una nueva— credencial.</summary>
+    public async Task<EstadoAgente?> GuardarAsync(string proveedor, string modelo, string? clave,
+        CancellationToken ct = default)
+    {
+        var cuerpo = JsonSerializer.Serialize(new { proveedor, modelo, clave });
+        using var contenido = new StringContent(cuerpo, Encoding.UTF8, "application/json");
+        var r = await Http.PostAsync($"{_base}/config", contenido, ct).ConfigureAwait(false);
+        var texto = await r.Content.ReadAsStringAsync().ConfigureAwait(false);
+        if (!r.IsSuccessStatusCode)
+        {
+            throw new InvalidOperationException(Recorta(texto));
+        }
+        return JsonSerializer.Deserialize<EstadoAgente>(texto);
+    }
+
+    /// <summary>Gasta una llamada mínima contra el proveedor para ver si la credencial sirve.</summary>
+    public async Task<ResultadoPrueba> ProbarAsync(string proveedor, string modelo, string? clave,
+        CancellationToken ct = default)
+    {
+        var cuerpo = JsonSerializer.Serialize(new { proveedor, modelo, clave });
+        using var contenido = new StringContent(cuerpo, Encoding.UTF8, "application/json");
+        var r = await Http.PostAsync($"{_base}/probar", contenido, ct).ConfigureAwait(false);
+        var texto = await r.Content.ReadAsStringAsync().ConfigureAwait(false);
+        try
+        {
+            return JsonSerializer.Deserialize<ResultadoPrueba>(texto)
+                   ?? new ResultadoPrueba { Ok = false, Detalle = "respuesta vacía" };
+        }
+        catch (JsonException)
+        {
+            return new ResultadoPrueba { Ok = false, Detalle = Recorta(texto) };
         }
     }
 
@@ -86,6 +237,38 @@ internal sealed class AgenteCliente
         catch (JsonException ex)
         {
             return new RespuestaAgente { Error = $"No entendí la respuesta del agente: {ex.Message}" };
+        }
+    }
+
+    /// <summary>Arranca el inicio de sesión en Pascore por código de dispositivo.</summary>
+    public async Task<InicioSesion> IniciarSesionAsync(CancellationToken ct = default)
+    {
+        using var contenido = new StringContent("{}", Encoding.UTF8, "application/json");
+        var r = await Http.PostAsync($"{_base}/login/iniciar", contenido, ct).ConfigureAwait(false);
+        var texto = await r.Content.ReadAsStringAsync().ConfigureAwait(false);
+        try
+        {
+            return JsonSerializer.Deserialize<InicioSesion>(texto)
+                   ?? new InicioSesion { Ok = false, Detalle = "respuesta vacía" };
+        }
+        catch (JsonException)
+        {
+            return new InicioSesion { Ok = false, Detalle = Recorta(texto) };
+        }
+    }
+
+    /// <summary>Cómo va el inicio de sesión en curso.</summary>
+    public async Task<EstadoSesion> EstadoSesionAsync(CancellationToken ct = default)
+    {
+        try
+        {
+            var r = await Http.GetAsync($"{_base}/login/estado", ct).ConfigureAwait(false);
+            var texto = await r.Content.ReadAsStringAsync().ConfigureAwait(false);
+            return JsonSerializer.Deserialize<EstadoSesion>(texto) ?? new EstadoSesion();
+        }
+        catch (Exception ex)
+        {
+            return new EstadoSesion { Estado = "error", Detalle = ex.Message };
         }
     }
 

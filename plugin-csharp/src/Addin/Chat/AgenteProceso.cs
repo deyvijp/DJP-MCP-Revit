@@ -1,0 +1,137 @@
+using System;
+using System.Diagnostics;
+using System.IO;
+using System.Reflection;
+
+namespace DJPMCP.Plugin.Addin.Chat;
+
+/// <summary>
+///   Arranca el agente si no está corriendo.
+///
+///   Es lo que hace que Pascore sea de instalar y usar: el usuario pulsa Chat y
+///   el proceso aparece solo, sin consola ni pasos previos. Se busca primero el
+///   ejecutable empaquetado —que es lo que se entrega al cliente, sin exigirle
+///   Python— y si no está, el script junto a un Python del sistema, que es como
+///   se trabaja en desarrollo.
+/// </summary>
+internal static class AgenteProceso
+{
+    /// <summary>Ruta explícita al agente, para instalaciones fuera de lo normal.</summary>
+    public const string VariableRuta = "PASCORE_AGENTE_RUTA";
+
+    private const string Ejecutable = "pascore-agente.exe";
+    private const string Script = "pascore_agente.py";
+
+    private static bool _intentado;
+
+    /// <summary>Intenta arrancarlo una sola vez por sesión. Devuelve qué encontró.</summary>
+    public static string? AsegurarEncendido()
+    {
+        if (_intentado)
+        {
+            return null;
+        }
+        _intentado = true;
+
+        var ruta = Localizar();
+        if (ruta is null)
+        {
+            Logger.Info("Agente no encontrado en disco; no se intenta arrancar.");
+            return null;
+        }
+
+        try
+        {
+            var arranque = ruta.EndsWith(".py", StringComparison.OrdinalIgnoreCase)
+                ? ConPython(ruta)
+                : new ProcessStartInfo(ruta);
+            if (arranque is null)
+            {
+                return null;
+            }
+
+            arranque.UseShellExecute = false;
+            arranque.CreateNoWindow = true;
+            arranque.WorkingDirectory = Path.GetDirectoryName(ruta) ?? "";
+            Process.Start(arranque);
+            Logger.Info($"Agente arrancado desde {ruta}.");
+            return ruta;
+        }
+        catch (Exception ex)
+        {
+            Logger.Warn($"No se pudo arrancar el agente ({ruta}): {ex.Message}");
+            return null;
+        }
+    }
+
+    private static ProcessStartInfo? ConPython(string script)
+    {
+        // pythonw no abre consola, que es lo que queremos para un servicio.
+        foreach (var nombre in new[] { "pythonw.exe", "python.exe" })
+        {
+            var encontrado = EnElPath(nombre);
+            if (encontrado is not null)
+            {
+                // ArgumentList no existe en net48 (Revit 2024): se entrecomilla a mano.
+                return new ProcessStartInfo(encontrado, "\"" + script + "\"");
+            }
+        }
+        Logger.Info("No hay Python en el PATH y no existe el agente empaquetado.");
+        return null;
+    }
+
+    private static string? EnElPath(string nombre)
+    {
+        var path = Environment.GetEnvironmentVariable("PATH") ?? "";
+        foreach (var carpeta in path.Split(Path.PathSeparator))
+        {
+            if (string.IsNullOrWhiteSpace(carpeta))
+            {
+                continue;
+            }
+            try
+            {
+                var candidato = Path.Combine(carpeta.Trim(), nombre);
+                if (File.Exists(candidato))
+                {
+                    return candidato;
+                }
+            }
+            catch (Exception)
+            {
+                // Una entrada del PATH con caracteres imposibles no debe romper la búsqueda.
+            }
+        }
+        return null;
+    }
+
+    private static string? Localizar()
+    {
+        var explicita = Environment.GetEnvironmentVariable(VariableRuta);
+        if (!string.IsNullOrWhiteSpace(explicita) && File.Exists(explicita))
+        {
+            return explicita;
+        }
+
+        var junto = Path.GetDirectoryName(Assembly.GetExecutingAssembly().Location);
+        if (string.IsNullOrEmpty(junto))
+        {
+            return null;
+        }
+
+        foreach (var candidato in new[]
+                 {
+                     Path.Combine(junto!, Ejecutable),
+                     Path.Combine(junto!, "agente", Ejecutable),
+                     Path.Combine(junto!, Script),
+                     Path.Combine(junto!, "agente", Script),
+                 })
+        {
+            if (File.Exists(candidato))
+            {
+                return candidato;
+            }
+        }
+        return null;
+    }
+}

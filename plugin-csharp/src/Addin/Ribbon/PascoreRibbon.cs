@@ -128,6 +128,19 @@ internal static class PascoreRibbon
                 "así que puedes usar el que prefieras sin cambiar nada en Revit.",
         });
 
+        asistente.AddItem(new PushButtonData(
+            "PascoreConfigurar", "Configurar", ensamblado, typeof(ConfigurarCommand).FullName)
+        {
+            LargeImage = Iconos.Grande("ajustes"),
+            Image = Iconos.Pequeno("ajustes"),
+            ToolTip = "Elige el modelo y la cuenta que usa el asistente",
+            LongDescription =
+                "Puedes iniciar sesión con tu cuenta de Pascore, poner la clave de API de tu " +
+                "proveedor (Claude, ChatGPT, Gemini o DeepSeek) o usar un modelo local con Ollama.\n\n" +
+                "La credencial la guarda y la cifra el agente; Revit no la escribe en ningún sitio. " +
+                "Cambiar de modelo tiene efecto al momento, sin reiniciar.",
+        });
+
         Logger.Info("Pestaña Pascore creada en la cinta.");
     }
 }
