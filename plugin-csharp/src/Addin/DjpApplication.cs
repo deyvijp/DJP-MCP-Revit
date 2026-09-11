@@ -1,5 +1,6 @@
 using System;
 using Autodesk.Revit.UI;
+using DJPMCP.Plugin.Addin.Ribbon;
 using DJPMCP.Plugin.CommandSet.Access;
 using DJPMCP.Plugin.CommandSet.Annotation;
 using DJPMCP.Plugin.CommandSet.Architecture;
@@ -30,6 +31,7 @@ public sealed class DjpApplication : IExternalApplication
         try
         {
             RegisterCommands();
+            PascoreRibbon.Build(application);
 
             _dispatcher = new RevitDispatcher();
             Logger.Info($"Dispatcher ready. Registered commands: {CommandRegistry.Count}");
