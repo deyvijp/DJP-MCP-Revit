@@ -34,8 +34,10 @@
 
   <ItemGroup Condition="'$(TargetFramework)' == 'net48'">
     <Reference Include="PresentationCore" />
+    <Reference Include="PresentationFramework" />
     <Reference Include="WindowsBase" />
     <Reference Include="System.Xaml" />
+    <Reference Include="System.Net.Http" />
   </ItemGroup>
 
   <!-- Iconos embebidos en el DLL: el paquete de despliegue solo copia DLLs,

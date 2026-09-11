@@ -113,6 +113,7 @@ public abstract class AcotarBase : IExternalCommand
 
             // Segmento mínimo legible, traducido de papel a modelo por la escala.
             double minimoSegmento = MotorCotas.EnPlanta(MotorCotas.SegmentoMinimoMmPapel, vista);
+            double alturaTexto = MotorCotas.AlturaTexto(tipo, vista);
             double banda = UnitUtils.ConvertToInternalUnits(MotorCotas.BandaFachadaM, UnitTypeId.Meters);
 
             // Cada cadena se apoya solo en los muros que llegan a su fachada: los del
@@ -167,6 +168,9 @@ public abstract class AcotarBase : IExternalCommand
                     var cota = doc.Create.NewDimension(vista, Line.CreateBound(desde, hasta), referencias, tipo);
                     if (cota is not null)
                     {
+                        // La cadena está fuera del edificio, así que alejarse del
+                        // dibujo es ir en sentido contrario al eje de apoyo.
+                        MotorCotas.EscalonarTextos(cota, eje.apoyo.Negate(), alturaTexto);
                         creadas++;
                         algunaEnEsteEje = true;
                         yaDibujadas.Add(posiciones);
@@ -227,14 +231,21 @@ public abstract class AcotarBase : IExternalCommand
 
         foreach (var cota in MotorCotas.NuestrasEn(doc, vista))
         {
+            // Ojo: Dimension.Origin LANZA si la cota tiene más de un segmento, que
+            // es justo el caso de una cadena. Usar la línea de cota es lo único
+            // que funciona para todas por igual. Costó una duplicación real de
+            // cadenas al volver a pulsar el botón.
             XYZ? punto = null;
             try
             {
-                punto = cota.Origin;
+                if (cota.Curve is Line linea)
+                {
+                    punto = linea.Origin;
+                }
             }
             catch (Exception)
             {
-                // Algunas cotas no exponen origen; se dejan en paz.
+                // Sin geometría legible: se deja en paz.
             }
             if (punto is null)
             {

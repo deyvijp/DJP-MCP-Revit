@@ -306,6 +306,81 @@ internal static class MotorCotas
         }
     }
 
+    /// <summary>
+    ///   Aparta el texto de los segmentos demasiado estrechos para contenerlo.
+    ///
+    ///   Revit no lo hace solo: cuando el número es más ancho que su segmento lo
+    ///   deja encima igual, y dos seguidos se tocan —«0.200.40»— que es el fallo
+    ///   que delata una cadena automática. Aquí se empujan hacia fuera del dibujo
+    ///   alternando dos alturas, que es como se resuelve a mano.
+    /// </summary>
+    /// <param name="cota">La cota cuyos segmentos se revisan.</param>
+    /// <param name="haciaFuera">Sentido que aleja el texto del edificio.</param>
+    /// <param name="alturaTextoModelo">Altura del texto ya llevada a unidades de modelo.</param>
+    public static int EscalonarTextos(Dimension cota, XYZ haciaFuera, double alturaTextoModelo)
+    {
+        if (alturaTextoModelo <= 0)
+        {
+            return 0;
+        }
+
+        int numero;
+        try
+        {
+            numero = cota.NumberOfSegments;
+        }
+        catch (Exception)
+        {
+            return 0;
+        }
+        if (numero < 2)
+        {
+            return 0;
+        }
+
+        int movidos = 0;
+        int seguidos = 0;
+        foreach (DimensionSegment segmento in cota.Segments)
+        {
+            double? valor = segmento.Value;
+            if (valor is null)
+            {
+                seguidos = 0;
+                continue;
+            }
+
+            // El ancho real del número: 0,62 de la altura por carácter es la
+            // proporción de las fuentes estrechas que usa Revit para cotas.
+            int caracteres = segmento.ValueString?.Length ?? 4;
+            double ancho = caracteres * alturaTextoModelo * 0.62;
+            if (valor.Value >= ancho)
+            {
+                seguidos = 0;
+                continue;
+            }
+
+            seguidos++;
+            double salto = alturaTextoModelo * (seguidos % 2 == 1 ? 1.7 : 3.0);
+            try
+            {
+                segmento.TextPosition = segmento.TextPosition + haciaFuera.Multiply(salto);
+                movidos++;
+            }
+            catch (Exception)
+            {
+                // Algún segmento no admite mover el texto; el resto sí.
+            }
+        }
+        return movidos;
+    }
+
+    /// <summary>Altura del texto del tipo de cota, llevada a unidades de modelo.</summary>
+    public static double AlturaTexto(DimensionType tipo, View vista)
+    {
+        var p = tipo.get_Parameter(BuiltInParameter.TEXT_SIZE);
+        return p is null ? 0.0 : p.AsDouble() * vista.Scale;
+    }
+
     /// <summary>¿La creó Pascore? Se reconoce por el tipo.</summary>
     public static bool EsNuestra(Dimension cota, Document doc)
         => doc.GetElement(cota.GetTypeId()) is DimensionType tipo && tipo.Name == NombreTipo;

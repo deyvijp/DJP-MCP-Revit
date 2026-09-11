@@ -1,6 +1,7 @@
 using System;
 using System.Reflection;
 using Autodesk.Revit.UI;
+using DJPMCP.Plugin.Addin.Chat;
 using DJPMCP.Plugin.Addin.Cotas;
 
 namespace DJPMCP.Plugin.Addin.Ribbon;
@@ -109,6 +110,23 @@ internal static class PascoreRibbon
                     "Retira las cotas del tipo «Pascore» de la vista activa. " +
                     "Las cotas que hayas puesto a mano no se tocan.",
             });
+
+        // El asistente va en su propio panel: no es una herramienta de cotas,
+        // es la puerta a todo lo demás.
+        var asistente = application.CreateRibbonPanel(Pestana, "Asistente");
+        asistente.AddItem(new PushButtonData(
+            "PascoreChat", "Chat", ensamblado, typeof(AbrirChatCommand).FullName)
+        {
+            LargeImage = Iconos.Grande("chat"),
+            Image = Iconos.Pequeno("chat"),
+            ToolTip = "Abre el asistente de Pascore",
+            LongDescription =
+                "Un panel acoplado a Revit donde pedir en tus palabras lo que necesites del " +
+                "modelo: acotar, sacar cantidades, montar el juego de planos o preparar un " +
+                "presupuesto.\n\n" +
+                "Trabaja sobre el documento abierto. El modelo de lenguaje lo elige el agente, " +
+                "así que puedes usar el que prefieras sin cambiar nada en Revit.",
+        });
 
         Logger.Info("Pestaña Pascore creada en la cinta.");
     }

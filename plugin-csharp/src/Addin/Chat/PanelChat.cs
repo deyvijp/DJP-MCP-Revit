@@ -1,0 +1,300 @@
+using System;
+using System.Globalization;
+using System.Windows;
+using System.Windows.Controls;
+using System.Windows.Input;
+using System.Windows.Media;
+using Autodesk.Revit.UI;
+
+// Revit define sus propios Grid (rejilla del modelo) y TextBox (el de la
+// cinta), y entran por using global. Aquí siempre queremos los de WPF.
+using Grid = System.Windows.Controls.Grid;
+using TextBox = System.Windows.Controls.TextBox;
+
+namespace DJPMCP.Plugin.Addin.Chat;
+
+/// <summary>
+///   El panel de chat de Pascore, acoplado en la interfaz de Revit.
+///
+///   Se construye en código y no en XAML a propósito: compilar XAML cambia de
+///   plumbing entre net48 (Revit 2024) y net8 (2025+), y no merece la pena
+///   arriesgar el soporte de tres versiones por ahorrar unas líneas.
+///
+///   Revit exige registrar el panel durante <c>OnStartup</c>, así que la
+///   instancia es única y vive toda la sesión.
+/// </summary>
+internal sealed class PanelChat : IDockablePaneProvider
+{
+    /// <summary>Identificador del panel. No puede cambiar entre versiones o Revit lo trata como otro.</summary>
+    public static readonly Guid Identificador = new("6D3F2A41-8C57-4B9E-A2D1-5F7C9B0E4A63");
+
+    public static PanelChat Instancia { get; } = new();
+
+    private readonly VistaChat _vista = new();
+
+    private PanelChat()
+    {
+    }
+
+    public void SetupDockablePane(DockablePaneProviderData data)
+    {
+        data.FrameworkElement = _vista;
+        data.InitialState = new DockablePaneState
+        {
+            DockPosition = DockPosition.Right,
+        };
+    }
+
+    /// <summary>Avisa al panel de que ya se puede sondear al agente.</summary>
+    public void Despertar() => _vista.ComprobarAgente();
+}
+
+/// <summary>La cara visible del panel: conversación, caja de texto y estado del agente.</summary>
+internal sealed class VistaChat : UserControl
+{
+    private readonly StackPanel _hilo = new() { Margin = new Thickness(10, 10, 10, 10) };
+    private readonly ScrollViewer _scroll;
+    private readonly TextBox _entrada;
+    private readonly Button _enviar;
+    private readonly TextBlock _estado;
+    private readonly AgenteCliente _agente = new();
+    private readonly string _sesion = Guid.NewGuid().ToString("N");
+
+    private bool _ocupado;
+
+    public VistaChat()
+    {
+        Background = Paleta.Fondo;
+
+        var raiz = new Grid();
+        raiz.RowDefinitions.Add(new RowDefinition { Height = GridLength.Auto });
+        raiz.RowDefinitions.Add(new RowDefinition { Height = new GridLength(1, GridUnitType.Star) });
+        raiz.RowDefinitions.Add(new RowDefinition { Height = GridLength.Auto });
+
+        // --- barra de estado ---
+        _estado = new TextBlock
+        {
+            Text = "Comprobando el agente…",
+            Foreground = Paleta.TextoTenue,
+            FontSize = 11,
+            Margin = new Thickness(12, 8, 12, 8),
+            TextWrapping = TextWrapping.Wrap,
+        };
+        var cabecera = new Border
+        {
+            Background = Paleta.Fondo,
+            BorderBrush = Paleta.Borde,
+            BorderThickness = new Thickness(0, 0, 0, 1),
+            Child = _estado,
+        };
+        Grid.SetRow(cabecera, 0);
+        raiz.Children.Add(cabecera);
+
+        // --- conversación ---
+        _scroll = new ScrollViewer
+        {
+            VerticalScrollBarVisibility = ScrollBarVisibility.Auto,
+            HorizontalScrollBarVisibility = ScrollBarVisibility.Disabled,
+            Content = _hilo,
+        };
+        Grid.SetRow(_scroll, 1);
+        raiz.Children.Add(_scroll);
+
+        // --- caja de escribir ---
+        _entrada = new TextBox
+        {
+            AcceptsReturn = true,
+            TextWrapping = TextWrapping.Wrap,
+            MinHeight = 58,
+            MaxHeight = 160,
+            VerticalScrollBarVisibility = ScrollBarVisibility.Auto,
+            Background = Paleta.FondoEntrada,
+            Foreground = Paleta.Texto,
+            BorderBrush = Paleta.Borde,
+            CaretBrush = Paleta.Texto,
+            Padding = new Thickness(8, 6, 8, 6),
+            FontSize = 12,
+        };
+        _entrada.PreviewKeyDown += AlTeclear;
+
+        _enviar = new Button
+        {
+            Content = "Enviar",
+            Width = 82,
+            Height = 30,
+            Margin = new Thickness(8, 0, 0, 0),
+            Background = Paleta.Acento,
+            Foreground = Brushes.White,
+            BorderThickness = new Thickness(0),
+            Cursor = Cursors.Hand,
+            FontWeight = FontWeights.SemiBold,
+        };
+        _enviar.Click += (_, _) => _ = EnviarAsync();
+
+        var fila = new Grid { Margin = new Thickness(10, 8, 10, 4) };
+        fila.ColumnDefinitions.Add(new ColumnDefinition { Width = new GridLength(1, GridUnitType.Star) });
+        fila.ColumnDefinitions.Add(new ColumnDefinition { Width = GridLength.Auto });
+        Grid.SetColumn(_entrada, 0);
+        Grid.SetColumn(_enviar, 1);
+        fila.Children.Add(_entrada);
+        fila.Children.Add(_enviar);
+
+        var pie = new StackPanel();
+        pie.Children.Add(fila);
+        pie.Children.Add(new TextBlock
+        {
+            Text = "Intro envía · Mayús+Intro salta de línea",
+            Foreground = Paleta.TextoTenue,
+            FontSize = 10,
+            Margin = new Thickness(12, 0, 12, 8),
+        });
+
+        var marcoPie = new Border
+        {
+            BorderBrush = Paleta.Borde,
+            BorderThickness = new Thickness(0, 1, 0, 0),
+            Child = pie,
+        };
+        Grid.SetRow(marcoPie, 2);
+        raiz.Children.Add(marcoPie);
+
+        Content = raiz;
+
+        Bienvenida();
+    }
+
+    private void Bienvenida()
+    {
+        Escribir("Pascore",
+            "Pídeme lo que necesites del modelo: acotar una planta, sacar cantidades, " +
+            "montar un juego de planos o preparar un presupuesto.\n\n" +
+            "Trabajo sobre el documento que tengas abierto.",
+            Paleta.BurbujaAgente);
+    }
+
+    /// <summary>Sondea el agente y refleja el resultado en la barra de estado.</summary>
+    public async void ComprobarAgente()
+    {
+        try
+        {
+            bool vivo = await _agente.DisponibleAsync().ConfigureAwait(true);
+            _estado.Text = vivo
+                ? $"Agente conectado · {_agente.Direccion}"
+                : $"Agente no disponible en {_agente.Direccion}. Arráncalo para poder conversar.";
+            _estado.Foreground = vivo ? Paleta.TextoTenue : Paleta.Acento;
+        }
+        catch (Exception)
+        {
+            _estado.Text = "No se pudo comprobar el agente.";
+            _estado.Foreground = Paleta.Acento;
+        }
+    }
+
+    private void AlTeclear(object sender, KeyEventArgs e)
+    {
+        if (e.Key != Key.Return && e.Key != Key.Enter)
+        {
+            return;
+        }
+        // Mayús+Intro parte la línea; Intro a secas envía, que es lo que espera
+        // cualquiera que haya usado un chat.
+        if ((Keyboard.Modifiers & ModifierKeys.Shift) == ModifierKeys.Shift)
+        {
+            return;
+        }
+        e.Handled = true;
+        _ = EnviarAsync();
+    }
+
+    private async System.Threading.Tasks.Task EnviarAsync()
+    {
+        if (_ocupado)
+        {
+            return;
+        }
+        var texto = _entrada.Text?.Trim();
+        if (string.IsNullOrEmpty(texto))
+        {
+            return;
+        }
+
+        _ocupado = true;
+        _enviar.IsEnabled = false;
+        _entrada.Clear();
+        Escribir("Tú", texto!, Paleta.BurbujaUsuario);
+
+        var pensando = Escribir("Pascore", "Pensando…", Paleta.BurbujaAgente);
+
+        try
+        {
+            var r = await _agente.PreguntarAsync(texto!, _sesion).ConfigureAwait(true);
+            _hilo.Children.Remove(pensando);
+
+            if (!string.IsNullOrWhiteSpace(r.Error))
+            {
+                Escribir("Pascore", r.Error!, Paleta.BurbujaAgente, aviso: true);
+            }
+            else
+            {
+                var cuerpo = string.IsNullOrWhiteSpace(r.Respuesta) ? "(sin respuesta)" : r.Respuesta!;
+                if (r.Acciones is { Length: > 0 })
+                {
+                    cuerpo += "\n\nHecho en el modelo:\n· " + string.Join("\n· ", r.Acciones);
+                }
+                Escribir("Pascore", cuerpo, Paleta.BurbujaAgente);
+            }
+        }
+        catch (Exception ex)
+        {
+            _hilo.Children.Remove(pensando);
+            Escribir("Pascore",
+                $"No pude hablar con el agente en {_agente.Direccion}.\n\n{ex.Message}",
+                Paleta.BurbujaAgente, aviso: true);
+            ComprobarAgente();
+        }
+        finally
+        {
+            _ocupado = false;
+            _enviar.IsEnabled = true;
+            _entrada.Focus();
+        }
+    }
+
+    private Border Escribir(string quien, string texto, Brush fondo, bool aviso = false)
+    {
+        var cabecera = new TextBlock
+        {
+            Text = $"{quien} · {DateTime.Now.ToString("HH:mm", CultureInfo.CurrentCulture)}",
+            Foreground = Paleta.TextoTenue,
+            FontSize = 10,
+            Margin = new Thickness(0, 0, 0, 3),
+        };
+        var cuerpo = new TextBlock
+        {
+            Text = texto,
+            Foreground = aviso ? Paleta.Acento : Paleta.Texto,
+            TextWrapping = TextWrapping.Wrap,
+            FontSize = 12,
+            LineHeight = 17,
+        };
+
+        var pila = new StackPanel();
+        pila.Children.Add(cabecera);
+        pila.Children.Add(cuerpo);
+
+        var burbuja = new Border
+        {
+            Background = fondo,
+            BorderBrush = Paleta.Borde,
+            BorderThickness = new Thickness(1),
+            CornerRadius = new CornerRadius(6),
+            Padding = new Thickness(10, 8, 10, 9),
+            Margin = new Thickness(0, 0, 0, 8),
+            Child = pila,
+        };
+
+        _hilo.Children.Add(burbuja);
+        _scroll.ScrollToEnd();
+        return burbuja;
+    }
+}

@@ -1,5 +1,6 @@
 using System;
 using Autodesk.Revit.UI;
+using DJPMCP.Plugin.Addin.Chat;
 using DJPMCP.Plugin.Addin.Ribbon;
 using DJPMCP.Plugin.CommandSet.Access;
 using DJPMCP.Plugin.CommandSet.Annotation;
@@ -32,6 +33,19 @@ public sealed class DjpApplication : IExternalApplication
         {
             RegisterCommands();
             PascoreRibbon.Build(application);
+
+            // El panel acoplable SOLO se puede registrar aquí: Revit compone su
+            // interfaz una vez y después no admite paneles nuevos.
+            try
+            {
+                application.RegisterDockablePane(
+                    new DockablePaneId(PanelChat.Identificador), "Pascore", PanelChat.Instancia);
+                Logger.Info("Panel de chat registrado.");
+            }
+            catch (Exception ex)
+            {
+                Logger.Warn($"No se pudo registrar el panel de chat: {ex.Message}");
+            }
 
             _dispatcher = new RevitDispatcher();
             Logger.Info($"Dispatcher ready. Registered commands: {CommandRegistry.Count}");
