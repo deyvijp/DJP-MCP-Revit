@@ -32,7 +32,7 @@ import urllib.error
 import urllib.request
 from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 
-VERSION = "PascoreAgente/0.8"
+VERSION = "PascoreAgente/0.9"
 PUERTO = int(os.environ.get("PASCORE_PUERTO", "8765"))
 
 # Catalogo que ve el usuario en el desplegable de Revit. El campo "modelos" es
@@ -391,8 +391,11 @@ def comando_claude() -> list[str] | None:
     recuerda para no sondear en cada mensaje.
     """
     global _cli_claude
-    if _cli_claude is not None:
-        return _cli_claude or None
+    # Solo se recuerda el acierto. Un fallo puede ser pasajero (WSL tardando en
+    # despertar, el equipo ocupado) y recordarlo dejaba el chat diciendo "no
+    # encuentro Claude Code" para siempre, con Claude Code instalado.
+    if _cli_claude:
+        return _cli_claude
 
     import shutil
 
@@ -422,7 +425,6 @@ def comando_claude() -> list[str] | None:
         except Exception:
             continue
 
-    _cli_claude = []
     return None
 
 
@@ -970,11 +972,20 @@ CARPETA_TRABAJO = os.environ.get("PASCORE_CARPETA_TRABAJO", "/opt/revit")
 PATH_WSL = os.environ.get("PASCORE_PATH_WSL", "/home/deyvijp/.local/bin:/usr/local/bin:/usr/bin:/bin")
 TOPE_TRABAJO_S = int(os.environ.get("PASCORE_TOPE_S", str(30 * 60)))
 
+# Solo los metodos del estudio: Claude Code trae ademas skills de programacion
+# (revision de codigo, bucles, flujos) que en un chat de arquitectura solo
+# confunden al elegir.
+SKILLS_ESTUDIO = [
+    "arquitecto-revit", "presupuesto-obra", "memoria-descriptiva", "secciones-estructura",
+    "design", "spatial-planning", "building-programming", "accessibility-design",
+    "architect-foundations",
+]
+
 HERRAMIENTAS_AGENTE = [
     "mcp__revit-python", "mcp__revitmcp",
-    "Bash", "Read", "Write", "Edit", "Glob", "Grep", "Skill",
+    "Bash", "Read", "Write", "Edit", "Glob", "Grep",
     "WebSearch", "WebFetch",
-]
+] + ["Skill(%s)" % n for n in SKILLS_ESTUDIO]
 
 # El cliente usa el entrenamiento del estudio; no lo cambia desde el chat.
 VETOS_AGENTE = [
@@ -1001,6 +1012,26 @@ Después de modificar el modelo, compruébalo mirando la vista exportada antes d
 No inventes datos que no estén en el modelo ni te hayan dado (propietario, parcela, linderos, precios de un proveedor): pregúntalos o déjalos como [POR COMPLETAR].
 Los archivos que entregues van en la carpeta del proyecto, en una subcarpeta por tipo (presupuesto, laminas, memoria). Da la ruta completa de Windows de cada archivo entregado, en su propia línea (C:\\Users\\..., nunca /mnt/c/...), para que el usuario lo abra con un clic. Si el archivo ya existe, no lo sobrescribas sin preguntar.
 No modifiques las skills, la memoria ni la configuración del estudio.
+
+MÉTODO DEL ESTUDIO PARA CADA TAREA (cárgalo antes de empezar; no improvises lo que ya está resuelto)
+Crear, modificar o revisar una distribución, muros, puertas, ventanas, baños, cocina o mobiliario; rotular espacios; acotar; montar láminas; revisar un juego de planos contra el R-005 y la práctica del estudio: arquitecto-revit.
+Presupuesto, cubicación, cantidades, costo: presupuesto-obra.
+Memoria descriptiva o documentación para licencia: memoria-descriptiva.
+Secciones, cortes, cimentación, zapatas, columnas, vigas, detalles 1:20: secciones-estructura.
+Láminas de presentación, render cenital, estilos visuales: design.
+Programa de áreas, circulación, zonificación: building-programming y spatial-planning.
+Accesibilidad y sin barreras: accessibility-design. Normativa y datos generales de oficio: architect-foundations.
+
+EL MOTOR DEL ESTUDIO (C:\\Users\\deyvi\\Documents\\RevitMCP\\engine, desde Linux /mnt/c/Users/deyvi/Documents/RevitMCP/engine)
+Usa estos módulos en vez de reescribirlos; los métodos explican cómo llamarlos:
+cantidades.py vuelca cantidades dentro de Revit; presupuesto.py y presupuesto_pdf.py hacen el presupuesto; memoria.py la memoria descriptiva; laminas.py monta láminas (recortes, niveles, viewports); rotular_espacios.py rotula nombre, área y N.P.T.; validar_juego_planos.py audita un juego de planos; anotar_secciones.py y detalles_cocina_bano.py anotan secciones y detalles; auditar_documento.py audita un modelo; normas_rd.py tiene los valores del MOPC ya leídos; cad_a_revit.py convierte un CAD enlazado en modelo nativo.
+
+REGLAS DE OPERACIÓN EN REVIT
+Dentro de Revit el documento activo cambia cuando el usuario cambia de ventana: resuelve siempre el documento por su título antes de trabajar.
+Cada llamada a Revit tiene un límite de 60 s: trocea los trabajos largos.
+En el código que corre dentro de Revit (IronPython), los textos con tilde o ñ se construyen con unichr; el JSON que sale de ahí, solo ASCII.
+Para imágenes y PDF fuera de Revit usa /usr/bin/python3, que tiene las librerías.
+Después de cualquier cambio visible, exporta la vista y mírala por partes a resolución real antes de darlo por bueno.
 
 LO QUE NUNCA HACES
 No hablas de cómo trabajas por dentro: nada de herramientas, MCP, servidores, scripts, código, terminales, rutas de Linux, IronPython ni modelos de lenguaje. Cuentas lo que hiciste en términos de proyecto y el resultado. Si algo interno falla, dilo en lenguaje llano, por ejemplo "no pude leer el modelo, ¿está abierto?".
@@ -1103,7 +1134,15 @@ def paso_legible(nombre: str, entrada: dict) -> str:
             return "Redactando la memoria descriptiva"
         return "Calculando"
     if n == "skill":
-        return "Aplicando el método del estudio"
+        nombre_skill = str((entrada or {}).get("skill") or (entrada or {}).get("name") or "")
+        return {
+            "arquitecto-revit": "Aplicando el método de planos del estudio",
+            "presupuesto-obra": "Aplicando el método de presupuesto",
+            "memoria-descriptiva": "Aplicando el método de memoria descriptiva",
+            "secciones-estructura": "Aplicando el método de secciones y estructura",
+            "design": "Aplicando el método de presentación",
+            "accessibility-design": "Revisando accesibilidad",
+        }.get(nombre_skill, "Aplicando el método del estudio")
     if n in ("read", "glob", "grep"):
         if "normas" in texto:
             return "Consultando el reglamento"
@@ -1159,6 +1198,65 @@ def prefijo_agente() -> list[str] | None:
     return base
 
 
+AYUDA_ORDENES = (
+    "Órdenes del chat:\n"
+    "/login  inicia sesión con tu cuenta de Claude (se abre el navegador)\n"
+    "/estado  con qué cuenta y qué modelo estoy trabajando\n"
+    "/ayuda  esta lista\n"
+    "El botón Nueva empieza una conversación desde cero."
+)
+
+
+def orden_de_chat(mensaje: str) -> str | None:
+    """Respuesta a una orden que empieza por /, o None si no es una orden."""
+    texto = (mensaje or "").strip()
+    if not texto.startswith("/"):
+        return None
+    orden = texto.split()[0].lower()
+
+    if orden in ("/login", "/iniciar", "/entrar"):
+        estado = estado_claude()
+        if estado.get("conectado"):
+            via = "con tu suscripción" if estado.get("suscripcion") else "facturando por uso de API"
+            return ("Ya hay una sesión iniciada como %s %s. Si quieres usar otra cuenta, "
+                    "escribe /logout y después /login." % (estado.get("correo") or "?", via))
+        r = iniciar_login_claude()
+        if not r.get("ok"):
+            return "No pude iniciar sesión: %s" % r.get("detalle", "")
+        return ("Se abrió una ventana para iniciar sesión con tu cuenta de Claude. Confirma en el "
+                "navegador y, cuando termine, escribe /estado para comprobarlo.")
+
+    if orden in ("/logout", "/salir"):
+        prefijo = comando_claude()
+        if prefijo is None:
+            return "No encuentro Claude Code en este equipo."
+        try:
+            ejecutar(prefijo + ["auth", "logout"], timeout=45)
+        except Exception as ex:
+            return "No pude cerrar la sesión: %s" % ex
+        return "Sesión cerrada. Escribe /login para entrar con otra cuenta."
+
+    if orden in ("/estado", "/status"):
+        proveedor, modelo, _ = configuracion()
+        lineas = ["Proveedor: %s" % (PROVEEDORES[proveedor]["titulo"] if proveedor else "ninguno"),
+                  "Modelo: %s" % (modelo or "-")]
+        if proveedor == "claudecode":
+            e = estado_claude()
+            if not e.get("instalado"):
+                lineas.append("Claude Code: no lo encuentro en este equipo.")
+            elif not e.get("conectado"):
+                lineas.append("Claude Code: instalado, sin sesión. Escribe /login.")
+            else:
+                lineas.append("Cuenta: %s (%s)" % (e.get("correo") or "?",
+                              "suscripción" if e.get("suscripcion") else "uso de API"))
+        return "\n".join(lineas)
+
+    if orden in ("/ayuda", "/help", "/?"):
+        return AYUDA_ORDENES
+
+    return "No conozco la orden %s.\n\n%s" % (orden, AYUDA_ORDENES)
+
+
 def trabajar_con_claude(sesion: str, mensaje: str, modelo: str) -> tuple[str | None, str | None]:
     """Un turno completo del agente. Devuelve (respuesta, error)."""
     import subprocess
@@ -1167,7 +1265,8 @@ def trabajar_con_claude(sesion: str, mensaje: str, modelo: str) -> tuple[str | N
 
     prefijo = prefijo_agente()
     if prefijo is None:
-        return None, "No encuentro Claude Code en este equipo. Instálalo e inicia sesión."
+        return None, ("No encuentro Claude Code en este equipo. Si acabas de instalarlo, "
+                      "escribe /login para iniciar sesión; si no, instálalo primero.")
 
     _marcar(sesion, activo=True, paso="Esperando a que termine la tarea anterior",
             pasos=0, desde=time.time())
@@ -1550,12 +1649,22 @@ class Manejador(BaseHTTPRequestHandler):
             self._responder(400, {"error": "mensaje vacio"})
             return
 
+        respuesta_orden = orden_de_chat(mensaje)
+        if respuesta_orden is not None:
+            self._responder(200, {"reply": respuesta_orden})
+            return
+
         proveedor, modelo, clave = configuracion()
         if not proveedor or not modelo or (necesita_clave(proveedor) and not clave):
             self._responder(200, {"reply": sin_configurar(proveedor)})
             return
 
         if proveedor == "claudecode":
+            sesion_claude = estado_claude()
+            if sesion_claude.get("instalado") and not sesion_claude.get("conectado"):
+                self._responder(200, {"reply": "No hay ninguna sesión de Claude iniciada en este "
+                                               "equipo. Escribe /login para entrar con tu cuenta."})
+                return
             respuesta, error = trabajar_con_claude(sesion, mensaje, modelo)
             if error and not respuesta:
                 self._responder(200, {"error": error})
