@@ -199,6 +199,19 @@ internal sealed class VistaChat : UserControl
         Content = raiz;
 
         Bienvenida();
+
+        // Revit muestra solo los paneles nuevos la primera vez que arranca, y
+        // restaura los que el usuario dejó abiertos: en ninguno de los dos casos
+        // se pasa por el botón Chat. Sin esto la cabecera se quedaba en
+        // "Comprobando el agente…" hasta que alguien pulsara Chat.
+        Loaded += (_, _) => ComprobarAgente();
+        IsVisibleChanged += (_, e) =>
+        {
+            if (e.NewValue is true)
+            {
+                ComprobarAgente();
+            }
+        };
     }
 
     private void Bienvenida()
