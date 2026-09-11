@@ -4,6 +4,7 @@ using System.Windows;
 using System.Windows.Controls;
 using System.Windows.Input;
 using System.Windows.Media;
+using System.Windows.Threading;
 using Autodesk.Revit.UI;
 
 // Revit define sus propios Grid (rejilla del modelo) y TextBox (el de la
@@ -204,14 +205,60 @@ internal sealed class VistaChat : UserControl
         // restaura los que el usuario dejó abiertos: en ninguno de los dos casos
         // se pasa por el botón Chat. Sin esto la cabecera se quedaba en
         // "Comprobando el agente…" hasta que alguien pulsara Chat.
-        Loaded += (_, _) => ComprobarAgente();
+        // Se difiere al despachador y a baja prioridad: durante el arranque de
+        // Revit estos eventos llegan sin contexto de sincronización, el await
+        // continuaba en un hilo del pool y tocar la interfaz desde ahí lanzaba
+        // una excepción que tumbaba Revit entero. Visto en Revit 2024.
+        Loaded += (_, _) => ComprobarEnUi();
         IsVisibleChanged += (_, e) =>
         {
             if (e.NewValue is true)
             {
-                ComprobarAgente();
+                ComprobarEnUi();
             }
         };
+    }
+
+    private void ComprobarEnUi()
+    {
+        try
+        {
+            Dispatcher.BeginInvoke(new Action(ComprobarAgente), DispatcherPriority.ApplicationIdle);
+        }
+        catch (Exception ex)
+        {
+            Logger.Warn($"No se pudo programar la comprobación del agente: {ex.Message}");
+        }
+    }
+
+    /// <summary>
+    ///   Escribe en la cabecera desde cualquier hilo. Un fallo al pintar no puede
+    ///   escapar nunca: dentro de Revit, una excepción sin capturar en otro hilo
+    ///   cierra el programa y el usuario pierde su trabajo.
+    /// </summary>
+    private void PintarEstado(string texto, Brush color)
+    {
+        void Pintar()
+        {
+            _estado.Text = texto;
+            _estado.Foreground = color;
+        }
+
+        try
+        {
+            if (Dispatcher.CheckAccess())
+            {
+                Pintar();
+            }
+            else
+            {
+                Dispatcher.BeginInvoke(new Action(Pintar));
+            }
+        }
+        catch (Exception ex)
+        {
+            Logger.Warn($"No se pudo pintar el estado del agente: {ex.Message}");
+        }
     }
 
     private void Bienvenida()
@@ -230,6 +277,8 @@ internal sealed class VistaChat : UserControl
     /// </summary>
     public async void ComprobarAgente()
     {
+        // async void no puede dejar escapar nada: se reenviaría a un hilo sin
+        // manejador y cerraría Revit.
         try
         {
             var estado = await _agente.EstadoAsync().ConfigureAwait(true);
@@ -242,18 +291,18 @@ internal sealed class VistaChat : UserControl
 
             if (estado is null)
             {
-                _estado.Text = $"Agente no disponible en {_agente.Direccion}. Arráncalo para poder conversar.";
-                _estado.Foreground = Paleta.Acento;
+                PintarEstado($"Agente no disponible en {_agente.Direccion}. Arráncalo para poder conversar.",
+                    Paleta.Acento);
                 return;
             }
 
-            _estado.Text = $"Modelo: {estado.Resumen()}";
-            _estado.Foreground = estado.ClavePuesta ? Paleta.TextoTenue : Paleta.Acento;
+            PintarEstado($"Modelo: {estado.Resumen()}",
+                estado.ClavePuesta ? Paleta.TextoTenue : Paleta.Acento);
         }
-        catch (Exception)
+        catch (Exception ex)
         {
-            _estado.Text = "No se pudo comprobar el agente.";
-            _estado.Foreground = Paleta.Acento;
+            Logger.Warn($"Comprobación del agente fallida: {ex.Message}");
+            PintarEstado("No se pudo comprobar el agente.", Paleta.Acento);
         }
     }
 

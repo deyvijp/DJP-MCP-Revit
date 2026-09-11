@@ -114,7 +114,8 @@ internal sealed class VentanaConfiguracion : Window
         pila.Children.Add(fila);
 
         Content = pila;
-        Loaded += async (_, _) => await CargarAsync();
+        // Tarea descartada y no async void: una excepción aquí no puede cerrar Revit.
+        Loaded += (_, _) => _ = CargarAsync();
     }
 
     private static TextBlock Titulo(string texto) => new()
