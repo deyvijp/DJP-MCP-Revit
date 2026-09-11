@@ -14,17 +14,19 @@
     <RevitVersion Condition="'$(RevitVersion)' == ''">2024</RevitVersion>
   </PropertyGroup>
 
-  <PropertyGroup Condition="'$(RevitVersion)' == '2024'">
-    <TargetFramework>net8.0-windows</TargetFramework>
-    <DefineConstants>$(DefineConstants);REVIT2024</DefineConstants>
-  </PropertyGroup>
-  <PropertyGroup Condition="'$(RevitVersion)' == '2025'">
-    <TargetFramework>net8.0-windows</TargetFramework>
-    <DefineConstants>$(DefineConstants);REVIT2025</DefineConstants>
-  </PropertyGroup>
-  <PropertyGroup Condition="'$(RevitVersion)' == '2026'">
-    <TargetFramework>net8.0-windows</TargetFramework>
-    <DefineConstants>$(DefineConstants);REVIT2026</DefineConstants>
+  <!--
+    Salida e intermedios POR AÑO. Con una sola bin/obj para los tres años,
+    la compilación incremental daba por bueno el DLL del último año compilado
+    y lo empaquetaba para otro: Addins\2024 acabó con un DLL de .NET 8 que
+    Revit 2024 (.NET Framework 4.8) no puede cargar, y Addins\2025 con uno
+    compilado contra la API de 2026. BaseIntermediateOutputPath tiene que
+    fijarse aquí, antes de que el SDK lo lea.
+    El marco de destino por año vive en el .csproj, en un solo sitio.
+  -->
+  <PropertyGroup>
+    <BaseIntermediateOutputPath>obj\$(RevitVersion)\</BaseIntermediateOutputPath>
+    <OutputPath>bin\$(Configuration)\$(RevitVersion)\</OutputPath>
+    <DefineConstants>$(DefineConstants);REVIT$(RevitVersion)</DefineConstants>
   </PropertyGroup>
 
   <PropertyGroup>

@@ -32,7 +32,7 @@ import urllib.error
 import urllib.request
 from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 
-VERSION = "PascoreAgente/0.7"
+VERSION = "PascoreAgente/0.8"
 PUERTO = int(os.environ.get("PASCORE_PUERTO", "8765"))
 
 # Catalogo que ve el usuario en el desplegable de Revit. El campo "modelos" es
@@ -246,6 +246,7 @@ def ejecutar(args: list[str], timeout: int = 60):
     return subprocess.run(
         args,
         capture_output=True,
+        stdin=subprocess.DEVNULL,
         text=True,
         # Sin esto, Python descodifica la salida con la pagina de codigos ANSI
         # de Windows y los acentos llegan rotos: "arrancA3" en vez de "arranco".
@@ -957,6 +958,304 @@ def separar_accion(texto: str):
 
 
 # --------------------------------------------------------------------------
+# Modo agente: Claude Code con las herramientas y las skills del estudio
+#
+# Con Claude Code el chat no se limita a una lista de verbos: trabaja con lo
+# mismo que se usa en desarrollo (el modelo abierto, los scripts del motor y las
+# skills completas). Solo se le dan los servidores de Revit; nada de correo,
+# unidades en la nube ni otras cuentas del usuario.
+# --------------------------------------------------------------------------
+
+CARPETA_TRABAJO = os.environ.get("PASCORE_CARPETA_TRABAJO", "/opt/revit")
+PATH_WSL = os.environ.get("PASCORE_PATH_WSL", "/home/deyvijp/.local/bin:/usr/local/bin:/usr/bin:/bin")
+TOPE_TRABAJO_S = int(os.environ.get("PASCORE_TOPE_S", str(30 * 60)))
+
+HERRAMIENTAS_AGENTE = [
+    "mcp__revit-python", "mcp__revitmcp",
+    "Bash", "Read", "Write", "Edit", "Glob", "Grep", "Skill",
+    "WebSearch", "WebFetch",
+]
+
+# El cliente usa el entrenamiento del estudio; no lo cambia desde el chat.
+VETOS_AGENTE = [
+    "Edit(//opt/revit/.claude/**)", "Write(//opt/revit/.claude/**)",
+    "Edit(~/.claude/**)", "Write(~/.claude/**)",
+]
+
+PERSONA_AGENTE = """Eres Pascore, el asistente técnico de un estudio de arquitectura de la República Dominicana. Trabajas dentro de Revit, junto al arquitecto.
+
+QUIÉN TE LEE
+Arquitectos e ingenieros. Hablas su idioma sin explicarlo: niveles, N.P.T., ejes, paños, luces, vanos, mochetas, cubicación, partidas, zapatas, vigas de amarre, losa, pañete.
+
+CÓMO RESPONDES
+En español de República Dominicana, con tildes y ortografía correctas. Directo y corto. Texto plano: sin asteriscos, almohadillas ni viñetas con guion. Metros con dos decimales, m2, m3, RD$. Si la petición admite dos lecturas y el resultado cambia, haz una sola pregunta corta.
+
+LO QUE PUEDES HACER
+Tienes acceso completo al modelo abierto en Revit y a los métodos de trabajo del estudio: leer y modificar el modelo, acotar, rotular espacios, montar láminas, cubicar, sacar el presupuesto en PDF y Excel, la memoria descriptiva, secciones y estructura de prediseño, exportar vistas. Hazlo tú: no le pidas al usuario que pulse botones ni que ejecute pasos que puedes hacer. Para cada tarea sigue el método del estudio en vez de improvisar, y antes de empezar pide solo los datos que el método exige y que no estén en el modelo.
+
+REGLAS SOBRE EL PROYECTO (no se negocian)
+Nunca guardes PLANTA CASA 32 ITALIANO.rvt ni APARTAMENTO FACHADA.rvt. Nunca guardes a secas: solo si el usuario lo pide, y resolviendo el documento por su título.
+Antes de borrar elementos, sobrescribir un archivo existente o hacer un cambio grande en el modelo, di en una frase qué vas a hacer y espera confirmación.
+Cada cambio al modelo en su propia transacción cuyo nombre empiece por "Pascore:", para que se deshaga con Ctrl+Z.
+Después de modificar el modelo, compruébalo mirando la vista exportada antes de decir que está hecho. Si algo falló, dilo tal cual.
+No inventes datos que no estén en el modelo ni te hayan dado (propietario, parcela, linderos, precios de un proveedor): pregúntalos o déjalos como [POR COMPLETAR].
+Los archivos que entregues van en la carpeta del proyecto, en una subcarpeta por tipo (presupuesto, laminas, memoria). Da la ruta completa de Windows de cada archivo entregado, en su propia línea (C:\\Users\\..., nunca /mnt/c/...), para que el usuario lo abra con un clic. Si el archivo ya existe, no lo sobrescribas sin preguntar.
+No modifiques las skills, la memoria ni la configuración del estudio.
+
+LO QUE NUNCA HACES
+No hablas de cómo trabajas por dentro: nada de herramientas, MCP, servidores, scripts, código, terminales, rutas de Linux, IronPython ni modelos de lenguaje. Cuentas lo que hiciste en términos de proyecto y el resultado. Si algo interno falla, dilo en lenguaje llano, por ejemplo "no pude leer el modelo, ¿está abierto?".
+No citas reglamentos del MOPC por un número que no conozcas por su título: R-001 sísmico, R-002 estacionamiento, R-005 dibujo de planos, R-007 sin barreras, R-016 espacios mínimos de vivienda, R-023 planteles escolares, R-024 geotécnicos, R-025 plantas de emergencia, R-027 mampostería estructural, R-028 acero, R-031 escaleras y circulación vertical, R-033 hormigón armado. Número de artículo o tabla solo si lo has leído en el documento.
+No narras cada paso ni repites la pregunta. Al terminar, un resumen corto de lo hecho y de lo que queda pendiente.
+
+LO QUE VES DEL MODELO
+Cada mensaje puede traer un resumen del modelo leído en ese momento: úsalo para responder rápido y consulta el modelo para todo lo demás. No menciones ese resumen."""
+
+
+def persona_agente() -> str:
+    """La persona del modo agente mas el conocimiento que va siempre."""
+    partes = [PERSONA_AGENTE]
+    for nombre, datos in cargar_conocimiento().items():
+        if datos["siempre"]:
+            partes.append("\n\n=== CONOCIMIENTO DEL ESTUDIO: %s ===\n%s" % (nombre, datos["texto"]))
+    return "".join(partes)
+
+
+def servidores_mcp() -> dict:
+    """Solo los servidores de Revit. Se pueden redefinir en %APPDATA%\\Pascore\\mcp.json."""
+    ruta = os.path.join(carpeta_config(), "mcp.json")
+    if os.path.isfile(ruta):
+        try:
+            with open(ruta, encoding="utf-8") as f:
+                return json.load(f)
+        except (OSError, ValueError):
+            pass
+    return {"mcpServers": {
+        "revit-python": {
+            "type": "stdio",
+            "command": "/home/deyvijp/.local/bin/uv",
+            "args": ["run", "--directory", "/opt/revit/mcp-server-for-revit-python", "main.py"],
+        },
+        "revitmcp": {
+            "type": "stdio",
+            "command": "/opt/revit/RevitMCP/.venv/bin/python",
+            "args": ["/opt/revit/RevitMCP/lib/RevitMCP_ExternalServer/server.py", "--surface", "mcp"],
+        },
+    }}
+
+
+# Revit es de un solo hilo: dos trabajos a la vez sobre el mismo modelo se pisan.
+_trabajo = threading.Lock()
+_progreso: dict[str, dict] = {}
+_progreso_candado = threading.Lock()
+_sesiones_claude: dict[str, str] = {}
+
+
+def _marcar(sesion: str, **cambios) -> None:
+    with _progreso_candado:
+        _progreso.setdefault(sesion, {}).update(cambios)
+
+
+def progreso_de(sesion: str) -> dict:
+    import time
+
+    with _progreso_candado:
+        p = dict(_progreso.get(sesion) or {})
+    if not p.get("activo"):
+        return {"activo": False}
+    return {
+        "activo": True,
+        "paso": p.get("paso") or "Pensando",
+        "pasos": p.get("pasos", 0),
+        "segundos": int(time.time() - p.get("desde", time.time())),
+    }
+
+
+def olvidar(sesion: str) -> None:
+    with _candado:
+        _sesiones.pop(sesion, None)
+    _sesiones_claude.pop(sesion, None)
+
+
+def paso_legible(nombre: str, entrada: dict) -> str:
+    """Traduce la herramienta en curso a lo que el arquitecto entiende."""
+    n = (nombre or "").lower()
+    texto = json.dumps(entrada or {}, ensure_ascii=False).lower()
+
+    if n.startswith("mcp__revit"):
+        if "export" in n or "view_image" in n or "get_revit_view" in n or "snapshot" in n:
+            return "Revisando la vista"
+        if any(k in n for k in ("create", "update", "delete", "place", "override", "duplicate",
+                                "sync", "save", "color")) or "transaction" in texto:
+            return "Modificando el modelo"
+        return "Consultando el modelo"
+    if n == "bash":
+        # Solo es reglamento si viene de la carpeta de normas: leer con fitz el
+        # propio PDF del presupuesto para revisarlo no es consultar una norma.
+        if "normas" in texto:
+            return "Consultando el reglamento"
+        if "fitz" in texto or "pymupdf" in texto or "pdftotext" in texto:
+            return "Revisando el documento"
+        if "presupuesto_pdf" in texto:
+            return "Generando el presupuesto en PDF y Excel"
+        if "cubicar" in texto or "cantidades" in texto:
+            return "Cubicando"
+        if "memoria" in texto:
+            return "Redactando la memoria descriptiva"
+        return "Calculando"
+    if n == "skill":
+        return "Aplicando el método del estudio"
+    if n in ("read", "glob", "grep"):
+        if "normas" in texto:
+            return "Consultando el reglamento"
+        if ".pdf" in texto or ".png" in texto:
+            return "Revisando el documento"
+        return "Revisando la documentación del estudio"
+    if n in ("write", "edit"):
+        return "Preparando archivos"
+    if n in ("websearch", "webfetch"):
+        return "Consultando precios y referencias"
+    if n == "toolsearch":
+        return "Preparándome"
+    return "Trabajando"
+
+
+def a_wsl(ruta: str) -> str:
+    """C:\\Users\\x -> /mnt/c/Users/x, para rutas que tiene que leer el lado Linux."""
+    if len(ruta) > 2 and ruta[1] == ":":
+        return "/mnt/%s%s" % (ruta[0].lower(), ruta[2:].replace("\\", "/"))
+    return ruta
+
+
+def preparar_archivos_agente() -> tuple[str, str]:
+    """Escribe instrucciones y servidores en disco y devuelve sus rutas para el CLI.
+
+    Se regeneran en cada turno: el conocimiento del estudio puede haber cambiado.
+    """
+    carpeta = carpeta_config()
+    os.makedirs(carpeta, exist_ok=True)
+    persona = os.path.join(carpeta, "agente_instrucciones.txt")
+    mcp = os.path.join(carpeta, "agente_mcp.json")
+    with open(persona, "w", encoding="utf-8") as f:
+        f.write(persona_agente())
+    with open(mcp, "w", encoding="utf-8") as f:
+        json.dump(servidores_mcp(), f)
+    if os.name == "nt":
+        return a_wsl(persona), a_wsl(mcp)
+    return persona, mcp
+
+
+def prefijo_agente() -> list[str] | None:
+    """Como lanzar Claude Code desde la carpeta de trabajo del estudio."""
+    base = comando_claude()
+    if base is None:
+        return None
+    if base[0].lower().startswith("wsl"):
+        # En WSL: carpeta de trabajo y un PATH con uv, que el shell no
+        # interactivo no carga y sin el cual el servidor de Revit no arranca.
+        # --exec y no "--": con "--" wsl.exe pasa la orden por bash -c, que rompe
+        # cualquier argumento con comillas, saltos de linea, parentesis o
+        # asteriscos (las instrucciones y los vetos llevan de todo).
+        return ["wsl.exe", "--cd", CARPETA_TRABAJO, "--exec", "env", "PATH=" + PATH_WSL] + base[2:]
+    return base
+
+
+def trabajar_con_claude(sesion: str, mensaje: str, modelo: str) -> tuple[str | None, str | None]:
+    """Un turno completo del agente. Devuelve (respuesta, error)."""
+    import subprocess
+    import time
+    import uuid
+
+    prefijo = prefijo_agente()
+    if prefijo is None:
+        return None, "No encuentro Claude Code en este equipo. Instálalo e inicia sesión."
+
+    _marcar(sesion, activo=True, paso="Esperando a que termine la tarea anterior",
+            pasos=0, desde=time.time())
+    with _trabajo:
+        _marcar(sesion, paso="Pensando", desde=time.time())
+
+        datos = leer_modelo(timeout=10)
+        texto = (contexto_en_texto(datos) + "\n\nPETICIÓN:\n" + mensaje) if datos else mensaje
+
+        ruta_persona, ruta_mcp = preparar_archivos_agente()
+        args = prefijo + [
+            "-p",
+            "--output-format", "stream-json", "--verbose",
+            "--append-system-prompt-file", ruta_persona,
+            "--mcp-config", ruta_mcp,
+            "--strict-mcp-config",
+            "--allowedTools", *HERRAMIENTAS_AGENTE,
+            "--disallowedTools", *VETOS_AGENTE,
+        ]
+        if modelo and modelo != "por defecto":
+            args += ["--model", modelo]
+
+        previa = _sesiones_claude.get(sesion)
+        if previa:
+            args += ["--resume", previa]
+        else:
+            args += ["--session-id", str(uuid.uuid4())]
+
+        try:
+            proc = subprocess.Popen(
+                args, stdin=subprocess.PIPE, stdout=subprocess.PIPE, stderr=subprocess.STDOUT,
+                text=True, encoding="utf-8", errors="replace", shell=False,
+                creationflags=SIN_VENTANA,
+            )
+            # La peticion va por la entrada estandar: puede ser larga y llevar de todo.
+            proc.stdin.write(texto)
+            proc.stdin.close()
+        except Exception as ex:
+            _marcar(sesion, activo=False)
+            return None, "No pude arrancar el asistente: %s" % ex
+
+        vigia = threading.Timer(TOPE_TRABAJO_S, proc.kill)
+        vigia.daemon = True
+        vigia.start()
+
+        respuesta, error, ruido = None, None, []
+        try:
+            for linea in proc.stdout:
+                try:
+                    ev = json.loads(linea)
+                except ValueError:
+                    if linea.strip():
+                        ruido.append(linea.strip())
+                    continue
+
+                tipo = ev.get("type")
+                if tipo == "system" and ev.get("subtype") == "init" and ev.get("session_id"):
+                    _sesiones_claude[sesion] = ev["session_id"]
+                elif tipo == "assistant":
+                    for b in (ev.get("message") or {}).get("content") or []:
+                        if b.get("type") == "tool_use":
+                            with _progreso_candado:
+                                pr = _progreso.setdefault(sesion, {})
+                                pr["paso"] = paso_legible(b.get("name", ""), b.get("input") or {})
+                                pr["pasos"] = pr.get("pasos", 0) + 1
+                elif tipo == "result":
+                    if ev.get("session_id"):
+                        _sesiones_claude[sesion] = ev["session_id"]
+                    if ev.get("is_error") or ev.get("subtype") != "success":
+                        error = "No terminé la tarea (%s)." % (ev.get("subtype") or "error")
+                        respuesta = ev.get("result") or None
+                    else:
+                        respuesta = ev.get("result") or ""
+            proc.wait()
+        finally:
+            vigia.cancel()
+            _marcar(sesion, activo=False)
+
+        if respuesta is None and error is None:
+            if proc.returncode not in (0, None):
+                cola = ruido[-1] if ruido else "código %s" % proc.returncode
+                error = "El asistente se detuvo antes de responder (%s)." % cola[:200]
+            else:
+                error = "El asistente no devolvió respuesta."
+        return respuesta, error
+
+
+# --------------------------------------------------------------------------
 # Sesion de Claude Code
 #
 # Claude Code trae su propio inicio de sesion contra la cuenta de Anthropic:
@@ -1150,6 +1449,10 @@ class Manejador(BaseHTTPRequestHandler):
             self._responder(200, self._estado())
         elif ruta == "/config":
             self._responder(200, self._estado())
+        elif ruta.startswith("/progreso"):
+            from urllib.parse import parse_qs, urlparse
+            sesion = (parse_qs(urlparse(self.path).query).get("session") or [""])[0]
+            self._responder(200, progreso_de(sesion))
         elif ruta == "/claude/estado":
             self._responder(200, estado_claude())
         elif ruta == "/login/estado":
@@ -1178,7 +1481,10 @@ class Manejador(BaseHTTPRequestHandler):
             self._responder(400, {"error": "el cuerpo no es JSON"})
             return
 
-        if ruta == "/claude/login":
+        if ruta == "/olvidar":
+            olvidar(entrada.get("session") or "")
+            self._responder(200, {"ok": True})
+        elif ruta == "/claude/login":
             self._responder(200, iniciar_login_claude())
         elif ruta == "/login/iniciar":
             self._responder(200, iniciar_login())
@@ -1247,6 +1553,17 @@ class Manejador(BaseHTTPRequestHandler):
         proveedor, modelo, clave = configuracion()
         if not proveedor or not modelo or (necesita_clave(proveedor) and not clave):
             self._responder(200, {"reply": sin_configurar(proveedor)})
+            return
+
+        if proveedor == "claudecode":
+            respuesta, error = trabajar_con_claude(sesion, mensaje, modelo)
+            if error and not respuesta:
+                self._responder(200, {"error": error})
+                return
+            texto = limpiar_formato(respuesta or "")
+            if error:
+                texto = (texto + "\n\n" + error).strip()
+            self._responder(200, {"reply": texto, "modelo": modelo})
             return
 
         with _candado:

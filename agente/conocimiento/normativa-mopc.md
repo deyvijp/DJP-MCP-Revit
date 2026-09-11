@@ -45,7 +45,11 @@ de 3.00 m como máximo.
 Escalera accesible: ancho 0.90 m, huella 0.32, contrahuella 0.14 (más exigente que el
 R-031); pasamanos a 0.90 m prolongado 0.45 m arriba y abajo; baranda central desde
 1.80 m de ancho; cambio de textura 1.20 m antes del arranque.
-Inodoro accesible a 0.46-0.60 m, barras de apoyo a 0.10-0.15 m del borde.
+Inodoro accesible: asiento entre 0.46 y 0.60 m, apoyabrazos a ambos lados (5.8.4).
+Barras de apoyo en duchas y bañeras: horizontales, 0.10 a 0.15 m por encima del borde de
+la bañera (5.8.5). La altura de la barra junto al inodoro solo sale en las figuras 5.8 a
+5.10, escaneadas: no hay valor leído; el 0.75 m habitual no es del R-007.
+Puerta del baño accesible: abre hacia fuera o es corrediza (5.8.2).
 Acera: 1.20 m de ancho, pendiente transversal máxima 1 %.
 
 R-002 · ESTACIONAMIENTO

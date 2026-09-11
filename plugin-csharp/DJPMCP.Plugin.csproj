@@ -15,6 +15,11 @@
     <!-- net8 (Revit 2025+) no copia deps NuGet al output por default. Forzamos. -->
     <CopyLocalLockFileAssemblies>true</CopyLocalLockFileAssemblies>
 
+    <!-- Con salida por año (Directory.Build.props), obj/2024 es hermana de
+         obj/2025: sin esto el SDK recoge el AssemblyInfo.cs generado para otro
+         año como código fuente y la compilación falla por atributos duplicados. -->
+    <DefaultItemExcludes>$(DefaultItemExcludes);obj/**;bin/**;dist/**</DefaultItemExcludes>
+
     <!-- Multi-year conditional compilation per CLAUDE.md rule #5. -->
     <DefineConstants>$(DefineConstants);REVIT$(RevitVersion)</DefineConstants>
   </PropertyGroup>

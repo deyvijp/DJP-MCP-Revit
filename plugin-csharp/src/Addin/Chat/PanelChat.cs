@@ -58,7 +58,7 @@ internal sealed class VistaChat : UserControl
     private readonly Button _enviar;
     private readonly TextBlock _estado;
     private readonly AgenteCliente _agente = new();
-    private readonly string _sesion = Guid.NewGuid().ToString("N");
+    private string _sesion = Guid.NewGuid().ToString();
 
     private bool _ocupado;
 
@@ -89,16 +89,39 @@ internal sealed class VistaChat : UserControl
             Margin = new Thickness(0, 0, 0, 3),
         };
         rotulo.SetValue(TextBlock.TextAlignmentProperty, TextAlignment.Left);
-        var pilaCabecera = new StackPanel { Margin = new Thickness(12, 7, 12, 7) };
+        var pilaCabecera = new StackPanel { Margin = new Thickness(12, 7, 6, 7) };
         pilaCabecera.Children.Add(rotulo);
         pilaCabecera.Children.Add(_estado);
+
+        var nueva = new Button
+        {
+            Content = "Nueva",
+            ToolTip = "Empezar una conversación nueva",
+            Padding = new Thickness(8, 2, 8, 2),
+            Margin = new Thickness(0, 0, 8, 0),
+            VerticalAlignment = VerticalAlignment.Center,
+            Background = Paleta.FondoEntrada,
+            Foreground = Paleta.Texto,
+            BorderBrush = Paleta.Borde,
+            FontSize = 11,
+            Cursor = Cursors.Hand,
+        };
+        nueva.Click += (_, _) => _ = NuevaConversacionAsync();
+
+        var filaCabecera = new Grid();
+        filaCabecera.ColumnDefinitions.Add(new ColumnDefinition { Width = new GridLength(1, GridUnitType.Star) });
+        filaCabecera.ColumnDefinitions.Add(new ColumnDefinition { Width = GridLength.Auto });
+        Grid.SetColumn(pilaCabecera, 0);
+        Grid.SetColumn(nueva, 1);
+        filaCabecera.Children.Add(pilaCabecera);
+        filaCabecera.Children.Add(nueva);
 
         var cabecera = new Border
         {
             Background = Paleta.Barra,
             BorderBrush = Paleta.Borde,
             BorderThickness = new Thickness(0, 0, 0, 1),
-            Child = pilaCabecera,
+            Child = filaCabecera,
         };
         Grid.SetRow(cabecera, 0);
         raiz.Children.Add(cabecera);
@@ -255,10 +278,17 @@ internal sealed class VistaChat : UserControl
         Escribir("Tú", texto!, Paleta.BurbujaUsuario);
 
         var pensando = Escribir("Pascore", "Pensando…", Paleta.BurbujaAgente);
+        var sesion = _sesion;
+
+        // Un presupuesto o un juego de planos tarda minutos: se enseña el paso en
+        // curso para que el usuario sepa que el trabajo avanza y en qué.
+        using var parar = new System.Threading.CancellationTokenSource();
+        var vigilancia = VigilarAsync(sesion, pensando, parar.Token);
 
         try
         {
-            var r = await _agente.PreguntarAsync(texto!, _sesion).ConfigureAwait(true);
+            var r = await _agente.PreguntarAsync(texto!, sesion).ConfigureAwait(true);
+            parar.Cancel();
             _hilo.Children.Remove(pensando);
 
             if (!string.IsNullOrWhiteSpace(r.Error))
@@ -277,6 +307,7 @@ internal sealed class VistaChat : UserControl
         }
         catch (Exception ex)
         {
+            parar.Cancel();
             _hilo.Children.Remove(pensando);
             Escribir("Pascore",
                 $"No pude hablar con el agente en {_agente.Direccion}.\n\n{ex.Message}",
@@ -285,9 +316,103 @@ internal sealed class VistaChat : UserControl
         }
         finally
         {
+            try
+            {
+                await vigilancia.ConfigureAwait(true);
+            }
+            catch (Exception)
+            {
+                // La vigilancia solo pinta; que falle no afecta a la respuesta.
+            }
             _ocupado = false;
             _enviar.IsEnabled = true;
             _entrada.Focus();
+        }
+    }
+
+    private async System.Threading.Tasks.Task VigilarAsync(string sesion, Border burbuja,
+        System.Threading.CancellationToken ct)
+    {
+        while (!ct.IsCancellationRequested)
+        {
+            try
+            {
+                await System.Threading.Tasks.Task.Delay(1500, ct).ConfigureAwait(true);
+            }
+            catch (System.Threading.Tasks.TaskCanceledException)
+            {
+                return;
+            }
+            var p = await _agente.ProgresoAsync(sesion).ConfigureAwait(true);
+            if (ct.IsCancellationRequested || !p.Activo || burbuja.Tag is not TextBlock cuerpo)
+            {
+                continue;
+            }
+            var paso = string.IsNullOrWhiteSpace(p.Paso) ? "Pensando" : p.Paso!;
+            cuerpo.Text = p.Segundos >= 5 ? $"{paso}…  ({FormatoTiempo(p.Segundos)})" : $"{paso}…";
+            _scroll.ScrollToEnd();
+        }
+    }
+
+    private static string FormatoTiempo(int s) => s < 60 ? $"{s} s" : $"{s / 60} min {s % 60:00} s";
+
+    private async System.Threading.Tasks.Task NuevaConversacionAsync()
+    {
+        if (_ocupado)
+        {
+            return;
+        }
+        var anterior = _sesion;
+        _sesion = Guid.NewGuid().ToString();
+        _hilo.Children.Clear();
+        Bienvenida();
+        await _agente.OlvidarAsync(anterior).ConfigureAwait(true);
+    }
+
+    /// <summary>
+    ///   Rutas de archivo que se abren con un clic. El agente entrega presupuestos,
+    ///   láminas e imágenes en disco: copiar la ruta a mano para abrirlos sería
+    ///   justo la fricción que el panel existe para quitar.
+    /// </summary>
+    private static readonly System.Text.RegularExpressions.Regex Ruta = new(
+        @"[A-Za-z]:\\[^\r\n""<>|*?]*?\.(?:pdf|xlsx|xls|csv|png|jpg|jpeg|html|md|docx|rvt|dwg|mp4)\b",
+        System.Text.RegularExpressions.RegexOptions.IgnoreCase);
+
+    private static void ConEnlaces(TextBlock destino, string texto)
+    {
+        int desde = 0;
+        foreach (System.Text.RegularExpressions.Match m in Ruta.Matches(texto))
+        {
+            if (m.Index > desde)
+            {
+                destino.Inlines.Add(new System.Windows.Documents.Run(texto.Substring(desde, m.Index - desde)));
+            }
+            var ruta = m.Value;
+            var enlace = new System.Windows.Documents.Hyperlink(new System.Windows.Documents.Run(ruta))
+            {
+                Foreground = Paleta.Acento,
+                ToolTip = "Abrir",
+                Cursor = Cursors.Hand,
+            };
+            enlace.Click += (_, _) => Abrir(ruta);
+            destino.Inlines.Add(enlace);
+            desde = m.Index + m.Length;
+        }
+        if (desde < texto.Length)
+        {
+            destino.Inlines.Add(new System.Windows.Documents.Run(texto.Substring(desde)));
+        }
+    }
+
+    private static void Abrir(string ruta)
+    {
+        try
+        {
+            System.Diagnostics.Process.Start(new System.Diagnostics.ProcessStartInfo(ruta) { UseShellExecute = true });
+        }
+        catch (Exception ex)
+        {
+            Logger.Warn($"No se pudo abrir {ruta}: {ex.Message}");
         }
     }
 
@@ -302,12 +427,12 @@ internal sealed class VistaChat : UserControl
         };
         var cuerpo = new TextBlock
         {
-            Text = texto,
             Foreground = aviso ? Paleta.Acento : Paleta.Texto,
             TextWrapping = TextWrapping.Wrap,
             FontSize = 12,
             LineHeight = 17,
         };
+        ConEnlaces(cuerpo, texto);
 
         var pila = new StackPanel();
         pila.Children.Add(cabecera);
@@ -340,7 +465,8 @@ internal sealed class VistaChat : UserControl
         fila2.Children.Add(filete);
         fila2.Children.Add(caja);
 
-        var burbuja = new Border { Child = fila2 };
+        // El cuerpo se guarda en el Tag para poder reescribirlo mientras se trabaja.
+        var burbuja = new Border { Child = fila2, Tag = cuerpo };
 
         _hilo.Children.Add(burbuja);
         _scroll.ScrollToEnd();

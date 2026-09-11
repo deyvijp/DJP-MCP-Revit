@@ -124,6 +124,22 @@ internal sealed class SesionClaude
     }
 }
 
+/// <summary>Qué está haciendo el agente mientras trabaja en una petición.</summary>
+internal sealed class Progreso
+{
+    [JsonPropertyName("activo")]
+    public bool Activo { get; set; }
+
+    [JsonPropertyName("paso")]
+    public string? Paso { get; set; }
+
+    [JsonPropertyName("pasos")]
+    public int Pasos { get; set; }
+
+    [JsonPropertyName("segundos")]
+    public int Segundos { get; set; }
+}
+
 /// <summary>Resultado de probar la credencial contra el proveedor.</summary>
 internal sealed class ResultadoPrueba
 {
@@ -166,7 +182,9 @@ internal sealed class AgenteCliente
 
     private const string UrlPorDefecto = "http://127.0.0.1:8765";
 
-    private static readonly HttpClient Http = new() { Timeout = TimeSpan.FromMinutes(3) };
+    // Un presupuesto o un juego de planos lleva varios minutos de trabajo real:
+    // el tope tiene que estar muy por encima de eso.
+    private static readonly HttpClient Http = new() { Timeout = TimeSpan.FromMinutes(30) };
 
     private readonly string _base;
 
@@ -334,6 +352,39 @@ internal sealed class AgenteCliente
         catch (JsonException)
         {
             return new ResultadoPrueba { Ok = false, Detalle = Recorta(texto) };
+        }
+    }
+
+    /// <summary>Qué está haciendo ahora el agente con esta conversación.</summary>
+    public async Task<Progreso> ProgresoAsync(string sesion, CancellationToken ct = default)
+    {
+        try
+        {
+            using var sonda = new CancellationTokenSource(TimeSpan.FromSeconds(3));
+            using var unido = CancellationTokenSource.CreateLinkedTokenSource(ct, sonda.Token);
+            var r = await Http.GetAsync($"{_base}/progreso?session={Uri.EscapeDataString(sesion)}", unido.Token)
+                .ConfigureAwait(false);
+            var texto = await r.Content.ReadAsStringAsync().ConfigureAwait(false);
+            return JsonSerializer.Deserialize<Progreso>(texto) ?? new Progreso();
+        }
+        catch (Exception)
+        {
+            return new Progreso();
+        }
+    }
+
+    /// <summary>Empieza una conversación nueva: el agente olvida la anterior.</summary>
+    public async Task OlvidarAsync(string sesion, CancellationToken ct = default)
+    {
+        var cuerpo = JsonSerializer.Serialize(new { session = sesion });
+        using var contenido = new StringContent(cuerpo, Encoding.UTF8, "application/json");
+        try
+        {
+            await Http.PostAsync($"{_base}/olvidar", contenido, ct).ConfigureAwait(false);
+        }
+        catch (Exception)
+        {
+            // Si no llega, la conversación nueva empieza igual con otra sesión.
         }
     }
 
