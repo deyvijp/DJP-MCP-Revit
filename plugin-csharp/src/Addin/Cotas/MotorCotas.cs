@@ -33,18 +33,27 @@ public enum Nivel
 
 internal sealed class CaraMuro
 {
-    public CaraMuro(Reference referencia, XYZ normal, XYZ punto, TipoCara tipo)
+    public CaraMuro(Reference referencia, XYZ normal, XYZ punto, TipoCara tipo,
+        double muroMinDerecha, double muroMinArriba)
     {
         Referencia = referencia;
         Normal = normal;
         Punto = punto;
         Tipo = tipo;
+        MuroMinDerecha = muroMinDerecha;
+        MuroMinArriba = muroMinArriba;
     }
 
     public Reference Referencia { get; }
     public XYZ Normal { get; }
     public XYZ Punto { get; }
     public TipoCara Tipo { get; }
+
+    /// <summary>Borde del muro al que pertenece la cara, sobre el eje horizontal de la vista.</summary>
+    public double MuroMinDerecha { get; }
+
+    /// <summary>Borde del muro al que pertenece la cara, sobre el eje vertical de la vista.</summary>
+    public double MuroMinArriba { get; }
 }
 
 /// <summary>
@@ -72,7 +81,26 @@ internal static class MotorCotas
     public const double SeparacionPanosMm = 16.0;
     public const double SeparacionGeneralMm = 24.0;
 
-    /// <summary>Dos caras más juntas que esto sobre el eje medido son la misma referencia.</summary>
+    /// <summary>
+    ///   Ancho de la banda de fachada, en metros. Solo los muros que llegan a esa
+    ///   franja entran en la cadena de ese lado.
+    ///
+    ///   Sin este filtro la cadena se apoya en muros del extremo opuesto del
+    ///   edificio y Revit dibuja la línea de referencia atravesando toda la planta.
+    ///   Medido sobre un chalet real: 50 y 70 referencias por cadena, ilegible.
+    ///   Con la banda: 8 y 14. Es además la convención de dibujo — la cota de una
+    ///   fachada mide lo que esa fachada ve.
+    /// </summary>
+    public const double BandaFachadaM = 0.30;
+
+    /// <summary>
+    ///   Segmento más corto que merece dibujarse, en mm sobre el papel. Por debajo
+    ///   de esto el número no cabe y la cadena se convierte en un borrón: dos caras
+    ///   así de próximas se colapsan en una sola referencia.
+    /// </summary>
+    public const double SegmentoMinimoMmPapel = 2.5;
+
+    /// <summary>Dos caras más juntas que esto sobre el eje medido son siempre la misma referencia.</summary>
     private const double ToleranciaFt = 0.03;
 
     /// <summary>Margen para decidir si una cara cae en el extremo de la curva del muro (~15 mm).</summary>
@@ -96,7 +124,7 @@ internal static class MotorCotas
     ///   Caras verticales acotables de los muros dados, ya clasificadas.
     ///   Descarta muros curvos: su acotado no es una cadena lineal.
     /// </summary>
-    public static List<CaraMuro> Caras(IEnumerable<Wall> muros, View vista)
+    public static List<CaraMuro> Caras(IEnumerable<Wall> muros, View vista, XYZ derecha, XYZ arriba)
     {
         var opciones = new Options
         {
@@ -116,6 +144,21 @@ internal static class MotorCotas
             XYZ inicio = eje.GetEndPoint(0);
             XYZ direccion = (eje.GetEndPoint(1) - inicio).Normalize();
             double largo = eje.Length;
+
+            var caja = muro.get_BoundingBox(null);
+            if (caja is null)
+            {
+                continue;
+            }
+            double minDer = double.MaxValue;
+            double minArr = double.MaxValue;
+            foreach (var x in new[] { caja.Min.X, caja.Max.X })
+            foreach (var y in new[] { caja.Min.Y, caja.Max.Y })
+            {
+                var esquina = new XYZ(x, y, caja.Min.Z);
+                minDer = Math.Min(minDer, esquina.DotProduct(derecha));
+                minArr = Math.Min(minArr, esquina.DotProduct(arriba));
+            }
 
             GeometryElement? geometria;
             try
@@ -168,7 +211,7 @@ internal static class MotorCotas
                         continue;
                     }
 
-                    caras.Add(new CaraMuro(cara.Reference, plana.FaceNormal, plana.Origin, tipo));
+                    caras.Add(new CaraMuro(cara.Reference, plana.FaceNormal, plana.Origin, tipo, minDer, minArr));
                 }
             }
         }
@@ -180,7 +223,8 @@ internal static class MotorCotas
     ///   colapsadas para que dos caras coincidentes no generen un segmento de valor cero.
     /// </summary>
     public static List<(Reference referencia, double posicion)> Cadena(
-        IEnumerable<CaraMuro> caras, XYZ direccion, Nivel nivel)
+        IEnumerable<CaraMuro> caras, XYZ direccion, Nivel nivel,
+        double minimoSegmento, Func<CaraMuro, bool>? enLaBanda)
     {
         var alineadas = caras.Where(c => Math.Abs(c.Normal.DotProduct(direccion)) > 0.99);
 
@@ -189,17 +233,25 @@ internal static class MotorCotas
             alineadas = alineadas.Where(c => c.Tipo != TipoCara.Jamba);
         }
 
+        // La general mide de extremo a extremo del conjunto, así que no se recorta
+        // a la fachada: si lo hiciera dejaría fuera un cuerpo saliente del edificio.
+        if (nivel != Nivel.General && enLaBanda is not null)
+        {
+            alineadas = alineadas.Where(enLaBanda);
+        }
+
         var ordenadas = alineadas
             .Select(c => (referencia: c.Referencia, posicion: c.Punto.DotProduct(direccion)))
             .OrderBy(c => c.posicion)
             .ToList();
 
+        double corte = Math.Max(ToleranciaFt, minimoSegmento);
         var unicas = new List<(Reference referencia, double posicion)>();
         foreach (var cara in ordenadas)
         {
             // El índice desde el final ([^1]) necesita System.Index, que no existe en net48 (Revit 2024).
             if (unicas.Count == 0 ||
-                Math.Abs(cara.posicion - unicas[unicas.Count - 1].posicion) > ToleranciaFt)
+                Math.Abs(cara.posicion - unicas[unicas.Count - 1].posicion) > corte)
             {
                 unicas.Add(cara);
             }

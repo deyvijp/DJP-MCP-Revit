@@ -43,6 +43,8 @@ internal static class PascoreRibbon
             acotar.AddPushButton(new PushButtonData(
                 "PascoreAcotarPlanta", "Acotar\nplanta", ensamblado, typeof(AcotarPlantaCommand).FullName)
             {
+                LargeImage = Iconos.Grande("acotar_planta"),
+                Image = Iconos.Pequeno("acotar_planta"),
                 ToolTip = "Las tres cadenas: huecos, paños y general",
                 LongDescription =
                     "Dibuja el acotado completo de la planta: la cadena de huecos pegada al dibujo, " +
@@ -56,6 +58,8 @@ internal static class PascoreRibbon
             acotar.AddPushButton(new PushButtonData(
                 "PascoreAcotarHuecos", "Solo\nhuecos", ensamblado, typeof(AcotarHuecosCommand).FullName)
             {
+                LargeImage = Iconos.Grande("acotar_huecos"),
+                Image = Iconos.Pequeno("acotar_huecos"),
                 ToolTip = "Una sola cadena con paños, testas y mochetas de los huecos",
                 LongDescription =
                     "La cadena más pegada al dibujo: incluye las mochetas de puertas y ventanas, " +
@@ -65,6 +69,8 @@ internal static class PascoreRibbon
             acotar.AddPushButton(new PushButtonData(
                 "PascoreAcotarPanos", "Solo\npaños", ensamblado, typeof(AcotarPanosCommand).FullName)
             {
+                LargeImage = Iconos.Grande("acotar_panos"),
+                Image = Iconos.Pequeno("acotar_panos"),
                 ToolTip = "Una sola cadena con los cuerpos de muro, sin huecos",
                 LongDescription =
                     "Mide de paño a paño ignorando puertas y ventanas. Es la cadena que se lee " +
@@ -74,6 +80,8 @@ internal static class PascoreRibbon
             acotar.AddPushButton(new PushButtonData(
                 "PascoreAcotarGeneral", "Solo\ngeneral", ensamblado, typeof(AcotarGeneralCommand).FullName)
             {
+                LargeImage = Iconos.Grande("acotar_general"),
+                Image = Iconos.Pequeno("acotar_general"),
                 ToolTip = "Una única medida de extremo a extremo en cada eje",
                 LongDescription = "La medida exterior total del conjunto, sin cadenas intermedias.",
             });
@@ -84,6 +92,8 @@ internal static class PascoreRibbon
         panel.AddStackedItems(
             new PushButtonData("PascoreMedir", "Medir", ensamblado, typeof(MedirCommand).FullName)
             {
+                Image = Iconos.Pequeno("medir"),
+                LargeImage = Iconos.Grande("medir"),
                 ToolTip = "Mide la selección sin crear nada",
                 LongDescription =
                     "Resume lo que tengas seleccionado: metros de muro, área y perímetro de habitaciones, " +
@@ -92,6 +102,8 @@ internal static class PascoreRibbon
             },
             new PushButtonData("PascoreLimpiarCotas", "Limpiar", ensamblado, typeof(LimpiarCotasCommand).FullName)
             {
+                Image = Iconos.Pequeno("limpiar"),
+                LargeImage = Iconos.Grande("limpiar"),
                 ToolTip = "Borra de esta vista las cotas creadas por Pascore",
                 LongDescription =
                     "Retira las cotas del tipo «Pascore» de la vista activa. " +

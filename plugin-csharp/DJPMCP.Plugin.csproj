@@ -26,6 +26,26 @@
     <PackageReference Include="Nice3point.Revit.Toolkit" Version="$(RevitVersion).*" />
   </ItemGroup>
 
+  <!-- Los iconos de la cinta son ImageSource de WPF. net8 lo activa con UseWPF;
+       net48 (Revit 2024) necesita las referencias a mano. -->
+  <PropertyGroup Condition="'$(TargetFramework)' != 'net48'">
+    <UseWPF>true</UseWPF>
+  </PropertyGroup>
+
+  <ItemGroup Condition="'$(TargetFramework)' == 'net48'">
+    <Reference Include="PresentationCore" />
+    <Reference Include="WindowsBase" />
+    <Reference Include="System.Xaml" />
+  </ItemGroup>
+
+  <!-- Iconos embebidos en el DLL: el paquete de despliegue solo copia DLLs,
+       asi que un PNG suelto en disco no llegaria al usuario. -->
+  <ItemGroup>
+    <EmbeddedResource Include="src/Addin/Recursos/Iconos/*.png">
+      <LogicalName>DJPMCP.Plugin.Iconos.%(Filename)%(Extension)</LogicalName>
+    </EmbeddedResource>
+  </ItemGroup>
+
   <ItemGroup>
     <PackageReference Include="Fleck" Version="1.2.*" />
     <PackageReference Include="System.Text.Json" Version="8.0.*" />

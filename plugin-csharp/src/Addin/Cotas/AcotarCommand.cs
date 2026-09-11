@@ -77,7 +77,7 @@ public abstract class AcotarBase : IExternalCommand
         var derecha = vista.RightDirection.Normalize();
         var arriba = vista.UpDirection.Normalize();
 
-        var caras = MotorCotas.Caras(muros, vista);
+        var caras = MotorCotas.Caras(muros, vista, derecha, arriba);
         if (caras.Count == 0)
         {
             Aviso("Sin caras utilizables",
@@ -111,11 +111,20 @@ public abstract class AcotarBase : IExternalCommand
 
             sustituidas = BorrarAnteriores(doc, vista, derecha, arriba, minDer, maxDer, minArr, maxArr);
 
+            // Segmento mínimo legible, traducido de papel a modelo por la escala.
+            double minimoSegmento = MotorCotas.EnPlanta(MotorCotas.SegmentoMinimoMmPapel, vista);
+            double banda = UnitUtils.ConvertToInternalUnits(MotorCotas.BandaFachadaM, UnitTypeId.Meters);
+
+            // Cada cadena se apoya solo en los muros que llegan a su fachada: los del
+            // extremo contrario harían que la línea de referencia cruzase la planta entera.
+            Func<CaraMuro, bool> bandaInferior = c => c.MuroMinArriba <= minArr + banda;
+            Func<CaraMuro, bool> bandaIzquierda = c => c.MuroMinDerecha <= minDer + banda;
+
             // (dirección medida, eje sobre el que se desplaza la cadena, borde de partida)
             var ejes = new[]
             {
-                (medida: derecha, apoyo: arriba, borde: minArr, nombre: "horizontal"),
-                (medida: arriba, apoyo: derecha, borde: minDer, nombre: "vertical"),
+                (medida: derecha, apoyo: arriba, borde: minArr, nombre: "horizontal", banda: bandaInferior),
+                (medida: arriba, apoyo: derecha, borde: minDer, nombre: "vertical", banda: bandaIzquierda),
             };
 
             foreach (var eje in ejes)
@@ -125,7 +134,7 @@ public abstract class AcotarBase : IExternalCommand
 
                 foreach (var nivel in Niveles)
                 {
-                    var cadena = MotorCotas.Cadena(caras, eje.medida, nivel);
+                    var cadena = MotorCotas.Cadena(caras, eje.medida, nivel, minimoSegmento, eje.banda);
                     if (cadena.Count < 2)
                     {
                         continue;
