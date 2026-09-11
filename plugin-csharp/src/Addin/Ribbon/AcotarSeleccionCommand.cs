@@ -232,7 +232,9 @@ public sealed class AcotarSeleccionCommand : IExternalCommand
         var unique = new List<(Reference reference, double position)>();
         foreach (var f in aligned)
         {
-            if (unique.Count == 0 || Math.Abs(f.position - unique[^1].position) > DedupeToleranceFt)
+            // Index-from-end ([^1]) needs System.Index, absent on net48 (Revit 2024).
+            if (unique.Count == 0 ||
+                Math.Abs(f.position - unique[unique.Count - 1].position) > DedupeToleranceFt)
             {
                 unique.Add(f);
             }
