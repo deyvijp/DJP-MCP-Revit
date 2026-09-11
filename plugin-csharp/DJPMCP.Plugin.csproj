@@ -83,11 +83,14 @@
       <!-- El agente viaja con el plugin: es lo que permite que el chat lo
            arranque solo sin pedirle nada al usuario. -->
       <DjpAgenteFiles Include="$(MSBuildProjectDirectory)/../agente/pascore_agente.py" />
+      <!-- El conocimiento del estudio viaja con el agente: es lo que el cliente paga. -->
+      <DjpConocimiento Include="$(MSBuildProjectDirectory)/../agente/conocimiento/*.md" />
     </ItemGroup>
     <RemoveDir Directories="$(DjpDistDir)" Condition="Exists('$(DjpDistDir)')" />
     <MakeDir Directories="$(DjpDistDir)" />
     <Copy SourceFiles="@(DjpPackageFiles)" DestinationFolder="$(DjpDistDir)" SkipUnchangedFiles="true" />
     <Copy SourceFiles="@(DjpAgenteFiles)" DestinationFolder="$(DjpDistDir)/agente" SkipUnchangedFiles="false" />
+    <Copy SourceFiles="@(DjpConocimiento)" DestinationFolder="$(DjpDistDir)/agente/conocimiento" SkipUnchangedFiles="false" />
     <Message Importance="high" Text="DJP-MCP plugin packaged to $(DjpDistDir)" />
   </Target>
 
@@ -101,10 +104,12 @@
     <ItemGroup>
       <DjpDeployFiles Include="$(DjpDistDir)/*" />
       <DjpDeployAgente Include="$(DjpDistDir)/agente/*" />
+      <DjpDeployConocimiento Include="$(DjpDistDir)/agente/conocimiento/*" />
     </ItemGroup>
     <MakeDir Directories="$(DjpUserAddinsDir)" />
     <Copy SourceFiles="@(DjpDeployFiles)" DestinationFolder="$(DjpUserAddinsDir)" SkipUnchangedFiles="false" />
     <Copy SourceFiles="@(DjpDeployAgente)" DestinationFolder="$(DjpUserAddinsDir)\agente" SkipUnchangedFiles="false" />
+    <Copy SourceFiles="@(DjpDeployConocimiento)" DestinationFolder="$(DjpUserAddinsDir)\agente\conocimiento" SkipUnchangedFiles="false" />
     <Message Importance="high" Text="DJP-MCP plugin deployed to $(DjpUserAddinsDir)" />
   </Target>
 </Project>

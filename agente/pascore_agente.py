@@ -32,7 +32,7 @@ import urllib.error
 import urllib.request
 from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 
-VERSION = "PascoreAgente/0.6"
+VERSION = "PascoreAgente/0.7"
 PUERTO = int(os.environ.get("PASCORE_PUERTO", "8765"))
 
 # Catalogo que ve el usuario en el desplegable de Revit. El campo "modelos" es
@@ -457,7 +457,7 @@ def preguntar_a_claude_code(modelo: str, historial: list[dict]) -> str:
         # Reemplazar el prompt, no anadirlo: por debajo esto es un agente de
         # programacion y se le escapaba jerga de conectores y terminales, que a
         # un arquitecto le dice que el panel no es para el.
-        "--system-prompt", INSTRUCCIONES,
+        "--system-prompt", instrucciones_completas(),
         "--exclude-dynamic-system-prompt-sections",
         "--restricted",
         "--disallowed-tools", *HERRAMIENTAS_VETADAS,
@@ -532,7 +532,7 @@ def pedir_al_modelo(proveedor: str, modelo: str, clave: str, historial: list[dic
         cuerpo = {
             "model": modelo,
             "max_tokens": max_tokens,
-            "system": INSTRUCCIONES,
+            "system": instrucciones_completas(),
             "messages": historial,
         }
         cabeceras = {
@@ -550,7 +550,7 @@ def pedir_al_modelo(proveedor: str, modelo: str, clave: str, historial: list[dic
             for m in historial
         ]
         cuerpo = {
-            "system_instruction": {"parts": [{"text": INSTRUCCIONES}]},
+            "system_instruction": {"parts": [{"text": instrucciones_completas()}]},
             "contents": contenidos,
             "generationConfig": {"maxOutputTokens": max_tokens},
         }
@@ -560,7 +560,7 @@ def pedir_al_modelo(proveedor: str, modelo: str, clave: str, historial: list[dic
     elif formato == "ollama":
         cuerpo = {
             "model": modelo,
-            "messages": [{"role": "system", "content": INSTRUCCIONES}] + historial,
+            "messages": [{"role": "system", "content": instrucciones_completas()}] + historial,
             "stream": False,
         }
         cabeceras = {"content-type": "application/json"}
@@ -568,7 +568,7 @@ def pedir_al_modelo(proveedor: str, modelo: str, clave: str, historial: list[dic
     else:  # openai y compatibles: tambien el servidor de Pascore
         cuerpo = {
             "model": modelo,
-            "messages": [{"role": "system", "content": INSTRUCCIONES}] + historial,
+            "messages": [{"role": "system", "content": instrucciones_completas()}] + historial,
         }
         cabeceras = {"content-type": "application/json"}
         if clave:
@@ -713,6 +713,105 @@ def contexto_en_texto(datos: dict) -> str:
 
 
 # --------------------------------------------------------------------------
+# Conocimiento del estudio
+#
+# Lo que sabe Pascore de oficio vive en archivos .md, no en el codigo. Los que
+# llevan "siempre: si" van en cada mensaje; el resto solo se cargan cuando el
+# asistente los pide, porque meter todo el temario en cada pregunta seria lento
+# y carisimo.
+#
+# Entrenar = editar o anadir un .md. Se recarga solo, sin reiniciar nada.
+# --------------------------------------------------------------------------
+
+def carpeta_conocimiento() -> str:
+    propia = os.environ.get("PASCORE_CONOCIMIENTO")
+    if propia:
+        return propia
+    return os.path.join(os.path.dirname(os.path.abspath(__file__)), "conocimiento")
+
+
+_saberes: dict[str, dict] = {}
+_saberes_sello: float = -1.0
+
+
+def cargar_conocimiento() -> dict[str, dict]:
+    """Lee la carpeta si algo cambio. Devuelve {nombre: {cuando, siempre, texto}}."""
+    global _saberes, _saberes_sello
+
+    carpeta = carpeta_conocimiento()
+    if not os.path.isdir(carpeta):
+        return {}
+
+    try:
+        sello = max(
+            [os.path.getmtime(carpeta)]
+            + [os.path.getmtime(os.path.join(carpeta, f))
+               for f in os.listdir(carpeta) if f.endswith(".md")]
+        )
+    except OSError:
+        return _saberes
+    if sello == _saberes_sello:
+        return _saberes
+
+    nuevos: dict[str, dict] = {}
+    for archivo in sorted(os.listdir(carpeta)):
+        if not archivo.endswith(".md"):
+            continue
+        try:
+            with open(os.path.join(carpeta, archivo), encoding="utf-8") as f:
+                crudo = f.read()
+        except OSError:
+            continue
+
+        cabecera: dict[str, str] = {}
+        cuerpo = crudo
+        if crudo.startswith("---"):
+            corte = crudo.find("---", 3)
+            if corte > 0:
+                for linea in crudo[3:corte].strip().splitlines():
+                    if ":" in linea:
+                        k, v = linea.split(":", 1)
+                        cabecera[k.strip().lower()] = v.strip()
+                cuerpo = crudo[corte + 3:].strip()
+
+        nombre = cabecera.get("nombre") or archivo[:-3]
+        nuevos[nombre] = {
+            "cuando": cabecera.get("cuando", ""),
+            "siempre": cabecera.get("siempre", "no").lower().startswith("s"),
+            "texto": cuerpo,
+        }
+
+    _saberes = nuevos
+    _saberes_sello = sello
+    return _saberes
+
+
+def instrucciones_completas() -> str:
+    """El prompt del sistema mas el conocimiento que va siempre, mas el indice."""
+    saberes = cargar_conocimiento()
+    if not saberes:
+        return INSTRUCCIONES
+
+    partes = [INSTRUCCIONES]
+
+    fijos = [(n, d) for n, d in saberes.items() if d["siempre"]]
+    for nombre, datos in fijos:
+        partes.append("\n\n=== CONOCIMIENTO DEL ESTUDIO: %s ===\n%s" % (nombre, datos["texto"]))
+
+    bajo_demanda = [(n, d) for n, d in saberes.items() if not d["siempre"]]
+    if bajo_demanda:
+        indice = ["\n\nTEMAS QUE PUEDES CONSULTAR",
+                  "No te los sabes de memoria: si la pregunta entra en uno, pidelo con",
+                  '  ACCION: consultar {"tema": "nombre-del-tema"}',
+                  "y con lo que te devuelvan respondes. No inventes lo que hay dentro."]
+        for nombre, datos in bajo_demanda:
+            indice.append("  %s — %s" % (nombre, datos["cuando"] or "sin descripcion"))
+        partes.append("\n".join(indice))
+
+    return "".join(partes)
+
+
+# --------------------------------------------------------------------------
 # Acciones sobre el modelo
 #
 # El asistente NO escribe codigo en el modelo. Pide un verbo de esta lista y el
@@ -809,7 +908,34 @@ def hacer(verbo: str, args: dict) -> str:
         nivel = str(nivel) if nivel else None
         return ejecutar_en_revit(GUION_ROOMS % nivel)
 
+    if verbo == "consultar":
+        tema = str(args.get("tema") or "").strip()
+        saberes = cargar_conocimiento()
+        datos = saberes.get(tema)
+        if datos is None:
+            disponibles = ", ".join(sorted(saberes)) or "ninguno"
+            return "ERROR: no tengo el tema '%s'. Disponibles: %s" % (tema, disponibles)
+        return "CONTENIDO DEL TEMA '%s':\n%s" % (tema, datos["texto"])
+
     return "ERROR: accion desconocida '%s'" % verbo
+
+
+def limpiar_formato(texto: str) -> str:
+    """Quita el markdown que el modelo cuela aunque se le pida texto plano.
+
+    El panel pinta texto tal cual: un **negrita** se ve con los asteriscos. Pedirlo
+    en el prompt no basta, asi que se garantiza aqui.
+    """
+    import re
+
+    t = texto or ""
+    t = re.sub(r"\*\*(.+?)\*\*", r"\1", t)
+    t = re.sub(r"__(.+?)__", r"\1", t)
+    t = re.sub(r"(?<![\w*])\*(?!\s)(.+?)(?<!\s)\*(?![\w*])", r"\1", t)
+    t = re.sub(r"`([^`]+)`", r"\1", t)
+    t = re.sub(r"^\s{0,3}#{1,6}\s+", "", t, flags=re.MULTILINE)
+    t = re.sub(r"^\s*[-*+]\s+", "· ", t, flags=re.MULTILINE)
+    return t.strip()
 
 
 PATRON_ACCION = __import__("re").compile(r"^\s*ACCION:\s*([a-z_]+)\s*(\{.*\})?\s*$",
@@ -1146,13 +1272,17 @@ class Manejador(BaseHTTPRequestHandler):
             acciones: list[str] = []
             if verbo:
                 resultado = hacer(verbo, args or {})
-                acciones.append(resultado)
+                if verbo != "consultar":
+                    acciones.append(resultado)
                 copia = copia + [
                     {"role": "assistant", "content": texto or "(accion)"},
                     {"role": "user",
                      "content": "RESULTADO DE LA ACCION: " + resultado +
-                                "\n\nCuentaselo al usuario en una o dos frases. "
-                                "No vuelvas a pedir ninguna accion."},
+                                ("\n\nAhora responde la pregunta con esto. "
+                                 "No vuelvas a pedir ninguna accion."
+                                 if verbo == "consultar" else
+                                 "\n\nCuentaselo al usuario en una o dos frases. "
+                                 "No vuelvas a pedir ninguna accion.")},
                 ]
                 texto = pedir_al_modelo(proveedor, modelo, clave, copia)
                 texto, _, _ = separar_accion(texto)
@@ -1164,6 +1294,7 @@ class Manejador(BaseHTTPRequestHandler):
             self._responder(200, {"error": f"No pude hablar con {proveedor}: {ex}"})
             return
 
+        texto = limpiar_formato(texto)
         with _candado:
             _sesiones[sesion].append({"role": "assistant", "content": texto})
         respuesta = {"reply": texto, "modelo": modelo}
