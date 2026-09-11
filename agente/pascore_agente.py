@@ -32,7 +32,7 @@ import urllib.error
 import urllib.request
 from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 
-VERSION = "PascoreAgente/0.9"
+VERSION = "PascoreAgente/1.2"
 PUERTO = int(os.environ.get("PASCORE_PUERTO", "8765"))
 
 # Catalogo que ve el usuario en el desplegable de Revit. El campo "modelos" es
@@ -1105,6 +1105,7 @@ def olvidar(sesion: str) -> None:
     with _candado:
         _sesiones.pop(sesion, None)
     _sesiones_claude.pop(sesion, None)
+    cerrar_viva(sesion)
 
 
 def paso_legible(nombre: str, entrada: dict) -> str:
@@ -1244,6 +1245,8 @@ def orden_de_chat(mensaje: str) -> str | None:
             e = estado_claude()
             if not e.get("instalado"):
                 lineas.append("Claude Code: no lo encuentro en este equipo.")
+            elif not e.get("seguro"):
+                lineas.append("Claude Code: instalado; no pude comprobar la sesión ahora mismo.")
             elif not e.get("conectado"):
                 lineas.append("Claude Code: instalado, sin sesión. Escribe /login.")
             else:
@@ -1257,28 +1260,42 @@ def orden_de_chat(mensaje: str) -> str | None:
     return "No conozco la orden %s.\n\n%s" % (orden, AYUDA_ORDENES)
 
 
-def trabajar_con_claude(sesion: str, mensaje: str, modelo: str) -> tuple[str | None, str | None]:
-    """Un turno completo del agente. Devuelve (respuesta, error)."""
-    import subprocess
-    import time
-    import uuid
+# --------------------------------------------------------------------------
+# Sesiones vivas
+#
+# Arrancar Claude Code y sus dos servidores de Revit en cada mensaje costaba de
+# 10 a 20 s antes de empezar a pensar. Con un proceso vivo por conversacion que
+# recibe los mensajes por la entrada estandar, las preguntas siguientes salen en
+# unos 2 s (medido). Si el proceso muere, el siguiente mensaje lo relanza
+# retomando la misma conversacion, asi que no se pierde el contexto.
+# --------------------------------------------------------------------------
 
-    prefijo = prefijo_agente()
-    if prefijo is None:
-        return None, ("No encuentro Claude Code en este equipo. Si acabas de instalarlo, "
-                      "escribe /login para iniciar sesión; si no, instálalo primero.")
+INACTIVIDAD_S = int(os.environ.get("PASCORE_INACTIVIDAD_S", str(30 * 60)))
 
-    _marcar(sesion, activo=True, paso="Esperando a que termine la tarea anterior",
-            pasos=0, desde=time.time())
-    with _trabajo:
-        _marcar(sesion, paso="Pensando", desde=time.time())
+# Esfuerzo de razonamiento del agente. Una pregunta de chat no necesita el
+# maximo: se midio un turno de seis minutos sin herramientas en marcha. Vacio =
+# el que traiga Claude Code por defecto.
+ESFUERZO = os.environ.get("PASCORE_ESFUERZO", "medium").strip()
 
-        datos = leer_modelo(timeout=10)
-        texto = (contexto_en_texto(datos) + "\n\nPETICIÓN:\n" + mensaje) if datos else mensaje
+# Modelo al que caer si el principal esta saturado, en vez de reintentar a
+# ciegas mientras el usuario espera delante del panel.
+MODELO_RESPALDO = os.environ.get("PASCORE_RESPALDO", "claude-sonnet-5").strip()
 
+
+class SesionViva:
+    """Un proceso de Claude Code que atiende una conversacion completa."""
+
+    def __init__(self, modelo: str, reanudar: str | None = None):
+        import queue
+        import subprocess
+        import time
+
+        prefijo = prefijo_agente()
+        if prefijo is None:
+            raise RuntimeError("no encuentro Claude Code")
         ruta_persona, ruta_mcp = preparar_archivos_agente()
         args = prefijo + [
-            "-p",
+            "-p", "--input-format", "stream-json",
             "--output-format", "stream-json", "--verbose",
             "--append-system-prompt-file", ruta_persona,
             "--mcp-config", ruta_mcp,
@@ -1288,70 +1305,195 @@ def trabajar_con_claude(sesion: str, mensaje: str, modelo: str) -> tuple[str | N
         ]
         if modelo and modelo != "por defecto":
             args += ["--model", modelo]
+        if ESFUERZO:
+            args += ["--effort", ESFUERZO]
+        if MODELO_RESPALDO:
+            args += ["--fallback-model", MODELO_RESPALDO]
+        if reanudar:
+            args += ["--resume", reanudar]
 
-        previa = _sesiones_claude.get(sesion)
-        if previa:
-            args += ["--resume", previa]
-        else:
-            args += ["--session-id", str(uuid.uuid4())]
+        self.modelo = modelo
+        self.session_id = reanudar
+        self.usada = time.time()
+        self.cola: "queue.Queue[dict]" = queue.Queue()
+        self.proc = subprocess.Popen(
+            args, stdin=subprocess.PIPE, stdout=subprocess.PIPE, stderr=subprocess.STDOUT,
+            text=True, encoding="utf-8", errors="replace", bufsize=1, shell=False,
+            creationflags=SIN_VENTANA,
+        )
+        threading.Thread(target=self._leer, daemon=True).start()
 
+    def _leer(self) -> None:
         try:
-            proc = subprocess.Popen(
-                args, stdin=subprocess.PIPE, stdout=subprocess.PIPE, stderr=subprocess.STDOUT,
-                text=True, encoding="utf-8", errors="replace", shell=False,
-                creationflags=SIN_VENTANA,
-            )
-            # La peticion va por la entrada estandar: puede ser larga y llevar de todo.
-            proc.stdin.write(texto)
-            proc.stdin.close()
-        except Exception as ex:
-            _marcar(sesion, activo=False)
-            return None, "No pude arrancar el asistente: %s" % ex
-
-        vigia = threading.Timer(TOPE_TRABAJO_S, proc.kill)
-        vigia.daemon = True
-        vigia.start()
-
-        respuesta, error, ruido = None, None, []
-        try:
-            for linea in proc.stdout:
+            for linea in self.proc.stdout:
                 try:
-                    ev = json.loads(linea)
+                    self.cola.put(json.loads(linea))
                 except ValueError:
                     if linea.strip():
-                        ruido.append(linea.strip())
-                    continue
-
-                tipo = ev.get("type")
-                if tipo == "system" and ev.get("subtype") == "init" and ev.get("session_id"):
-                    _sesiones_claude[sesion] = ev["session_id"]
-                elif tipo == "assistant":
-                    for b in (ev.get("message") or {}).get("content") or []:
-                        if b.get("type") == "tool_use":
-                            with _progreso_candado:
-                                pr = _progreso.setdefault(sesion, {})
-                                pr["paso"] = paso_legible(b.get("name", ""), b.get("input") or {})
-                                pr["pasos"] = pr.get("pasos", 0) + 1
-                elif tipo == "result":
-                    if ev.get("session_id"):
-                        _sesiones_claude[sesion] = ev["session_id"]
-                    if ev.get("is_error") or ev.get("subtype") != "success":
-                        error = "No terminé la tarea (%s)." % (ev.get("subtype") or "error")
-                        respuesta = ev.get("result") or None
-                    else:
-                        respuesta = ev.get("result") or ""
-            proc.wait()
+                        self.cola.put({"type": "_ruido", "texto": linea.strip()})
         finally:
-            vigia.cancel()
-            _marcar(sesion, activo=False)
+            self.cola.put({"type": "_fin"})
 
-        if respuesta is None and error is None:
-            if proc.returncode not in (0, None):
-                cola = ruido[-1] if ruido else "código %s" % proc.returncode
-                error = "El asistente se detuvo antes de responder (%s)." % cola[:200]
-            else:
-                error = "El asistente no devolvió respuesta."
-        return respuesta, error
+    def viva(self) -> bool:
+        return self.proc.poll() is None
+
+    def cerrar(self, espera_s: float = 8.0) -> None:
+        """Cierra la entrada y deja que termine solo; matar wsl.exe no mata el
+        proceso de Linux, que se quedaria huerfano con sus servidores de Revit."""
+        try:
+            self.proc.stdin.close()
+        except Exception:
+            pass
+        try:
+            self.proc.wait(timeout=espera_s)
+            return
+        except Exception:
+            pass
+        try:
+            self.proc.kill()
+        except Exception:
+            pass
+
+    def preguntar(self, texto: str, al_paso, tope_s: int) -> tuple[str | None, str | None]:
+        import queue
+        import time
+
+        self.usada = time.time()
+        try:
+            self.proc.stdin.write(json.dumps(
+                {"type": "user", "message": {"role": "user", "content": texto}}) + "\n")
+            self.proc.stdin.flush()
+        except Exception as ex:
+            return None, "El asistente no estaba disponible (%s)." % ex
+
+        limite = time.time() + tope_s
+        ruido: list[str] = []
+        while True:
+            restante = limite - time.time()
+            if restante <= 0:
+                self.cerrar()
+                return None, "La tarea superó el tiempo máximo y la detuve."
+            try:
+                ev = self.cola.get(timeout=min(restante, 5))
+            except queue.Empty:
+                continue
+
+            tipo = ev.get("type")
+            if tipo == "_fin":
+                cola = ruido[-1] if ruido else "sin detalle"
+                return None, "El asistente se detuvo antes de responder (%s)." % cola[:200]
+            if tipo == "_ruido":
+                ruido.append(ev.get("texto", ""))
+                continue
+            if ev.get("session_id"):
+                self.session_id = ev["session_id"]
+            if tipo == "assistant":
+                for b in (ev.get("message") or {}).get("content") or []:
+                    if b.get("type") == "tool_use":
+                        al_paso(b.get("name", ""), b.get("input") or {})
+            elif tipo == "result":
+                self.usada = time.time()
+                if ev.get("is_error") or ev.get("subtype") != "success":
+                    return ev.get("result") or None, "No terminé la tarea (%s)." % (ev.get("subtype") or "error")
+                return ev.get("result") or "", None
+
+
+_vivas: dict[str, SesionViva] = {}
+_reserva: SesionViva | None = None
+_vivas_candado = threading.Lock()
+
+
+def _preparar_reserva(modelo: str) -> None:
+    """Deja un proceso arrancado para que la primera pregunta no pague el arranque."""
+    global _reserva
+    with _vivas_candado:
+        if _reserva is not None and _reserva.viva() and _reserva.modelo == modelo:
+            return
+    try:
+        nueva = SesionViva(modelo)
+    except Exception:
+        return
+    with _vivas_candado:
+        if _reserva is not None:
+            _reserva.cerrar()
+        _reserva = nueva
+
+
+def obtener_viva(sesion: str, modelo: str) -> SesionViva:
+    global _reserva
+    with _vivas_candado:
+        v = _vivas.get(sesion)
+        if v is not None and v.viva() and v.modelo == modelo:
+            return v
+        reanudar = (v.session_id if v is not None else None) or _sesiones_claude.get(sesion)
+        if v is not None:
+            v.cerrar()
+        tomada = None
+        if not reanudar and _reserva is not None and _reserva.viva() and _reserva.modelo == modelo:
+            tomada, _reserva = _reserva, None
+    v = tomada or SesionViva(modelo, reanudar)
+    with _vivas_candado:
+        _vivas[sesion] = v
+    threading.Thread(target=_preparar_reserva, args=(modelo,), daemon=True).start()
+    return v
+
+
+def cerrar_viva(sesion: str) -> None:
+    with _vivas_candado:
+        v = _vivas.pop(sesion, None)
+    if v is not None:
+        v.cerrar()
+
+
+def _barrendero() -> None:
+    """Cierra las conversaciones que llevan mucho tiempo sin usarse."""
+    import time
+
+    while True:
+        time.sleep(60)
+        ahora = time.time()
+        with _vivas_candado:
+            viejas = [k for k, v in _vivas.items() if not v.viva() or ahora - v.usada > INACTIVIDAD_S]
+            cerrar = [_vivas.pop(k) for k in viejas]
+        for v in cerrar:
+            v.cerrar()
+
+
+def trabajar_con_claude(sesion: str, mensaje: str, modelo: str) -> tuple[str | None, str | None]:
+    """Un turno del agente sobre la sesion viva de esa conversacion."""
+    import time
+
+    if prefijo_agente() is None:
+        return None, ("No encuentro Claude Code en este equipo. Si acabas de instalarlo, "
+                      "escribe /login para iniciar sesión; si no, instálalo primero.")
+
+    _marcar(sesion, activo=True, paso="Esperando a que termine la tarea anterior",
+            pasos=0, desde=time.time())
+    with _trabajo:
+        _marcar(sesion, paso="Pensando", desde=time.time())
+        try:
+            datos = leer_modelo(timeout=10)
+            texto = (contexto_en_texto(datos) + "\n\nPETICIÓN:\n" + mensaje) if datos else mensaje
+
+            def al_paso(nombre: str, entrada: dict) -> None:
+                with _progreso_candado:
+                    pr = _progreso.setdefault(sesion, {})
+                    pr["paso"] = paso_legible(nombre, entrada)
+                    pr["pasos"] = pr.get("pasos", 0) + 1
+
+            try:
+                v = obtener_viva(sesion, modelo)
+            except Exception as ex:
+                return None, "No pude arrancar el asistente: %s" % ex
+
+            respuesta, error = v.preguntar(texto, al_paso, TOPE_TRABAJO_S)
+            if v.session_id:
+                _sesiones_claude[sesion] = v.session_id
+            if error and not v.viva():
+                cerrar_viva(sesion)
+            return respuesta, error
+        finally:
+            _marcar(sesion, activo=False)
 
 
 # --------------------------------------------------------------------------
@@ -1374,11 +1516,17 @@ def estado_claude() -> dict:
         r = ejecutar(prefijo + ["auth", "status"], timeout=45)
         datos = json.loads((r.stdout or "").strip() or "{}")
     except Exception as ex:
-        return {"instalado": True, "conectado": False, "detalle": str(ex)[:200]}
+        # No saberlo no es lo mismo que no tener sesion: con el equipo ocupado la
+        # consulta puede agotar el tiempo, y tratarlo como "sin sesion" mandaba
+        # al usuario a /login con la sesion perfectamente iniciada.
+        return {"instalado": True, "conectado": False, "seguro": False, "detalle": str(ex)[:200]}
+    if "loggedIn" not in datos:
+        return {"instalado": True, "conectado": False, "seguro": False, "detalle": "respuesta sin estado"}
 
     metodo = datos.get("authMethod") or ""
     return {
         "instalado": True,
+        "seguro": True,
         "conectado": bool(datos.get("loggedIn")),
         "correo": datos.get("email") or "",
         "metodo": metodo,
@@ -1661,7 +1809,8 @@ class Manejador(BaseHTTPRequestHandler):
 
         if proveedor == "claudecode":
             sesion_claude = estado_claude()
-            if sesion_claude.get("instalado") and not sesion_claude.get("conectado"):
+            if (sesion_claude.get("instalado") and sesion_claude.get("seguro")
+                    and not sesion_claude.get("conectado")):
                 self._responder(200, {"reply": "No hay ninguna sesión de Claude iniciada en este "
                                                "equipo. Escribe /login para entrar con tu cuenta."})
                 return
@@ -1744,6 +1893,9 @@ def main() -> None:
     cargar_env_del_usuario()
     proveedor, modelo, clave = configuracion()
     estado = f"{proveedor}/{modelo}" if clave else f"sin clave ({proveedor or 'sin proveedor'})"
+    threading.Thread(target=_barrendero, daemon=True).start()
+    if proveedor == "claudecode":
+        threading.Thread(target=_preparar_reserva, args=(modelo or "por defecto",), daemon=True).start()
     servidor = ThreadingHTTPServer(("127.0.0.1", PUERTO), Manejador)
     print(f"Agente Pascore en http://127.0.0.1:{PUERTO}  ·  {estado}", flush=True)
     print(f"configuracion: {ruta_config()}", flush=True)
