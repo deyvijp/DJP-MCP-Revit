@@ -118,3 +118,9 @@ rag_index/
 
 # === Claude Code ===
 .claude/settings.local.json
+
+# Datos de proyecto y salidas del motor (nunca en el repo de producto)
+built/
+export/
+*.dwg
+*.ifc.bak
