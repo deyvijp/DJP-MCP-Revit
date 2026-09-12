@@ -1142,7 +1142,7 @@ cantidades.py vuelca cantidades dentro de Revit; presupuesto.py y presupuesto_pd
 REGLAS DE OPERACIÓN EN REVIT
 Dentro de Revit el documento activo cambia cuando el usuario cambia de ventana: resuelve siempre el documento por su título antes de trabajar.
 Cada llamada a Revit tiene un límite de 60 s: trocea los trabajos largos.
-Para buscar ejemplares de familia (carros, árboles, mobiliario, símbolos de norte) filtra siempre por categoría con OfCategory, una categoría cada vez. Nunca recorras los FamilyInstance con OfClass(FamilyInstance) sin categoría: en Revit 2025 esa consulta cerró Revit dos veces y el usuario pierde lo que no haya guardado. Si una revisión previa te rechaza el código, reescríbelo filtrando por categoría; no busques cómo esquivarla.
+En IronPython nunca leas el .Name de un tipo de familia (sym.Name, Element.Name.GetValue o __get__): falla, y en Revit 2025 cerró Revit cuatro veces; el usuario pierde lo que no haya guardado. El nombre del tipo, con get_Parameter(DB.BuiltInParameter.SYMBOL_NAME_PARAM).AsString(); el de la familia, con Family.Name. No uses try/except para saltarte errores elemento a elemento: si algo falla más de una vez, para el recorrido y dilo. Para buscar ejemplares filtra por categoría con OfCategory, que es más rápido. Si una revisión previa te rechaza el código, reescríbelo como te indica; no busques cómo esquivarla.
 En el código que corre dentro de Revit (IronPython), los textos con tilde o ñ se construyen con unichr; el JSON que sale de ahí, solo ASCII.
 Para imágenes y PDF fuera de Revit usa /usr/bin/python3, que tiene las librerías.
 Después de cualquier cambio visible, exporta la vista y mírala por partes a resolución real antes de darlo por bueno.
@@ -1370,59 +1370,47 @@ def preparar_archivos_agente() -> tuple[str, str]:
 
 
 # La guardia que revisa el codigo antes de que llegue a Revit. Revit 2025 se
-# cerro dos veces (0xc00000fd, desbordamiento de pila) en el mismo segundo en
-# que el asistente recorrio todos los ejemplares de familia del modelo con
-# OfClass(FamilyInstance) leyendo su tipo y categoria. Un desbordamiento de
-# pila no se puede capturar: lo unico que protege es que ese codigo no llegue.
+# cerro por desbordamiento de pila (0xc00000fd) dos veces en turnos del chat y
+# dos mas al reproducirlo, siempre al leer desde IronPython el .Name de un tipo
+# de familia (sym.Name, Element.Name.GetValue/__get__): en un bucle con el
+# error tragado por try/except, y una vez con una sola lectura. Recorrer los
+# mismos 211 ejemplares leyendo el nombre por SYMBOL_NAME_PARAM no lo cerro.
+# Un desbordamiento de pila no se puede capturar: solo protege que ese codigo
+# no llegue.
 GUARDIA_REVIT_PY = r'''# -*- coding: utf-8 -*-
 """Guardia de Pascore: revisa el codigo antes de que llegue a Revit.
 
 La escribe el agente de Pascore en cada sesion; no editar a mano. Claude Code
-la llama antes de cada execute_revit_code (gancho PreToolUse). Si el codigo
-recorre ejemplares de familia sin filtrar por categoria, lo rechaza (salida 2)
-y le explica al asistente como hacerlo: ese patron cerro Revit 2025 dos veces.
+la llama antes de cada execute_revit_code (gancho PreToolUse). Si el codigo lee
+el .Name de un tipo de familia desde IronPython, lo rechaza (salida 2) y le
+explica al asistente como hacerlo: esa lectura cerro Revit 2025 cuatro veces.
 """
 import json
 import re
 import sys
 
-EJEMPLARES = re.compile(r"OfClass\(\s*(?:DB\.)?FamilyInstance\s*\)")
-CATEGORIA = re.compile(r"OfCategory|ElementCategoryFilter|ElementMulticategoryFilter")
+# Lecturas del nombre de un tipo (FamilySymbol / ElementType) que en IronPython
+# fallan y que, en un bucle o a veces solas, tumbaron Revit 2025.
+PELIGROSOS = [
+    re.compile(r"Element\.Name\.(?:GetValue|__get__)\s*\("),
+    re.compile(r"\.Symbol\.Name\b"),
+    re.compile(r"GetTypeId\(\)\s*\)\s*\.Name\b"),
+    re.compile(r"\b(?:sym|symbol|simbolo|tipo|typ|ftype|fsym|family_symbol)\.Name\b", re.I),
+]
 
-AVISO = ("Bloqueado por seguridad: recorrer ejemplares de familia con OfClass(FamilyInstance) sin "
-         "filtrar por categoria cerro Revit 2025 dos veces con este tipo de consulta, y el usuario "
-         "pierde lo que no haya guardado. Filtra por categoria, una cada vez: "
-         "FilteredElementCollector(doc).OfCategory(DB.BuiltInCategory.OST_...) (por ejemplo "
-         "OST_Parking, OST_Entourage, OST_Planting, OST_Furniture, OST_GenericAnnotation) y vuelve "
-         "a intentarlo.")
-
-
-def sentencia(codigo, inicio):
-    """La sentencia que contiene la posicion: con sus lineas de continuacion."""
-    a = codigo.rfind("\n", 0, inicio) + 1
-    # Una cadena de metodos puede partirse en lineas que empiezan por punto.
-    while a > 0 and codigo[a:].lstrip(" \t").startswith("."):
-        a = codigo.rfind("\n", 0, a - 1) + 1
-    profundidad = 0
-    b = a
-    while b < len(codigo):
-        c = codigo[b]
-        if c in "([{":
-            profundidad += 1
-        elif c in ")]}":
-            profundidad -= 1
-        elif c == "\n" and profundidad <= 0 and b > inicio:
-            if not codigo[b + 1:].lstrip(" \t").startswith("."):
-                break
-        b += 1
-    return codigo[a:b]
+AVISO = ("Bloqueado por seguridad: leer desde IronPython el .Name de un tipo de familia "
+         "(FamilySymbol o ElementType), con sym.Name o Element.Name.GetValue/__get__, falla, y en "
+         "Revit 2025 cerro Revit cuatro veces (reproducido); el usuario pierde lo que no haya "
+         "guardado. Lee el nombre del tipo con x.get_Parameter(DB.BuiltInParameter.SYMBOL_NAME_PARAM)"
+         ".AsString() y el de la familia con x.Family.Name. Y no uses try/except para saltarte un "
+         "error elemento a elemento: si algo falla mas de una vez, para y dilo.")
 
 
 def codigo_peligroso(codigo):
-    """El aviso para el asistente si el codigo lleva el patron; None si no."""
+    """El aviso para el asistente si el codigo lleva una lectura peligrosa; None si no."""
     codigo = codigo or ""
-    for m in EJEMPLARES.finditer(codigo):
-        if not CATEGORIA.search(sentencia(codigo, m.start())):
+    for patron in PELIGROSOS:
+        if patron.search(codigo):
             return AVISO
     return None
 

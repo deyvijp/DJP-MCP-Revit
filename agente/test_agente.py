@@ -181,25 +181,26 @@ class Fallos(Base):
 
 
 class Guardia(Base):
-    """El codigo que cerro Revit 2025 dos veces no puede volver a llegar."""
+    """Lo que cerro Revit 2025 cuatro veces no puede volver a llegar."""
 
-    def test_bloquea_los_codigos_que_cerraron_revit(self):
+    def test_bloquea_lo_que_cerro_revit(self):
         g = self.A.codigo_peligroso
-        # Resumidos de los dos turnos que tumbaron Revit (11/09 y 12/09).
-        self.assertIsNotNone(g("fis = DB.FilteredElementCollector(doc).OfClass(DB.FamilyInstance).ToElements()"))
-        self.assertIsNotNone(g("for fi in DB.FilteredElementCollector(d).OfClass(DB.FamilyInstance)"
-                               ".WhereElementIsNotElementType():\n    pass"))
-        self.assertIsNotNone(g("col = (DB.FilteredElementCollector(doc, v.Id)\n       .OfClass(FamilyInstance))"))
+        # Las lecturas de los dos turnos del chat y de las dos reproducciones.
+        self.assertIsNotNone(g("fam = fi.Symbol.Family.Name; typ = fi.Symbol.Name"))
+        self.assertIsNotNone(g("tn = DB.Element.Name.GetValue(sym)"))
+        self.assertIsNotNone(g("n = DB.Element.Name.__get__(sym)"))
+        self.assertIsNotNone(g("print(sym.Name)"))
+        self.assertIsNotNone(g("t = d.GetElement(e.GetTypeId()).Name"))
 
-    def test_deja_pasar_lo_filtrado(self):
+    def test_deja_pasar_lo_seguro(self):
         g = self.A.codigo_peligroso
-        self.assertIsNone(g("DB.FilteredElementCollector(doc).OfCategory(DB.BuiltInCategory.OST_Parking)"
-                            ".OfClass(DB.FamilyInstance)"))
-        self.assertIsNone(g("c = (DB.FilteredElementCollector(doc)\n     .OfClass(DB.FamilyInstance)\n"
-                            "     .WherePasses(DB.ElementCategoryFilter(DB.BuiltInCategory.OST_Doors)))\n"
-                            "print(len(list(c)))"))
-        self.assertIsNone(g("print(doc.Title)"))
-        self.assertIsNone(g("x = DB.FilteredElementCollector(doc).OfClass(DB.Wall)"))
+        # Probado en Revit 2025 sobre los 211 ejemplares sin cerrarse.
+        self.assertIsNone(g("for fi in DB.FilteredElementCollector(d).OfClass(DB.FamilyInstance)"
+                            ".WhereElementIsNotElementType():\n"
+                            "    p = fi.Symbol.get_Parameter(DB.BuiltInParameter.SYMBOL_NAME_PARAM)\n"
+                            "    print(fi.Symbol.Family.Name, fi.Category.Name, p.AsString())"))
+        self.assertIsNone(g("print(doc.Title, doc.ActiveView.Name, lvl.Name)"))
+        self.assertIsNone(g("x = DB.FilteredElementCollector(doc).OfCategory(DB.BuiltInCategory.OST_Parking)"))
 
     def test_el_script_real_rechaza_con_salida_2(self):
         import subprocess
@@ -214,9 +215,9 @@ class Guardia(Base):
                                   "tool_input": {"code": codigo}})
             return subprocess.run([sys.executable, script], input=entrada, capture_output=True, text=True)
 
-        malo = correr("DB.FilteredElementCollector(doc).OfClass(DB.FamilyInstance)")
+        malo = correr("typ = fi.Symbol.Name")
         self.assertEqual(malo.returncode, 2)
-        self.assertIn("OfCategory", malo.stderr)
+        self.assertIn("SYMBOL_NAME_PARAM", malo.stderr)
         self.assertEqual(correr("print(doc.Title)").returncode, 0)
 
 
