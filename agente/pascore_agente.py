@@ -48,18 +48,18 @@ PROVEEDORES = {
         "url": "",                      # la pone PASCORE_SERVIDOR
         "credencial": "Token de tu cuenta Pascore",
         "modelos": ["pascore-estudio", "pascore-pro"],
-        "nota": "Inicias sesion en Pascore y nosotros ponemos el modelo. Sin claves. Todavia no disponible: el servidor esta en construccion.",
+        "nota": "Inicias sesión en Pascore y nosotros ponemos el modelo. Sin claves. Todavía no disponible: el servidor está en construcción.",
     },
     # --- tu propia suscripcion, a traves del cliente oficial de Anthropic ---
     "claudecode": {
-        "titulo": "Claude Code (tu suscripcion)",
+        "titulo": "Claude Code (tu suscripción)",
         "formato": "cli",
         "url": "",
         "variable": "",
         "credencial": "",
         "modelos": ["por defecto", "opus", "sonnet", "haiku"],
-        "nota": ("Usa tu suscripcion de Claude a traves de Claude Code, que es cliente "
-                 "oficial de Anthropic. Hace falta tenerlo instalado y con sesion iniciada "
+        "nota": ("Usa tu suscripción de Claude a través de Claude Code, que es cliente "
+                 "oficial de Anthropic. Hace falta tenerlo instalado y con sesión iniciada "
                  "en este equipo. No consume claves de API."),
     },
     # --- clave propia del estudio: funciona hoy, paga al proveedor ---
@@ -75,7 +75,7 @@ PROVEEDORES = {
             "claude-fable-5-1",
             "claude-haiku-4-5-20251001",
         ],
-        "nota": "Clave de console.anthropic.com. No sirve la suscripcion de Claude Pro.",
+        "nota": "Clave de console.anthropic.com. No sirve la suscripción de Claude Pro.",
     },
     "openai": {
         "titulo": "ChatGPT (OpenAI)",
@@ -84,7 +84,7 @@ PROVEEDORES = {
         "variable": "OPENAI_API_KEY",
         "credencial": "Clave de API de OpenAI",
         "modelos": ["gpt-4o", "gpt-4o-mini", "o3"],
-        "nota": "Clave de platform.openai.com. No sirve la suscripcion de ChatGPT Plus.",
+        "nota": "Clave de platform.openai.com. No sirve la suscripción de ChatGPT Plus.",
     },
     "gemini": {
         "titulo": "Gemini (Google)",
@@ -93,7 +93,7 @@ PROVEEDORES = {
         "variable": "GEMINI_API_KEY",
         "credencial": "Clave de API de Google AI Studio",
         "modelos": ["gemini-2.5-pro", "gemini-2.5-flash"],
-        "nota": "Clave de aistudio.google.com. Tiene capa gratuita con limites.",
+        "nota": "Clave de aistudio.google.com. Tiene capa gratuita con límites.",
     },
     "deepseek": {
         "titulo": "DeepSeek",
@@ -514,7 +514,7 @@ def preguntar_a_claude_code(modelo: str, historial: list[dict]) -> str:
     prefijo = comando_claude()
     if prefijo is None:
         raise RuntimeError(
-            "No encuentro Claude Code en este equipo. Instalalo e inicia sesion, "
+            "No encuentro Claude Code en este equipo. Instálalo e inicia sesión, "
             "o indica su ruta en PASCORE_CLAUDE_CLI."
         )
 
@@ -582,11 +582,11 @@ def sin_configurar(proveedor: str | None) -> str:
     if proveedor:
         return (
             f"Estoy en pie, pero me falta la clave de {PROVEEDORES[proveedor]['titulo']}.\n\n"
-            "Abrela desde Pascore › Configurar en la cinta de Revit."
+            "Ábrela desde Pascore › Configurar en la cinta de Revit."
         )
     return (
-        "Estoy en pie, pero no tengo ningun modelo configurado.\n\n"
-        "Eligelo desde Pascore › Configurar en la cinta de Revit."
+        "Estoy en pie, pero no tengo ningún modelo configurado.\n\n"
+        "Elígelo desde Pascore › Configurar en la cinta de Revit."
     )
 
 
@@ -2135,7 +2135,7 @@ def _sondear_token(codigo_dispositivo: str, intervalo: int, caduca_en: int) -> N
         return
 
     with _login_candado:
-        _login.update({"estado": "error", "detalle": "El codigo caduco antes de completar la sesion."})
+        _login.update({"estado": "error", "detalle": "El código caducó antes de completar la sesión."})
 
 
 def iniciar_login() -> dict:
@@ -2145,7 +2145,7 @@ def iniciar_login() -> dict:
         return {"ok": False, "detalle": f"No pude contactar con Pascore ({AUTH_PASCORE}): {ex}"}
 
     if codigo != 200 or not cuerpo.get("device_code"):
-        return {"ok": False, "detalle": f"Pascore respondio {codigo}. {cuerpo.get('error', '')}".strip()}
+        return {"ok": False, "detalle": f"Pascore respondió {codigo}.{cuerpo.get('error', '')}".strip()}
 
     with _login_candado:
         _login.update({"estado": "esperando", "detalle": "Esperando a que confirmes en el navegador."})
