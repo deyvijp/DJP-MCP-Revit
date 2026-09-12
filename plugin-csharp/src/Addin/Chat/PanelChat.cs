@@ -204,6 +204,9 @@ internal sealed class VistaChat : UserControl
             Text = "Intro envía · Mayús+Intro salta de línea · Esc detiene",
             Foreground = Paleta.TextoTenue,
             FontSize = 10,
+            // El panel acoplado puede quedar muy estrecho (visto en Revit 2024):
+            // sin esto la última indicación se cortaba.
+            TextWrapping = TextWrapping.Wrap,
             Margin = new Thickness(12, 0, 12, 8),
         });
 
