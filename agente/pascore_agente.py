@@ -2572,10 +2572,36 @@ class Manejador(BaseHTTPRequestHandler):
             pass
 
 
+class ServidorAgente(ThreadingHTTPServer):
+    """El servidor del agente, con el puerto en exclusiva.
+
+    HTTPServer pide reutilizar la direccion y en Windows eso deja que un
+    segundo proceso escuche en el mismo puerto. Visto: el panel y un reinicio
+    arrancaron un agente cada uno en el mismo segundo, los dos escuchaban en
+    8765 y los mensajes, el progreso y Detener se repartian al azar entre ambos.
+    """
+
+    allow_reuse_address = False
+
+    def server_bind(self) -> None:
+        import socket
+
+        if hasattr(socket, "SO_EXCLUSIVEADDRUSE"):
+            self.socket.setsockopt(socket.SOL_SOCKET, socket.SO_EXCLUSIVEADDRUSE, 1)
+        super().server_bind()
+
+
 def main() -> None:
     global TOKEN
     preparar_registro()
     TOKEN = token_local()
+    # El puerto lo primero: si ya hay un agente escuchando, este sobra y se va
+    # antes de arrancar la reserva de Claude o el barrendero.
+    try:
+        servidor = ServidorAgente(("127.0.0.1", PUERTO), Manejador)
+    except OSError as ex:
+        registro.info("ya hay un agente en el puerto %d; este se cierra (%s)", PUERTO, ex)
+        return
     cargar_sesiones()
     cargar_env_del_usuario()
     proveedor, modelo, clave = configuracion()
@@ -2583,7 +2609,6 @@ def main() -> None:
     threading.Thread(target=_barrendero, daemon=True).start()
     if proveedor == "claudecode":
         threading.Thread(target=_preparar_reserva, args=(modelo or "por defecto",), daemon=True).start()
-    servidor = ThreadingHTTPServer(("127.0.0.1", PUERTO), Manejador)
     print(f"Agente Pascore en http://127.0.0.1:{PUERTO}  ·  {estado}", flush=True)
     print(f"configuracion: {ruta_config()}", flush=True)
     try:

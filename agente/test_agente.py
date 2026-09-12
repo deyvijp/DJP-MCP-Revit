@@ -149,6 +149,17 @@ class Servidor(Base):
         self.assertIn("/login", datos.get("reply", ""))
 
 
+class UnSoloAgente(Base):
+    def test_un_segundo_agente_no_puede_escuchar_en_el_mismo_puerto(self):
+        # Con dos agentes en el mismo puerto los mensajes se repartian al azar.
+        uno = self.A.ServidorAgente(("127.0.0.1", 0), self.A.Manejador)
+        try:
+            with self.assertRaises(OSError):
+                self.A.ServidorAgente(("127.0.0.1", uno.server_address[1]), self.A.Manejador)
+        finally:
+            uno.server_close()
+
+
 class LimiteDeSesiones(Base):
     def test_cierra_las_menos_usadas(self):
         class Falsa:
