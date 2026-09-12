@@ -39,13 +39,15 @@
 | `/ayuda` | la lista de órdenes |
 
 Botones del panel: **Nueva** empieza una conversación desde cero; mientras el
-asistente trabaja, **Enviar** se convierte en **Detener**, que corta la tarea en
-seco (lo ya cambiado en el modelo se deshace con Ctrl+Z).
+asistente trabaja, **Enviar** se convierte en **Detener** (o pulsa **Esc**), que
+corta la tarea en seco (lo ya cambiado en el modelo se deshace con Ctrl+Z).
+**Clic derecho › Copiar** sobre cualquier mensaje lo copia al portapapeles.
 
 Mientras trabaja, el panel enseña el paso en curso («Consultando el modelo»,
 «Generando el presupuesto en PDF y Excel»…) y la respuesta a medida que se
-escribe. Las conversaciones se conservan aunque el asistente se reinicie; las
-que llevan más de 14 días sin usarse se olvidan.
+escribe. La conversación sigue ahí al cerrar y volver a abrir Revit (una por
+versión de Revit); las que llevan más de 14 días sin usarse se olvidan. Las
+órdenes como `/login` y el código de acceso no se guardan.
 
 ## Configurar
 
@@ -64,6 +66,7 @@ Ollama), modelo y **rapidez**:
 | Complemento, agente y conocimiento | `%APPDATA%\Autodesk\Revit\Addins\<año>` |
 | Configuración del modelo | `%APPDATA%\Pascore\config.json` (la clave de API va cifrada con tu cuenta de Windows) |
 | Clave local panel ↔ agente | `%APPDATA%\Pascore\token.txt` (solo tu usuario puede leerla) |
+| Conversación del panel | `%APPDATA%\Pascore\conversacion-<año>.json` (últimos 80 mensajes) |
 | Registro del agente | `%APPDATA%\Pascore\agente.log` (rutas y tiempos, nunca mensajes) |
 | Registro del complemento | `%LOCALAPPDATA%\DJPMCP\plugin.log` |
 

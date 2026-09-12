@@ -11,6 +11,8 @@ using Autodesk.Revit.UI;
 // cinta), y entran por using global. Aquí siempre queremos los de WPF.
 using Grid = System.Windows.Controls.Grid;
 using TextBox = System.Windows.Controls.TextBox;
+// Revit 2025 trae además su propio ContextMenu en Autodesk.Revit.UI.
+using ContextMenu = System.Windows.Controls.ContextMenu;
 
 namespace DJPMCP.Plugin.Addin.Chat;
 
@@ -59,12 +61,16 @@ internal sealed class VistaChat : UserControl
     private readonly Button _enviar;
     private readonly TextBlock _estado;
     private readonly AgenteCliente _agente = new();
-    private string _sesion = Guid.NewGuid().ToString();
+    private Historial _historial = Historial.Cargar();
+    private string _sesion;
 
     private bool _ocupado;
 
+    private const string CodigoOculto = "Código de acceso ••••••";
+
     public VistaChat()
     {
+        _sesion = _historial.Sesion;
         Background = Paleta.Fondo;
         FontFamily = Paleta.Tipografia;
 
@@ -195,7 +201,7 @@ internal sealed class VistaChat : UserControl
         pie.Children.Add(fila);
         pie.Children.Add(new TextBlock
         {
-            Text = "Intro envía · Mayús+Intro salta de línea",
+            Text = "Intro envía · Mayús+Intro salta de línea · Esc detiene",
             Foreground = Paleta.TextoTenue,
             FontSize = 10,
             Margin = new Thickness(12, 0, 12, 8),
@@ -213,7 +219,18 @@ internal sealed class VistaChat : UserControl
 
         Content = raiz;
 
-        Bienvenida();
+        if (_historial.Mensajes.Count == 0)
+        {
+            Bienvenida();
+        }
+        else
+        {
+            foreach (var m in _historial.Mensajes)
+            {
+                Escribir(m.Quien, m.Texto, m.Quien == "Tú" ? Paleta.BurbujaUsuario : Paleta.BurbujaAgente,
+                    hora: m.Hora);
+            }
+        }
 
         // Revit muestra solo los paneles nuevos la primera vez que arranca, y
         // restaura los que el usuario dejó abiertos: en ninguno de los dos casos
@@ -322,6 +339,12 @@ internal sealed class VistaChat : UserControl
 
     private void AlTeclear(object sender, KeyEventArgs e)
     {
+        if (e.Key == Key.Escape && _ocupado)
+        {
+            e.Handled = true;
+            _ = DetenerAsync();
+            return;
+        }
         if (e.Key != Key.Return && e.Key != Key.Enter)
         {
             return;
@@ -353,7 +376,8 @@ internal sealed class VistaChat : UserControl
         _enviar.Background = Paleta.FondoEntrada;
         _enviar.Foreground = Paleta.Texto;
         _entrada.Clear();
-        var burbujaUsuario = Escribir("Tú", texto!, Paleta.BurbujaUsuario);
+        var enviado = DateTime.Now;
+        var burbujaUsuario = Escribir("Tú", texto!, Paleta.BurbujaUsuario, hora: enviado);
 
         var pensando = Escribir("Pascore", "Pensando…", Paleta.BurbujaAgente);
         var sesion = _sesion;
@@ -373,7 +397,8 @@ internal sealed class VistaChat : UserControl
             if (r.Ocultar && burbujaUsuario.Tag is TextBlock cuerpoUsuario)
             {
                 cuerpoUsuario.Inlines.Clear();
-                cuerpoUsuario.Text = "Código de acceso ••••••";
+                cuerpoUsuario.Text = CodigoOculto;
+                cuerpoUsuario.Tag = CodigoOculto;
             }
 
             if (!string.IsNullOrWhiteSpace(r.Error))
@@ -388,6 +413,7 @@ internal sealed class VistaChat : UserControl
                     cuerpo += "\n\nHecho en el modelo:\n· " + string.Join("\n· ", r.Acciones);
                 }
                 Escribir("Pascore", cuerpo, Paleta.BurbujaAgente);
+                Recordar(texto!, enviado, cuerpo, r.Ocultar);
             }
         }
         catch (Exception ex)
@@ -440,11 +466,35 @@ internal sealed class VistaChat : UserControl
             }
             var paso = string.IsNullOrWhiteSpace(p.Paso) ? "Pensando" : p.Paso!;
             var linea = p.Segundos >= 5 ? $"{paso}…  ({FormatoTiempo(p.Segundos)})" : $"{paso}…";
+            // Solo se baja al final si el usuario ya estaba ahí: si subió a leer
+            // algo, el sondeo no puede arrancarlo de donde está cada segundo y medio.
+            var alFinal = _scroll.VerticalOffset >= _scroll.ScrollableHeight - 48;
             // Si ya hay respuesta escrita se enseña mientras crece, con el paso
             // en curso debajo; si no, solo el paso.
             cuerpo.Text = string.IsNullOrWhiteSpace(p.Texto) ? linea : $"{p.Texto!.Trim()} ▍\n\n· {linea}";
-            _scroll.ScrollToEnd();
+            if (alFinal)
+            {
+                _scroll.ScrollToEnd();
+            }
         }
+    }
+
+    /// <summary>
+    ///   Guarda el intercambio para reabrir la conversación tras reiniciar Revit.
+    ///   Las órdenes (/login, /estado…) y el código de acceso no se guardan: son
+    ///   de un momento, y el código no debe tocar el disco.
+    /// </summary>
+    private void Recordar(string pregunta, DateTime enviada, string respuesta, bool ocultar)
+    {
+        if (ocultar || pregunta.StartsWith("/", StringComparison.Ordinal))
+        {
+            return;
+        }
+        // Cada mensaje con su hora: en un presupuesto de cinco minutos, la
+        // pregunta y la respuesta no son del mismo minuto.
+        _historial.Anotar("Tú", pregunta, enviada);
+        _historial.Anotar("Pascore", respuesta, DateTime.Now);
+        _historial.Guardar();
     }
 
     private static string FormatoTiempo(int s) => s < 60 ? $"{s} s" : $"{s / 60} min {s % 60:00} s";
@@ -470,7 +520,9 @@ internal sealed class VistaChat : UserControl
             return;
         }
         var anterior = _sesion;
-        _sesion = Guid.NewGuid().ToString();
+        _historial = Historial.Nuevo();
+        _sesion = _historial.Sesion;
+        _historial.Guardar();
         _hilo.Children.Clear();
         Bienvenida();
         await _agente.OlvidarAsync(anterior).ConfigureAwait(true);
@@ -525,11 +577,35 @@ internal sealed class VistaChat : UserControl
         }
     }
 
-    private Border Escribir(string quien, string texto, Brush fondo, bool aviso = false)
+    /// <summary>
+    ///   Clic derecho › Copiar. El texto del panel no se puede seleccionar, y sin
+    ///   esto una cifra o una ruta había que volver a teclearla.
+    /// </summary>
+    private static ContextMenu MenuCopiar(TextBlock cuerpo)
     {
+        var menu = MenuPlano.Crear();
+        menu.Items.Add(MenuPlano.Opcion("Copiar", () =>
+        {
+            try
+            {
+                System.Windows.Clipboard.SetText(cuerpo.Tag as string ?? cuerpo.Text ?? "");
+            }
+            catch (Exception ex)
+            {
+                // El portapapeles puede estar tomado por otro programa un instante.
+                Logger.Warn($"No se pudo copiar: {ex.Message}");
+            }
+        }));
+        return menu;
+    }
+
+    private Border Escribir(string quien, string texto, Brush fondo, bool aviso = false, DateTime? hora = null)
+    {
+        var cuando = hora ?? DateTime.Now;
+        var formato = cuando.Date == DateTime.Today ? "HH:mm" : "dd/MM HH:mm";
         var cabecera = new TextBlock
         {
-            Text = $"{quien} · {DateTime.Now.ToString("HH:mm", CultureInfo.CurrentCulture)}",
+            Text = $"{quien} · {cuando.ToString(formato, CultureInfo.CurrentCulture)}",
             Foreground = Paleta.TextoTenue,
             FontSize = 10,
             Margin = new Thickness(0, 0, 0, 3),
@@ -540,6 +616,8 @@ internal sealed class VistaChat : UserControl
             TextWrapping = TextWrapping.Wrap,
             FontSize = 12,
             LineHeight = 17,
+            // El texto limpio, para copiarlo sin reconstruirlo desde los enlaces.
+            Tag = texto,
         };
         ConEnlaces(cuerpo, texto);
 
@@ -564,6 +642,7 @@ internal sealed class VistaChat : UserControl
             CornerRadius = new CornerRadius(0, Paleta.Redondeo, Paleta.Redondeo, 0),
             Padding = new Thickness(9, 7, 9, 8),
             Child = pila,
+            ContextMenu = MenuCopiar(cuerpo),
         };
 
         var fila2 = new Grid { Margin = new Thickness(0, 0, 0, 6) };
