@@ -58,32 +58,46 @@ internal static class ImportarMalla
 
         var materiales = modelo.Colores.Select(c => MaterialDe(doc, c)).ToList();
         var tolerancia = doc.Application.ShortCurveTolerance;
-        var constructor = new TessellatedShapeBuilder
-        {
-            Target = TessellatedShapeBuilderTarget.AnyGeometry,
-            Fallback = TessellatedShapeBuilderFallback.Mesh,
-        };
-        constructor.OpenConnectedFaceSet(false);
+        // Un constructor por color. Una malla de IA no cierra un sólido, así que sale
+        // como Mesh, y una Mesh de Revit lleva UN solo material. Con un constructor,
+        // aunque se abran conjuntos de caras distintos, Revit junta las mallas en una
+        // y la pieza entera toma el color de su primera cara (visto: patas rojas).
+        var geometria = new List<GeometryObject>();
         var caras = 0;
-        foreach (var t in tris)
+        foreach (var grupo in tris.GroupBy(t => Math.Max(0, Math.Min(t.Color, materiales.Count - 1))))
         {
-            XYZ a = AFt(t.A), b = AFt(t.B), c = AFt(t.C);
-            // Revit rechaza aristas por debajo de su tolerancia (unos 0.8 mm).
-            if (a.DistanceTo(b) < tolerancia || b.DistanceTo(c) < tolerancia || a.DistanceTo(c) < tolerancia)
+            var material = materiales[grupo.Key];
+            var constructor = new TessellatedShapeBuilder
+            {
+                Target = TessellatedShapeBuilderTarget.AnyGeometry,
+                Fallback = TessellatedShapeBuilderFallback.Mesh,
+            };
+            constructor.OpenConnectedFaceSet(false);
+            var enGrupo = 0;
+            foreach (var t in grupo)
+            {
+                XYZ a = AFt(t.A), b = AFt(t.B), c = AFt(t.C);
+                // Revit rechaza aristas por debajo de su tolerancia (unos 0.8 mm).
+                if (a.DistanceTo(b) < tolerancia || b.DistanceTo(c) < tolerancia || a.DistanceTo(c) < tolerancia)
+                {
+                    continue;
+                }
+                constructor.AddFace(new TessellatedFace(new List<XYZ> { a, b, c }, material));
+                enGrupo++;
+            }
+            constructor.CloseConnectedFaceSet();
+            if (enGrupo == 0)
             {
                 continue;
             }
-            var material = materiales[Math.Max(0, Math.Min(t.Color, materiales.Count - 1))];
-            constructor.AddFace(new TessellatedFace(new List<XYZ> { a, b, c }, material));
-            caras++;
+            constructor.Build();
+            geometria.AddRange(constructor.GetBuildResult().GetGeometricalObjects());
+            caras += enGrupo;
         }
-        constructor.CloseConnectedFaceSet();
         if (caras == 0)
         {
             throw new InvalidOperationException("La pieza es demasiado pequeña para Revit con esa altura.");
         }
-        constructor.Build();
-        var geometria = constructor.GetBuildResult().GetGeometricalObjects();
 
         var categoria = Categoria(doc);
         var tipo = DirectShapeType.Create(doc, NombreLibre(doc, nombre), categoria);

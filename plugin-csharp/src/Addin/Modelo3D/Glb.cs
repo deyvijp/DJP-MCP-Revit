@@ -188,15 +188,32 @@ internal static class Glb
                 }
             }
         }
+        // Colores casi iguales se funden: dos rojos del mismo tapizado partirían la
+        // pieza en regiones con un borde ruidoso que Revit dibuja como aristas.
+        var fundidos = new List<(double R, double G, double B)>();
+        var destino = new int[centros.Count];
+        for (var j = 0; j < centros.Count; j++)
+        {
+            var igual = fundidos.FindIndex(f => Math.Sqrt(Dist(f, centros[j])) < Fusion);
+            if (igual < 0)
+            {
+                fundidos.Add(centros[j]);
+                igual = fundidos.Count - 1;
+            }
+            destino[j] = igual;
+        }
         for (var i = 0; i < modelo.Triangulos.Count; i++)
         {
-            modelo.Triangulos[i].Color = Cercano(colores[i], centros);
+            modelo.Triangulos[i].Color = destino[Cercano(colores[i], centros)];
         }
-        foreach (var c in centros)
+        foreach (var c in fundidos)
         {
             modelo.Colores.Add((AByte(c.R), AByte(c.G), AByte(c.B)));
         }
     }
+
+    /// <summary>Distancia RGB (0-1) por debajo de la cual dos colores de la paleta son el mismo.</summary>
+    private const double Fusion = 0.12;
 
     private static double Dist((double R, double G, double B) a, (double R, double G, double B) b) =>
         (a.R - b.R) * (a.R - b.R) + (a.G - b.G) * (a.G - b.G) + (a.B - b.B) * (a.B - b.B);
