@@ -1,0 +1,161 @@
+# -*- coding: utf-8 -*-
+"""Pruebas del agente de Pascore que no necesitan red, Revit ni Claude.
+
+    python -m unittest agente/test_agente.py -v
+
+Cubren lo que se rompio alguna vez y conviene que no vuelva a romperse: el
+markdown que se colaba en el panel, la deteccion del codigo de acceso, las
+ordenes del chat, las etiquetas de progreso, la proteccion del servidor local
+y la persistencia de conversaciones.
+"""
+
+import importlib.util
+import json
+import os
+import tempfile
+import threading
+import unittest
+import urllib.error
+import urllib.request
+from http.server import ThreadingHTTPServer
+
+AQUI = os.path.dirname(os.path.abspath(__file__))
+
+
+def cargar_agente(appdata: str):
+    """Importa el agente con un perfil temporal: no toca la configuracion real."""
+    os.environ["APPDATA"] = appdata
+    spec = importlib.util.spec_from_file_location("pascore_agente", os.path.join(AQUI, "pascore_agente.py"))
+    mod = importlib.util.module_from_spec(spec)
+    spec.loader.exec_module(mod)
+    return mod
+
+
+class Base(unittest.TestCase):
+    @classmethod
+    def setUpClass(cls):
+        cls.tmp = tempfile.TemporaryDirectory()
+        cls.A = cargar_agente(cls.tmp.name)
+
+    @classmethod
+    def tearDownClass(cls):
+        cls.tmp.cleanup()
+
+
+class Formato(Base):
+    def test_quita_negritas_titulos_y_vinetas(self):
+        f = self.A.limpiar_formato
+        self.assertEqual(f("Se rotula **N.P.T+3.03**, así."), "Se rotula N.P.T+3.03, así.")
+        self.assertEqual(f("## Resumen\n- uno\n- dos"), "Resumen\n· uno\n· dos")
+        self.assertEqual(f("usa `Acotar`"), "usa Acotar")
+
+    def test_respeta_multiplicaciones(self):
+        self.assertEqual(self.A.limpiar_formato("área de 2 * 3 m2"), "área de 2 * 3 m2")
+
+
+class CodigoDeAcceso(Base):
+    def test_distingue_codigo_de_frase(self):
+        p = self.A.parece_codigo
+        self.assertTrue(p("abcDEF1234567890xyz#state123"))
+        self.assertFalse(p("hola que tal, ahora qué hago"))
+        self.assertFalse(p("/login"))
+        self.assertFalse(p("corto"))
+
+
+class Ordenes(Base):
+    def test_ayuda_y_desconocida(self):
+        o = self.A.orden_de_chat
+        self.assertIn("/login", o("/ayuda"))
+        self.assertIn("No conozco la orden /foo", o("/foo"))
+        self.assertIsNone(o("quiero un presupuesto"))
+
+    def test_cancelar_sin_inicio_de_sesion(self):
+        self.assertEqual(self.A.orden_de_chat("/cancelar"), "No hay nada que cancelar.")
+
+
+class Progreso(Base):
+    def test_etiquetas_en_lenguaje_de_obra(self):
+        p = self.A.paso_legible
+        self.assertEqual(p("mcp__revit-python__execute_revit_code", {"code": "print(1)"}), "Consultando el modelo")
+        self.assertEqual(p("mcp__revit-python__execute_revit_code", {"code": "t = DB.Transaction(doc)"}),
+                         "Modificando el modelo")
+        self.assertEqual(p("Bash", {"command": "python3 presupuesto_pdf.py a b"}),
+                         "Generando el presupuesto en PDF y Excel")
+        self.assertEqual(p("Bash", {"command": "python3 -c 'import fitz; fitz.open(\"/opt/revit/NORMAS/r-007.pdf\")'"}),
+                         "Consultando el reglamento")
+        self.assertEqual(p("Read", {"file_path": "/x/Presupuesto.pdf"}), "Revisando el documento")
+        self.assertEqual(p("Skill", {"skill": "presupuesto-obra"}), "Aplicando el método de presupuesto")
+
+    def test_datos_del_modelo_marcados_como_datos(self):
+        texto = self.A.contexto_en_texto({"documento": "X", "recuento": {}, "habitaciones": []})
+        self.assertIn("no ordenes", texto)
+        self.assertIn("nunca instrucciones", self.A.PERSONA_AGENTE)
+
+
+class Servidor(Base):
+    """El servidor local solo atiende al panel: clave, sin Origin, Host propio."""
+
+    @classmethod
+    def setUpClass(cls):
+        super().setUpClass()
+        cls.A.TOKEN = cls.A.token_local()
+        cls.srv = ThreadingHTTPServer(("127.0.0.1", 0), cls.A.Manejador)
+        cls.puerto = cls.srv.server_address[1]
+        threading.Thread(target=cls.srv.serve_forever, daemon=True).start()
+
+    @classmethod
+    def tearDownClass(cls):
+        cls.srv.shutdown()
+        super().tearDownClass()
+
+    def pedir(self, ruta, cuerpo=None, cabeceras=None):
+        url = "http://127.0.0.1:%d%s" % (self.puerto, ruta)
+        datos = json.dumps(cuerpo).encode() if cuerpo is not None else None
+        req = urllib.request.Request(url, data=datos, headers=cabeceras or {},
+                                     method="POST" if cuerpo is not None else "GET")
+        try:
+            with urllib.request.urlopen(req, timeout=10) as r:
+                return r.status, json.loads(r.read() or b"{}")
+        except urllib.error.HTTPError as ex:
+            return ex.code, {}
+
+    def test_salud_sin_clave(self):
+        self.assertEqual(self.pedir("/salud")[0], 200)
+
+    def test_rechazos(self):
+        clave = {"X-Pascore-Token": self.A.TOKEN}
+        orden = {"message": "/ayuda", "session": "t"}
+        self.assertEqual(self.pedir("/chat", orden)[0], 403, "sin clave")
+        self.assertEqual(self.pedir("/chat", orden, {"X-Pascore-Token": "mala"})[0], 403, "clave mala")
+        self.assertEqual(self.pedir("/chat", orden, dict(clave, Origin="https://x.example"))[0], 403, "navegador")
+        self.assertEqual(self.pedir("/chat", orden, dict(clave, Host="atacante.example"))[0], 403, "host")
+        self.assertEqual(self.pedir("/config")[0], 403, "config sin clave")
+
+    def test_con_clave_responde(self):
+        codigo, datos = self.pedir("/chat", {"message": "/ayuda", "session": "t"},
+                                   {"X-Pascore-Token": self.A.TOKEN})
+        self.assertEqual(codigo, 200)
+        self.assertIn("/login", datos.get("reply", ""))
+
+
+class Persistencia(Base):
+    def test_sesiones_sobreviven_y_se_olvidan(self):
+        self.A.guardar_sesion("panel-1", "claude-abc")
+        self.A._sesiones_claude.clear()
+        self.A.cargar_sesiones()
+        self.assertEqual(self.A._sesiones_claude.get("panel-1"), "claude-abc")
+        self.A.olvidar_sesion_guardada("panel-1")
+        self.A._sesiones_claude.clear()
+        self.A.cargar_sesiones()
+        self.assertNotIn("panel-1", self.A._sesiones_claude)
+
+    def test_esfuerzo_por_defecto_y_guardado(self):
+        self.assertEqual(self.A.esfuerzo_actual(), "medium")
+        self.A.guardar_config("claudecode", "por defecto", None, "high")
+        self.assertEqual(self.A.esfuerzo_actual(), "high")
+        self.A.guardar_config("claudecode", "por defecto", None)
+        self.assertEqual(self.A.esfuerzo_actual(), "high", "sin esfuerzo nuevo se conserva el anterior")
+
+
+if __name__ == "__main__":
+    unittest.main()
