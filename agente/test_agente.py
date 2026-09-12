@@ -146,6 +146,22 @@ class Servidor(Base):
         self.assertIn("/login", datos.get("reply", ""))
 
 
+class LimiteDeSesiones(Base):
+    def test_cierra_las_menos_usadas(self):
+        class Falsa:
+            def __init__(self, usada):
+                self.usada = usada
+        A = self.A
+        A._vivas.clear()
+        for i, t in enumerate([10, 50, 30, 40]):
+            A._vivas["c%d" % i] = Falsa(t)
+        fuera = A._sobrantes("c0")          # c0 es la actual aunque sea la mas vieja
+        self.assertEqual(len(A._vivas), A.MAX_VIVAS)
+        self.assertIn("c0", A._vivas)
+        self.assertEqual([f.usada for f in fuera], [30], "se va la menos usada que no es la actual")
+        A._vivas.clear()
+
+
 class Persistencia(Base):
     def test_sesiones_sobreviven_y_se_olvidan(self):
         self.A.guardar_sesion("panel-1", "claude-abc")

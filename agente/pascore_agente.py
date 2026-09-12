@@ -35,7 +35,7 @@ import urllib.error
 import urllib.request
 from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 
-VERSION = "PascoreAgente/1.9"
+VERSION = "PascoreAgente/1.10"
 PUERTO = int(os.environ.get("PASCORE_PUERTO", "8765"))
 
 # Catalogo que ve el usuario en el desplegable de Revit. El campo "modelos" es
@@ -1469,7 +1469,13 @@ def orden_de_chat(mensaje: str) -> str | None:
 # retomando la misma conversacion, asi que no se pierde el contexto.
 # --------------------------------------------------------------------------
 
-INACTIVIDAD_S = int(os.environ.get("PASCORE_INACTIVIDAD_S", str(30 * 60)))
+INACTIVIDAD_S = int(os.environ.get("PASCORE_INACTIVIDAD_S", str(15 * 60)))
+
+# Cada conversacion viva arrastra un Claude Code y sus dos servidores de Revit.
+# Con varias abiertas en un equipo de oficina la memoria se acumulaba (se vieron
+# cuatro a la vez en pruebas). Pasado el limite se cierra la usada hace mas
+# tiempo; su contexto se retoma igual con --resume en el siguiente mensaje.
+MAX_VIVAS = int(os.environ.get("PASCORE_MAX_VIVAS", "3"))
 
 # Esfuerzo de razonamiento del agente. Una pregunta de chat no necesita el
 # maximo: se midio un turno de seis minutos sin herramientas en marcha. Vacio =
@@ -1708,8 +1714,20 @@ def obtener_viva(sesion: str, modelo: str) -> SesionViva:
     v = tomada or SesionViva(modelo, reanudar)
     with _vivas_candado:
         _vivas[sesion] = v
+        sobrantes = _sobrantes(sesion)
+    for vieja in sobrantes:
+        vieja.cerrar()
     threading.Thread(target=_preparar_reserva, args=(modelo,), daemon=True).start()
     return v
+
+
+def _sobrantes(actual: str) -> list:
+    """Saca de _vivas las menos usadas por encima de MAX_VIVAS (con el candado puesto)."""
+    if len(_vivas) <= MAX_VIVAS:
+        return []
+    otras = sorted((k for k in _vivas if k != actual), key=lambda k: _vivas[k].usada)
+    fuera = otras[:len(_vivas) - MAX_VIVAS]
+    return [_vivas.pop(k) for k in fuera]
 
 
 def detener_sesion(sesion: str) -> bool:
