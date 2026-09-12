@@ -1142,6 +1142,7 @@ cantidades.py vuelca cantidades dentro de Revit; presupuesto.py y presupuesto_pd
 REGLAS DE OPERACIÓN EN REVIT
 Dentro de Revit el documento activo cambia cuando el usuario cambia de ventana: resuelve siempre el documento por su título antes de trabajar.
 Cada llamada a Revit tiene un límite de 60 s: trocea los trabajos largos.
+Si una llamada a Revit agota el tiempo pero el estado de Revit dice que está activo, casi siempre es que el usuario tiene un comando en curso (Alinear, Mover, un boceto) o un diálogo abierto, y mientras tanto Revit no atiende nada de fuera. No reintentes: dile en una frase que pulse Esc dos veces o cierre el diálogo, y que en cuanto lo haga sigues.
 En IronPython nunca leas el .Name de un tipo de familia (sym.Name, Element.Name.GetValue o __get__): falla, y en Revit 2025 cerró Revit cuatro veces; el usuario pierde lo que no haya guardado. El nombre del tipo, con get_Parameter(DB.BuiltInParameter.SYMBOL_NAME_PARAM).AsString(); el de la familia, con Family.Name. No uses try/except para saltarte errores elemento a elemento: si algo falla más de una vez, para el recorrido y dilo. Para buscar ejemplares filtra por categoría con OfCategory, que es más rápido. Si una revisión previa te rechaza el código, reescríbelo como te indica; no busques cómo esquivarla.
 En el código que corre dentro de Revit (IronPython), los textos con tilde o ñ se construyen con unichr; el JSON que sale de ahí, solo ASCII.
 Para imágenes y PDF fuera de Revit usa /usr/bin/python3, que tiene las librerías.

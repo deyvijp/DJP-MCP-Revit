@@ -516,6 +516,14 @@ internal sealed class VistaChat : UserControl
             }
             var paso = string.IsNullOrWhiteSpace(p.Paso) ? "Pensando" : p.Paso!;
             var linea = p.Segundos >= 5 ? $"{paso}…  ({FormatoTiempo(p.Segundos)})" : $"{paso}…";
+            // Con un comando activo (Alinear, Mover…) o un diálogo abierto, Revit
+            // no atiende al asistente y la consulta se queda en cola sin avisar:
+            // visto con Alinear, un minuto largo en «Consultando el modelo».
+            if (paso.IndexOf("modelo", StringComparison.OrdinalIgnoreCase) >= 0 && p.Segundos >= 30)
+            {
+                linea += "\n· Si Revit tiene un comando activo (Alinear, Mover…) o un diálogo abierto, " +
+                         "pulsa Esc: mientras tanto no puede atender al asistente.";
+            }
             // Solo se baja al final si el usuario ya estaba ahí: si subió a leer
             // algo, el sondeo no puede arrancarlo de donde está cada segundo y medio.
             var alFinal = _scroll.VerticalOffset >= _scroll.ScrollableHeight - 48;
