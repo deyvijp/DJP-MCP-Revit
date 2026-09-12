@@ -239,6 +239,15 @@ class Guardia(Base):
         self.assertIsNotNone(g("print(sym.Name)"))
         self.assertIsNotNone(g("t = d.GetElement(e.GetTypeId()).Name"))
 
+    def test_bloquea_guiones_propios_cuando_hay_modulo(self):
+        g = self.A.codigo_peligroso
+        self.assertIn("vistas3d", g("v = DB.View3D.CreateIsometric(doc, tipo)\nv.SetSectionBox(caja)") or "")
+        self.assertIn("exportar", g("opts = DB.ImageExportOptions()\ndoc.ExportImage(opts)") or "")
+        self.assertIn("tablas", g("s = DB.ViewSchedule.CreateSchedule(doc, cat)") or "")
+        self.assertIsNone(g("import vistas3d\nv = vistas3d.habitacion_3d(doc, DB, h)"))
+        self.assertIsNone(g("import exportar\nexportar.vista_en_blanco(doc, DB, v, ruta)"))
+        self.assertIsNone(g("import tablas\ns = DB.ViewSchedule.CreateSchedule(doc, cat)\ntablas.ajustar_anchos(doc, DB, s)"))
+
     def test_deja_pasar_lo_seguro(self):
         g = self.A.codigo_peligroso
         # Probado en Revit 2025 sobre los 211 ejemplares sin cerrarse.

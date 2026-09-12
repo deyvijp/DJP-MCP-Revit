@@ -1429,13 +1429,41 @@ AVISO = ("Bloqueado por seguridad: leer desde IronPython el .Name de un tipo de 
          "error elemento a elemento: si algo falla mas de una vez, para y dilo.")
 
 
+# Metodos del estudio que el asistente tiende a reescribir por su cuenta: si el
+# codigo hace la tarea a mano sin importar el modulo, se rechaza y se le dice
+# cual usar. Visto: dos vistas 3D "Pascore <habitacion> 3D" con guion propio,
+# exportaciones repetidas y siete minutos, teniendo vistas3d.habitacion_3d.
+METODOS = [
+    (re.compile(r"CreateIsometric|CreatePerspective|SetSectionBox"), "vistas3d",
+     "Para una vista 3D de una habitacion no escribas el guion: import vistas3d (sys.path.append de "
+     "engine) y llama a vistas3d.habitacion_3d(doc, DB, habitacion) dentro de una transaccion; nombra "
+     "la vista como la nombra el modulo."),
+    (re.compile(r"ImageExportOptions|ExportImage\("), "exportar",
+     "Para exportar una vista a imagen usa exportar.vista_en_blanco(doc, DB, vista, ruta_sin_extension, "
+     "pixeles) (import exportar desde engine): pone el lienzo en blanco y elige el estilo; no montes "
+     "ImageExportOptions a mano ni exportes variantes."),
+    (re.compile(r"ViewSchedule\.Create(Schedule|MaterialTakeoff)|ScheduleSheetInstance\.Create"), "tablas",
+     "Despues de crear o colocar una tabla llama a tablas.ajustar_anchos(doc, DB, tabla) (o "
+     "ajustar_todas_en_lamina) en la misma transaccion: importa tablas desde engine."),
+]
+
+
+def metodo_saltado(codigo):
+    """El aviso si el codigo hace a mano algo que tiene modulo en el motor; None si no."""
+    codigo = codigo or ""
+    for patron, modulo, aviso in METODOS:
+        if patron.search(codigo) and not re.search(r"\b%s\b" % modulo, codigo):
+            return "Bloqueado por metodo del estudio: " + aviso
+    return None
+
+
 def codigo_peligroso(codigo):
-    """El aviso para el asistente si el codigo lleva una lectura peligrosa; None si no."""
+    """El aviso para el asistente si el codigo lleva una lectura peligrosa o salta un metodo; None si no."""
     codigo = codigo or ""
     for patron in PELIGROSOS:
         if patron.search(codigo):
             return AVISO
-    return None
+    return metodo_saltado(codigo)
 
 
 if __name__ == "__main__":
