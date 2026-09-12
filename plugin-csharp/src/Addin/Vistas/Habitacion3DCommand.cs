@@ -1,5 +1,6 @@
 using System;
 using System.Collections.Generic;
+using System.IO;
 using System.Linq;
 using Autodesk.Revit.Attributes;
 using Autodesk.Revit.DB;
@@ -31,6 +32,14 @@ public sealed class Habitacion3DCommand : IExternalCommand
     ///   de muñecas). Si no, tapan la habitación y solo se ve su cara exterior.
     /// </summary>
     private const double CorteCercanoM = 0.03;
+
+    /// <summary>
+    ///   Plantilla de vista que lleva las sombras proyectadas y ambientales. La API
+    ///   no las enciende (ni propiedad, ni parámetro escribible, ni PostCommand:
+    ///   ID_IMAGE_SHADOW_ON es interno y Revit lo rechaza); viajan en esta
+    ///   plantilla, hecha a mano una vez y distribuida en recursos\.
+    /// </summary>
+    internal const string PlantillaNombre = "Pascore Presentación 3D";
 
     /// <summary>Nombre del estilo &lt;Líneas medias&gt; en los idiomas de Revit; la API no tiene categoría fija.</summary>
     private static readonly string[] SiluetaNombres =
@@ -77,13 +86,16 @@ public sealed class Habitacion3DCommand : IExternalCommand
             return Result.Failed;
         }
 
+        // Fuera de la transacción: puede abrir el archivo de estándares y copiarla.
+        var plantilla = AsegurarPlantilla(commandData.Application.Application, doc);
+
         View3D? ultima = null;
         using (var tx = new Transaction(doc, "Pascore: 3D habitación"))
         {
             tx.Start();
             foreach (var habitacion in habitaciones)
             {
-                ultima = Crear(doc, habitacion, tipo3d.Id) ?? ultima;
+                ultima = Crear(doc, habitacion, tipo3d.Id, plantilla?.Id) ?? ultima;
             }
             tx.Commit();
         }
@@ -96,7 +108,7 @@ public sealed class Habitacion3DCommand : IExternalCommand
     }
 
     /// <summary>La vista 3D de una habitación. Devuelve null si la habitación no tiene caja.</summary>
-    public static View3D? Crear(Document doc, Room habitacion, ElementId tipo3d)
+    public static View3D? Crear(Document doc, Room habitacion, ElementId tipo3d, ElementId? plantilla = null)
     {
         var caja = habitacion.get_BoundingBox(null);
         if (habitacion.Area <= 0 || caja is null)
@@ -206,7 +218,78 @@ public sealed class Habitacion3DCommand : IExternalCommand
                 // Algunas plantillas no exponen la categoría; se deja visible.
             }
         }
+        if (plantilla is not null)
+        {
+            vista.ViewTemplateId = plantilla;
+        }
         return vista;
+    }
+
+    internal static View3D? PlantillaEn(Document doc) =>
+        new FilteredElementCollector(doc).OfClass(typeof(View3D)).Cast<View3D>()
+            .FirstOrDefault(v => v.IsTemplate && v.Name == PlantillaNombre);
+
+    /// <summary>
+    ///   La plantilla de presentación del proyecto; si no la tiene, la copia del
+    ///   archivo de estándares que viaja con el complemento (recursos\). Llamar
+    ///   fuera de una transacción. Null si no hay archivo: la vista sale sin sombras.
+    /// </summary>
+    internal static View3D? AsegurarPlantilla(Autodesk.Revit.ApplicationServices.Application app, Document doc)
+    {
+        var existente = PlantillaEn(doc);
+        if (existente is not null)
+        {
+            return existente;
+        }
+        foreach (var ruta in ArchivosEstandar(app))
+        {
+            Document? origen = null;
+            try
+            {
+                origen = app.OpenDocumentFile(ruta);
+                var tpl = PlantillaEn(origen);
+                if (tpl is null)
+                {
+                    continue;
+                }
+                using (var tx = new Transaction(doc, "Pascore: plantilla de presentación 3D"))
+                {
+                    tx.Start();
+                    ElementTransformUtils.CopyElements(origen, new List<ElementId> { tpl.Id }, doc,
+                        Transform.Identity, new CopyPasteOptions());
+                    tx.Commit();
+                }
+                return PlantillaEn(doc);
+            }
+            catch (Exception ex)
+            {
+                Logger.Warn($"3D habitación: no se pudo traer la plantilla de {ruta}: {ex.Message}");
+            }
+            finally
+            {
+                origen?.Close(false);
+            }
+        }
+        Logger.Warn("3D habitación: sin plantilla de presentación; la vista sale sin sombras.");
+        return null;
+    }
+
+    /// <summary>Archivos de estándares del año de Revit o anteriores (Revit abre los antiguos).</summary>
+    private static IEnumerable<string> ArchivosEstandar(Autodesk.Revit.ApplicationServices.Application app)
+    {
+        var carpeta = Path.Combine(Path.GetDirectoryName(typeof(Habitacion3DCommand).Assembly.Location) ?? "", "recursos");
+        if (!int.TryParse(app.VersionNumber, out var anio))
+        {
+            yield break;
+        }
+        for (var y = anio; y >= 2024; y--)
+        {
+            var ruta = Path.Combine(carpeta, $"Pascore_Presentacion_3D_{y}.rvt");
+            if (File.Exists(ruta))
+            {
+                yield return ruta;
+            }
+        }
     }
 
     /// <summary>Estilo &lt;Líneas medias&gt;; si no aparece, el de sistema más cercano a grosor 3.</summary>

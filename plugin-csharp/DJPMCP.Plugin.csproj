@@ -90,12 +90,16 @@
       <DjpAgenteFiles Include="$(MSBuildProjectDirectory)/../agente/pascore_agente.py" />
       <!-- El conocimiento del estudio viaja con el agente: es lo que el cliente paga. -->
       <DjpConocimiento Include="$(MSBuildProjectDirectory)/../agente/conocimiento/*.md" />
+      <!-- Estándares de Revit (plantilla de presentación 3D con sombras): la API no
+           enciende las sombras, así que viajan en un .rvt hecho a mano una vez. -->
+      <DjpRecursos Include="$(MSBuildProjectDirectory)/recursos/*.rvt" />
     </ItemGroup>
     <RemoveDir Directories="$(DjpDistDir)" Condition="Exists('$(DjpDistDir)')" />
     <MakeDir Directories="$(DjpDistDir)" />
     <Copy SourceFiles="@(DjpPackageFiles)" DestinationFolder="$(DjpDistDir)" SkipUnchangedFiles="true" />
     <Copy SourceFiles="@(DjpAgenteFiles)" DestinationFolder="$(DjpDistDir)/agente" SkipUnchangedFiles="false" />
     <Copy SourceFiles="@(DjpConocimiento)" DestinationFolder="$(DjpDistDir)/agente/conocimiento" SkipUnchangedFiles="false" />
+    <Copy SourceFiles="@(DjpRecursos)" DestinationFolder="$(DjpDistDir)/recursos" SkipUnchangedFiles="false" />
     <Message Importance="high" Text="Pascore packaged to $(DjpDistDir)" />
   </Target>
 
@@ -110,11 +114,13 @@
       <DjpDeployFiles Include="$(DjpDistDir)/*" />
       <DjpDeployAgente Include="$(DjpDistDir)/agente/*" />
       <DjpDeployConocimiento Include="$(DjpDistDir)/agente/conocimiento/*" />
+      <DjpDeployRecursos Include="$(DjpDistDir)/recursos/*" />
     </ItemGroup>
     <MakeDir Directories="$(DjpUserAddinsDir)" />
     <Copy SourceFiles="@(DjpDeployFiles)" DestinationFolder="$(DjpUserAddinsDir)" SkipUnchangedFiles="false" />
     <Copy SourceFiles="@(DjpDeployAgente)" DestinationFolder="$(DjpUserAddinsDir)\agente" SkipUnchangedFiles="false" />
     <Copy SourceFiles="@(DjpDeployConocimiento)" DestinationFolder="$(DjpUserAddinsDir)\agente\conocimiento" SkipUnchangedFiles="false" />
+    <Copy SourceFiles="@(DjpDeployRecursos)" DestinationFolder="$(DjpUserAddinsDir)\recursos" SkipUnchangedFiles="false" />
     <Message Importance="high" Text="Pascore deployed to $(DjpUserAddinsDir)" />
   </Target>
 </Project>
