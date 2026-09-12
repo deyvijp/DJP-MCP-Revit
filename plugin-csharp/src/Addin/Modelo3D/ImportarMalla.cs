@@ -122,6 +122,40 @@ internal static class ImportarMalla
         return base_ + " " + Guid.NewGuid().ToString("N").Substring(0, 6);
     }
 
+    private static AppearanceAssetElement? _base;
+
+    /// <summary>
+    ///   Apariencia de partida: de tipo genérico (tiene generic_diffuse) y sin
+    ///   textura conectada a ese color. Si se copia una con textura, o una de
+    ///   madera o cerámica, el color nuevo se ignora en Realista y todas las
+    ///   piezas salen del mismo tono (visto: patas de madera oscura en rojo).
+    /// </summary>
+    private static AppearanceAssetElement? BaseGenerica(Document doc)
+    {
+        if (_base is { IsValidObject: true } && _base.Document.Equals(doc))
+        {
+            return _base;
+        }
+        _base = null;
+        foreach (var candidata in new FilteredElementCollector(doc).OfClass(typeof(AppearanceAssetElement))
+                     .Cast<AppearanceAssetElement>())
+        {
+            try
+            {
+                if (candidata.GetRenderingAsset()?.FindByName("generic_diffuse") is { NumberOfConnectedProperties: 0 })
+                {
+                    _base = candidata;
+                    break;
+                }
+            }
+            catch (Exception)
+            {
+                // Apariencia ilegible: se prueba la siguiente.
+            }
+        }
+        return _base;
+    }
+
     /// <summary>Material «Pascore IA RRGGBB»: color para sombreado y apariencia para Realista.</summary>
     private static ElementId MaterialDe(Document doc, (byte R, byte G, byte B) c)
     {
@@ -138,10 +172,7 @@ internal static class ImportarMalla
         material.UseRenderAppearanceForShading = false;
         try
         {
-            var base_ = new FilteredElementCollector(doc).OfClass(typeof(AppearanceAssetElement))
-                .Cast<AppearanceAssetElement>()
-                .OrderByDescending(a => a.Name.IndexOf("Generic", StringComparison.OrdinalIgnoreCase) >= 0)
-                .FirstOrDefault();
+            var base_ = BaseGenerica(doc);
             if (base_ is not null)
             {
                 var copia = base_.Duplicate(nombre);
