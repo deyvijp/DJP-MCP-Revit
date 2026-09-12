@@ -20,33 +20,36 @@ namespace DJPMCP.Plugin.Addin.Chat;
 /// </summary>
 internal static class BotonPlano
 {
-    private static ControlTemplate? _plantilla;
+    // Una plantilla por radio: los chips van redondos y los botones, apenas.
+    private static readonly System.Collections.Generic.Dictionary<double, ControlTemplate> _plantillas = new();
 
-    public static void Aplicar(Button boton)
+    public static void Aplicar(Button boton) => Aplicar(boton, Paleta.Redondeo);
+
+    public static void Aplicar(Button boton, double radio)
     {
-        boton.Template = Plantilla();
+        boton.Template = Plantilla(radio);
         boton.FocusVisualStyle = null;
         boton.Cursor = Cursors.Hand;
     }
 
-    private static ControlTemplate Plantilla()
+    private static ControlTemplate Plantilla(double radio)
     {
-        if (_plantilla is not null)
+        if (_plantillas.TryGetValue(radio, out var hecha))
         {
-            return _plantilla;
+            return hecha;
         }
 
         var borde = new FrameworkElementFactory(typeof(Border), "Borde");
         borde.SetValue(Border.BackgroundProperty, new TemplateBindingExtension(Control.BackgroundProperty));
         borde.SetValue(Border.BorderBrushProperty, new TemplateBindingExtension(Control.BorderBrushProperty));
         borde.SetValue(Border.BorderThicknessProperty, new TemplateBindingExtension(Control.BorderThicknessProperty));
-        borde.SetValue(Border.CornerRadiusProperty, new CornerRadius(Paleta.Redondeo));
+        borde.SetValue(Border.CornerRadiusProperty, new CornerRadius(radio));
         borde.SetValue(Border.SnapsToDevicePixelsProperty, true);
 
         var capa = new FrameworkElementFactory(typeof(Border), "Capa");
         capa.SetValue(Border.BackgroundProperty, Brushes.Black);
         capa.SetValue(UIElement.OpacityProperty, 0.0);
-        capa.SetValue(Border.CornerRadiusProperty, new CornerRadius(Paleta.Redondeo));
+        capa.SetValue(Border.CornerRadiusProperty, new CornerRadius(radio));
 
         var contenido = new FrameworkElementFactory(typeof(ContentPresenter));
         contenido.SetValue(FrameworkElement.HorizontalAlignmentProperty, HorizontalAlignment.Center);
@@ -71,7 +74,7 @@ internal static class BotonPlano
         plantilla.Triggers.Add(pulsado);
         plantilla.Triggers.Add(inactivo);
         plantilla.Seal();
-        _plantilla = plantilla;
+        _plantillas[radio] = plantilla;
         return plantilla;
     }
 }

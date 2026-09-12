@@ -41,6 +41,8 @@ public sealed class DjpApplication : IExternalApplication
                 application.RegisterDockablePane(
                     new DockablePaneId(PanelChat.Identificador), "Pascore", PanelChat.Instancia);
                 Logger.Info("Panel de chat registrado.");
+                // Los chips de contexto (vista, nivel, selección) se leen en Idling.
+                application.Idling += ContextoRevit.AlReposar;
             }
             catch (Exception ex)
             {

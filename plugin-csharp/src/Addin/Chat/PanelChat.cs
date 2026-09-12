@@ -18,6 +18,7 @@ using TextBox = System.Windows.Controls.TextBox;
 using ContextMenu = System.Windows.Controls.ContextMenu;
 using Image = System.Windows.Controls.Image;
 using Doc = System.Windows.Documents;
+using Visibility = System.Windows.Visibility;
 
 namespace DJPMCP.Plugin.Addin.Chat;
 
@@ -57,14 +58,24 @@ internal sealed class PanelChat : IDockablePaneProvider
     public void Despertar() => _vista.ComprobarAgente();
 }
 
-/// <summary>La cara visible del panel: conversación, caja de texto y estado del agente.</summary>
+/// <summary>
+///   Pascore Chat: título, pestañas Chat / Acciones / Historial, chips con el
+///   contexto activo de Revit, la conversación y la caja de escribir.
+/// </summary>
 internal sealed class VistaChat : UserControl
 {
-    private readonly StackPanel _hilo = new() { Margin = new Thickness(10, 10, 10, 10) };
+    private readonly StackPanel _hilo = new() { Margin = new Thickness(12, 10, 12, 10) };
     private readonly ScrollViewer _scroll;
     private readonly TextBox _entrada;
-    private readonly Button _enviar;
+    private readonly TextBlock _marcaAgua;
+    private readonly Border _enviar;
+    private readonly TextBlock _iconoEnviar;
     private readonly TextBlock _estado;
+    private readonly WrapPanel _contexto = new();
+    private readonly Border _marcoContexto;
+    private readonly StackPanel _acciones = new() { Margin = new Thickness(12, 10, 12, 10) };
+    private readonly StackPanel _historialLista = new() { Margin = new Thickness(12, 10, 12, 10) };
+    private readonly Dictionary<string, (Button boton, Border subrayado, UIElement pagina)> _pestanas = new();
     private readonly AgenteCliente _agente = new();
     private Historial _historial = Historial.Cargar();
     private string _sesion;
@@ -72,7 +83,7 @@ internal sealed class VistaChat : UserControl
     // Adjuntos preparados para el próximo mensaje: se ven como etiquetas
     // encima de la caja de escribir.
     private readonly List<string> _adjuntos = new();
-    private readonly WrapPanel _etiquetas = new() { Margin = new Thickness(10, 8, 10, 0) };
+    private readonly WrapPanel _etiquetas = new() { Margin = new Thickness(12, 8, 12, 0) };
     private readonly TextBlock _avisoAdjunto;
 
     private bool _ocupado;
@@ -87,6 +98,25 @@ internal sealed class VistaChat : UserControl
     private const long TamanoMaximo = 25L * 1024 * 1024;
     private const int MaxAdjuntos = 8;
 
+    /// <summary>Accesos rápidos: rótulo, qué se manda y para qué sirve.</summary>
+    private static readonly (string rotulo, string peticion, string detalle)[] Rapidos =
+    {
+        ("Revisar modelo", "Revisa el modelo abierto y dime qué falta o qué está mal, por prioridad.",
+            "Auditoría del modelo abierto: qué falta, qué está mal y por dónde empezar."),
+        ("Explicar selección", "Explícame qué tengo seleccionado en Revit y qué conviene revisar de eso.",
+            "Qué es lo seleccionado, sus medidas y qué conviene revisar."),
+        ("Acotar planta", "Acota la planta activa como lo hace el estudio.",
+            "Cadenas de cotas exteriores en la planta activa, al estilo del estudio."),
+        ("Rotular espacios", "Rotula los espacios de la planta activa con nombre, área y N.P.T. como lo hace el estudio.",
+            "Nombre, área y N.P.T. de cada espacio, con la convención del estudio."),
+        ("Presupuesto", "Prepara el presupuesto de este modelo en PDF y Excel.",
+            "Cubicación y presupuesto en PDF y Excel, con los precios del estudio."),
+        ("Memoria descriptiva", "Redacta la memoria descriptiva de este proyecto para licencia.",
+            "Memoria descriptiva del proyecto, lista para la licencia."),
+        ("Juego de planos", "Monta el juego de planos de este modelo como lo entrega el estudio.",
+            "Láminas, vistas y cajetín como los entrega el estudio."),
+    };
+
     public VistaChat()
     {
         _sesion = _historial.Sesion;
@@ -95,90 +125,173 @@ internal sealed class VistaChat : UserControl
 
         var raiz = new Grid();
         raiz.RowDefinitions.Add(new RowDefinition { Height = GridLength.Auto });
+        raiz.RowDefinitions.Add(new RowDefinition { Height = GridLength.Auto });
         raiz.RowDefinitions.Add(new RowDefinition { Height = new GridLength(1, GridUnitType.Star) });
         raiz.RowDefinitions.Add(new RowDefinition { Height = GridLength.Auto });
 
-        // --- barra de estado ---
+        // --- título y estado ---
+        var titulo = new TextBlock
+        {
+            Text = "Pascore Chat",
+            Foreground = Paleta.Texto,
+            FontSize = 15,
+            FontWeight = FontWeights.SemiBold,
+        };
         _estado = new TextBlock
         {
             Text = "Comprobando el agente…",
             Foreground = Paleta.TextoTenue,
-            FontSize = 11,
+            FontSize = 10.5,
             TextWrapping = TextWrapping.Wrap,
+            Margin = new Thickness(0, 2, 0, 0),
         };
-        var rotulo = new TextBlock
-        {
-            Text = "ASISTENTE",
-            Foreground = Paleta.TextoTenue,
-            FontSize = 9,
-            FontWeight = FontWeights.SemiBold,
-            Margin = new Thickness(0, 0, 0, 3),
-        };
-        rotulo.SetValue(TextBlock.TextAlignmentProperty, TextAlignment.Left);
-        var pilaCabecera = new StackPanel { Margin = new Thickness(12, 7, 6, 7) };
-        pilaCabecera.Children.Add(rotulo);
-        pilaCabecera.Children.Add(_estado);
+        var pilaTitulo = new StackPanel { Margin = new Thickness(14, 10, 6, 6) };
+        pilaTitulo.Children.Add(titulo);
+        pilaTitulo.Children.Add(_estado);
 
-        var nueva = new Button
-        {
-            Content = "Nueva",
-            ToolTip = "Empezar una conversación nueva",
-            Padding = new Thickness(8, 2, 8, 2),
-            Margin = new Thickness(0, 0, 8, 0),
-            VerticalAlignment = VerticalAlignment.Center,
-            Background = Paleta.FondoEntrada,
-            Foreground = Paleta.Texto,
-            BorderBrush = Paleta.Borde,
-            FontSize = 11,
-            Cursor = Cursors.Hand,
-        };
-        BotonPlano.Aplicar(nueva);
+        var nueva = BotonChip("+  Nueva", "Empezar una conversación nueva; la actual queda en Historial");
+        nueva.Margin = new Thickness(0, 10, 10, 0);
+        nueva.VerticalAlignment = VerticalAlignment.Top;
         nueva.Click += (_, _) => _ = NuevaConversacionAsync();
 
-        var filaCabecera = new Grid();
-        filaCabecera.ColumnDefinitions.Add(new ColumnDefinition { Width = new GridLength(1, GridUnitType.Star) });
-        filaCabecera.ColumnDefinitions.Add(new ColumnDefinition { Width = GridLength.Auto });
-        Grid.SetColumn(pilaCabecera, 0);
+        var filaTitulo = new Grid();
+        filaTitulo.ColumnDefinitions.Add(new ColumnDefinition { Width = new GridLength(1, GridUnitType.Star) });
+        filaTitulo.ColumnDefinitions.Add(new ColumnDefinition { Width = GridLength.Auto });
+        Grid.SetColumn(pilaTitulo, 0);
         Grid.SetColumn(nueva, 1);
-        filaCabecera.Children.Add(pilaCabecera);
-        filaCabecera.Children.Add(nueva);
+        filaTitulo.Children.Add(pilaTitulo);
+        filaTitulo.Children.Add(nueva);
 
-        var cabecera = new Border
+        // --- pestañas ---
+        var pestanas = new StackPanel
+        {
+            Orientation = System.Windows.Controls.Orientation.Horizontal,
+            Margin = new Thickness(8, 0, 8, 0),
+        };
+        var cabecera = new StackPanel { Background = Paleta.Barra };
+        cabecera.Children.Add(filaTitulo);
+        cabecera.Children.Add(pestanas);
+        var marcoCabecera = new Border
         {
             Background = Paleta.Barra,
             BorderBrush = Paleta.Borde,
             BorderThickness = new Thickness(0, 0, 0, 1),
-            Child = filaCabecera,
+            Child = cabecera,
         };
-        Grid.SetRow(cabecera, 0);
-        raiz.Children.Add(cabecera);
+        Grid.SetRow(marcoCabecera, 0);
+        raiz.Children.Add(marcoCabecera);
 
-        // --- conversación ---
+        // --- contexto activo ---
+        var rotuloContexto = new TextBlock
+        {
+            Text = "CONTEXTO ACTIVO",
+            Foreground = Paleta.TextoTenue,
+            FontSize = 9.5,
+            FontWeight = FontWeights.SemiBold,
+            Margin = new Thickness(0, 0, 0, 5),
+        };
+        var pilaContexto = new StackPanel { Margin = new Thickness(14, 10, 14, 6) };
+        pilaContexto.Children.Add(rotuloContexto);
+        pilaContexto.Children.Add(_contexto);
+        _marcoContexto = new Border { Child = pilaContexto };
+        Grid.SetRow(_marcoContexto, 1);
+        raiz.Children.Add(_marcoContexto);
+        PintarContexto(ContextoRevit.Actual);
+        ContextoRevit.Cambio += chips =>
+        {
+            try
+            {
+                Dispatcher.BeginInvoke(new Action(() => PintarContexto(chips)), DispatcherPriority.Background);
+            }
+            catch (Exception ex)
+            {
+                Logger.Warn($"No se pudo pintar el contexto: {ex.Message}");
+            }
+        };
+
+        // --- páginas: conversación, acciones, historial ---
         _scroll = new ScrollViewer
         {
             VerticalScrollBarVisibility = ScrollBarVisibility.Auto,
             HorizontalScrollBarVisibility = ScrollBarVisibility.Disabled,
             Content = _hilo,
         };
-        Grid.SetRow(_scroll, 1);
-        raiz.Children.Add(_scroll);
+        var scrollAcciones = new ScrollViewer
+        {
+            VerticalScrollBarVisibility = ScrollBarVisibility.Auto,
+            HorizontalScrollBarVisibility = ScrollBarVisibility.Disabled,
+            Content = _acciones,
+            Visibility = Visibility.Collapsed,
+        };
+        var scrollHistorial = new ScrollViewer
+        {
+            VerticalScrollBarVisibility = ScrollBarVisibility.Auto,
+            HorizontalScrollBarVisibility = ScrollBarVisibility.Disabled,
+            Content = _historialLista,
+            Visibility = Visibility.Collapsed,
+        };
+        var paginas = new Grid();
+        paginas.Children.Add(_scroll);
+        paginas.Children.Add(scrollAcciones);
+        paginas.Children.Add(scrollHistorial);
+        Grid.SetRow(paginas, 2);
+        raiz.Children.Add(paginas);
+
+        foreach (var (nombre, pagina) in new[] { ("Chat", (UIElement)_scroll), ("Acciones", scrollAcciones), ("Historial", scrollHistorial) })
+        {
+            var boton = new Button
+            {
+                Content = nombre,
+                Background = Brushes.Transparent,
+                Foreground = Paleta.TextoTenue,
+                BorderThickness = new Thickness(0),
+                Padding = new Thickness(8, 4, 8, 6),
+                FontSize = 12.5,
+                Cursor = Cursors.Hand,
+            };
+            BotonPlano.Aplicar(boton);
+            var subrayado = new Border { Height = 2, Background = Paleta.Azul, Visibility = Visibility.Collapsed };
+            var pila = new StackPanel { Margin = new Thickness(0, 0, 6, 0) };
+            pila.Children.Add(boton);
+            pila.Children.Add(subrayado);
+            pestanas.Children.Add(pila);
+            _pestanas[nombre] = (boton, subrayado, pagina);
+            var esta = nombre;
+            boton.Click += (_, _) => MostrarPestana(esta);
+        }
+        MostrarPestana("Chat");
+        PintarAcciones();
 
         // --- caja de escribir ---
         _entrada = new TextBox
         {
             AcceptsReturn = true,
             TextWrapping = TextWrapping.Wrap,
-            MinHeight = 58,
-            MaxHeight = 160,
+            MinHeight = 24,
+            MaxHeight = 150,
             VerticalScrollBarVisibility = ScrollBarVisibility.Auto,
-            Background = Paleta.FondoEntrada,
+            Background = Brushes.Transparent,
             Foreground = Paleta.Texto,
-            BorderBrush = Paleta.Borde,
+            BorderThickness = new Thickness(0),
             CaretBrush = Paleta.Texto,
-            Padding = new Thickness(8, 6, 8, 6),
-            FontSize = 12,
+            Padding = new Thickness(0),
+            FontSize = 12.5,
+            VerticalAlignment = VerticalAlignment.Center,
         };
         _entrada.PreviewKeyDown += AlTeclear;
+        _marcaAgua = new TextBlock
+        {
+            Text = "Pregunta o describe un cambio…",
+            Foreground = Paleta.TextoTenue,
+            FontSize = 12.5,
+            IsHitTestVisible = false,
+            VerticalAlignment = VerticalAlignment.Center,
+        };
+        _entrada.TextChanged += (_, _) =>
+            _marcaAgua.Visibility = string.IsNullOrEmpty(_entrada.Text) ? Visibility.Visible : Visibility.Collapsed;
+        var capaEntrada = new Grid();
+        capaEntrada.Children.Add(_marcaAgua);
+        capaEntrada.Children.Add(_entrada);
 
         // Clip para adjuntar: el glifo de Windows, sin imágenes aparte.
         var adjuntar = new Button
@@ -186,37 +299,42 @@ internal sealed class VistaChat : UserControl
             Content = "",
             FontFamily = new FontFamily("Segoe MDL2 Assets"),
             FontSize = 14,
-            Width = 30,
-            Height = 26,
+            Width = 28,
+            Height = 28,
             Margin = new Thickness(6, 0, 0, 0),
             VerticalAlignment = VerticalAlignment.Bottom,
-            Background = Paleta.FondoEntrada,
-            Foreground = Paleta.Texto,
-            BorderBrush = Paleta.Borde,
-            BorderThickness = new Thickness(1),
+            Background = Brushes.Transparent,
+            Foreground = Paleta.TextoTenue,
+            BorderThickness = new Thickness(0),
             ToolTip = "Adjuntar imágenes o documentos. También puedes pegar una captura con Ctrl+V " +
                       "o arrastrar archivos al panel.",
         };
         BotonPlano.Aplicar(adjuntar);
         adjuntar.Click += (_, _) => ElegirArchivos();
 
-        _enviar = new Button
+        // Enviar: botón redondo azul con flecha; mientras trabaja, cuadrado de parar.
+        _iconoEnviar = new TextBlock
         {
-            Content = "Enviar",
-            Width = 72,
-            Height = 26,
-            Margin = new Thickness(6, 0, 0, 0),
-            Background = Paleta.Acento,
+            Text = "",
+            FontFamily = new FontFamily("Segoe MDL2 Assets"),
+            FontSize = 13,
             Foreground = Brushes.White,
-            BorderThickness = new Thickness(0),
-            Cursor = Cursors.Hand,
-            FontSize = 12,
-            VerticalAlignment = VerticalAlignment.Bottom,
+            HorizontalAlignment = HorizontalAlignment.Center,
+            VerticalAlignment = VerticalAlignment.Center,
         };
-        BotonPlano.Aplicar(_enviar);
-
-        // Mientras trabaja, el mismo botón detiene la tarea.
-        _enviar.Click += (_, _) =>
+        _enviar = new Border
+        {
+            Width = 30,
+            Height = 30,
+            CornerRadius = new CornerRadius(15),
+            Background = Paleta.Azul,
+            Margin = new Thickness(6, 0, 0, 0),
+            VerticalAlignment = VerticalAlignment.Bottom,
+            Cursor = Cursors.Hand,
+            ToolTip = "Enviar (Intro)",
+            Child = _iconoEnviar,
+        };
+        _enviar.MouseLeftButtonUp += (_, _) =>
         {
             if (_ocupado)
             {
@@ -227,51 +345,86 @@ internal sealed class VistaChat : UserControl
                 _ = EnviarAsync();
             }
         };
+        _enviar.MouseEnter += (_, _) => _enviar.Opacity = 0.85;
+        _enviar.MouseLeave += (_, _) => _enviar.Opacity = 1;
 
-        var fila = new Grid { Margin = new Thickness(10, 8, 10, 4) };
-        fila.ColumnDefinitions.Add(new ColumnDefinition { Width = new GridLength(1, GridUnitType.Star) });
-        fila.ColumnDefinitions.Add(new ColumnDefinition { Width = GridLength.Auto });
-        fila.ColumnDefinitions.Add(new ColumnDefinition { Width = GridLength.Auto });
-        Grid.SetColumn(_entrada, 0);
+        var filaEntrada = new Grid();
+        filaEntrada.ColumnDefinitions.Add(new ColumnDefinition { Width = new GridLength(1, GridUnitType.Star) });
+        filaEntrada.ColumnDefinitions.Add(new ColumnDefinition { Width = GridLength.Auto });
+        filaEntrada.ColumnDefinitions.Add(new ColumnDefinition { Width = GridLength.Auto });
+        Grid.SetColumn(capaEntrada, 0);
         Grid.SetColumn(adjuntar, 1);
         Grid.SetColumn(_enviar, 2);
-        fila.Children.Add(_entrada);
-        fila.Children.Add(adjuntar);
-        fila.Children.Add(_enviar);
+        filaEntrada.Children.Add(capaEntrada);
+        filaEntrada.Children.Add(adjuntar);
+        filaEntrada.Children.Add(_enviar);
+
+        var cajaEntrada = new Border
+        {
+            Background = Paleta.FondoEntrada,
+            BorderBrush = Paleta.Borde,
+            BorderThickness = new Thickness(1),
+            CornerRadius = new CornerRadius(Paleta.RedondeoBurbuja),
+            Padding = new Thickness(12, 8, 8, 8),
+            Margin = new Thickness(12, 6, 12, 4),
+            Child = filaEntrada,
+        };
+        _entrada.GotKeyboardFocus += (_, _) => cajaEntrada.BorderBrush = Paleta.Azul;
+        _entrada.LostKeyboardFocus += (_, _) => cajaEntrada.BorderBrush = Paleta.Borde;
+        // Clic en cualquier parte de la caja lleva el foco al texto.
+        cajaEntrada.MouseLeftButtonUp += (_, _) => _entrada.Focus();
+
+        // Accesos rápidos encima de la caja.
+        var rapidos = new WrapPanel { Margin = new Thickness(12, 8, 12, 0) };
+        foreach (var (rotulo, peticion, detalle) in Rapidos)
+        {
+            if (rapidos.Children.Count >= 3)
+            {
+                break;
+            }
+            var chip = BotonChip(rotulo, detalle);
+            var texto = peticion;
+            chip.Click += (_, _) => _ = EnviarRapido(texto);
+            rapidos.Children.Add(chip);
+        }
+        var mas = BotonChip("Más…", "Todas las acciones");
+        mas.Click += (_, _) => MostrarPestana("Acciones");
+        rapidos.Children.Add(mas);
 
         _avisoAdjunto = new TextBlock
         {
             Foreground = Paleta.Acento,
             FontSize = 11,
             TextWrapping = TextWrapping.Wrap,
-            Margin = new Thickness(12, 6, 12, 0),
-            Visibility = System.Windows.Visibility.Collapsed,
+            Margin = new Thickness(14, 6, 14, 0),
+            Visibility = Visibility.Collapsed,
         };
-        _etiquetas.Visibility = System.Windows.Visibility.Collapsed;
+        _etiquetas.Visibility = Visibility.Collapsed;
 
         var pie = new StackPanel();
+        pie.Children.Add(rapidos);
         pie.Children.Add(_etiquetas);
         pie.Children.Add(_avisoAdjunto);
-        pie.Children.Add(fila);
+        pie.Children.Add(cajaEntrada);
         pie.Children.Add(new TextBlock
         {
             Text = "Intro envía · Mayús+Intro salta de línea · Esc detiene · Ctrl+V pega una captura",
             Foreground = Paleta.TextoTenue,
-            FontSize = 10,
+            FontSize = 9.5,
             // El panel acoplado puede quedar muy estrecho (visto en Revit 2024):
             // sin esto la última indicación se cortaba.
             TextWrapping = TextWrapping.Wrap,
-            Margin = new Thickness(12, 0, 12, 8),
+            Margin = new Thickness(14, 0, 14, 8),
         });
 
         var marcoPie = new Border
         {
-            Background = Paleta.Barra,
+            Background = Paleta.Fondo,
             BorderBrush = Paleta.Borde,
             BorderThickness = new Thickness(0, 1, 0, 0),
             Child = pie,
         };
-        Grid.SetRow(marcoPie, 2);
+        Grid.SetRow(marcoPie, 3);
         raiz.Children.Add(marcoPie);
 
         Content = raiz;
@@ -306,18 +459,7 @@ internal sealed class VistaChat : UserControl
             }
         };
 
-        if (_historial.Mensajes.Count == 0)
-        {
-            Bienvenida();
-        }
-        else
-        {
-            foreach (var m in _historial.Mensajes)
-            {
-                Escribir(m.Quien, m.Texto, m.Quien == "Tú" ? Paleta.BurbujaUsuario : Paleta.BurbujaAgente,
-                    hora: m.Hora, adjuntos: m.Adjuntos, animar: false);
-            }
-        }
+        PintarConversacion();
 
         // Revit muestra solo los paneles nuevos la primera vez que arranca, y
         // restaura los que el usuario dejó abiertos: en ninguno de los dos casos
@@ -335,6 +477,197 @@ internal sealed class VistaChat : UserControl
                 ComprobarEnUi();
             }
         };
+    }
+
+    // ------------------------------------------------------------------
+    // Cabecera, pestañas y contexto
+    // ------------------------------------------------------------------
+
+    private static Button BotonChip(string texto, string ayuda)
+    {
+        var chip = new Button
+        {
+            Content = texto,
+            ToolTip = ayuda,
+            Padding = new Thickness(10, 4, 10, 5),
+            Margin = new Thickness(0, 0, 6, 6),
+            Background = Paleta.Chip,
+            Foreground = Paleta.Texto,
+            BorderBrush = Paleta.Borde,
+            BorderThickness = new Thickness(1),
+            FontSize = 11.5,
+            Cursor = Cursors.Hand,
+        };
+        BotonPlano.Aplicar(chip, Paleta.RedondeoBurbuja);
+        return chip;
+    }
+
+    private void MostrarPestana(string nombre)
+    {
+        // Sin desconstruir el par: net48 (Revit 2024) no trae KeyValuePair.Deconstruct.
+        foreach (var par in _pestanas)
+        {
+            var (boton, subrayado, pagina) = par.Value;
+            var activa = par.Key == nombre;
+            boton.Foreground = activa ? Paleta.AzulTexto : Paleta.TextoTenue;
+            subrayado.Visibility = activa ? Visibility.Visible : Visibility.Collapsed;
+            pagina.Visibility = activa ? Visibility.Visible : Visibility.Collapsed;
+        }
+        if (nombre == "Historial")
+        {
+            PintarHistorial();
+        }
+        if (nombre == "Chat")
+        {
+            _entrada.Focus();
+        }
+    }
+
+    private void PintarContexto(IReadOnlyList<string> chips)
+    {
+        _contexto.Children.Clear();
+        foreach (var chip in chips)
+        {
+            _contexto.Children.Add(new Border
+            {
+                Background = Paleta.Chip,
+                CornerRadius = new CornerRadius(Paleta.RedondeoBurbuja),
+                Padding = new Thickness(10, 4, 10, 5),
+                Margin = new Thickness(0, 0, 6, 6),
+                Child = new TextBlock { Text = chip, Foreground = Paleta.Texto, FontSize = 11.5 },
+            });
+        }
+        _marcoContexto.Visibility = chips.Count > 0 ? Visibility.Visible : Visibility.Collapsed;
+    }
+
+    /// <summary>La pestaña Acciones: cada acceso rápido con su explicación.</summary>
+    private void PintarAcciones()
+    {
+        _acciones.Children.Clear();
+        _acciones.Children.Add(new TextBlock
+        {
+            Text = "Lo que el asistente hace de una vez sobre el modelo abierto. Cada acción se " +
+                   "deshace con Ctrl+Z en Revit.",
+            Foreground = Paleta.TextoTenue,
+            FontSize = 11.5,
+            TextWrapping = TextWrapping.Wrap,
+            Margin = new Thickness(2, 0, 2, 10),
+        });
+        foreach (var (rotulo, peticion, detalle) in Rapidos)
+        {
+            var pila = new StackPanel();
+            pila.Children.Add(new TextBlock
+            {
+                Text = rotulo,
+                Foreground = Paleta.Texto,
+                FontSize = 12.5,
+                FontWeight = FontWeights.SemiBold,
+            });
+            pila.Children.Add(new TextBlock
+            {
+                Text = detalle,
+                Foreground = Paleta.TextoTenue,
+                FontSize = 11.5,
+                TextWrapping = TextWrapping.Wrap,
+                Margin = new Thickness(0, 3, 0, 0),
+            });
+            var tarjeta = new Border
+            {
+                Background = Paleta.BurbujaAgente,
+                BorderBrush = Paleta.Borde,
+                BorderThickness = new Thickness(1),
+                CornerRadius = new CornerRadius(Paleta.RedondeoBurbuja),
+                Padding = new Thickness(12, 10, 12, 10),
+                Margin = new Thickness(0, 0, 0, 8),
+                Cursor = Cursors.Hand,
+                Child = pila,
+            };
+            var texto = peticion;
+            tarjeta.MouseLeftButtonUp += (_, _) => _ = EnviarRapido(texto);
+            tarjeta.MouseEnter += (_, _) => tarjeta.BorderBrush = Paleta.Azul;
+            tarjeta.MouseLeave += (_, _) => tarjeta.BorderBrush = Paleta.Borde;
+            _acciones.Children.Add(tarjeta);
+        }
+    }
+
+    /// <summary>La pestaña Historial: la conversación actual y las anteriores.</summary>
+    private void PintarHistorial()
+    {
+        _historialLista.Children.Clear();
+        var todas = new List<Historial> { _historial };
+        todas.AddRange(Historial.Anteriores());
+        foreach (var h in todas)
+        {
+            var actual = h.Sesion == _sesion;
+            var pila = new StackPanel();
+            pila.Children.Add(new TextBlock
+            {
+                Text = actual ? h.Titulo + "  · actual" : h.Titulo,
+                Foreground = Paleta.Texto,
+                FontSize = 12.5,
+                TextWrapping = TextWrapping.Wrap,
+            });
+            pila.Children.Add(new TextBlock
+            {
+                Text = $"{h.Ultima.ToString("dd/MM HH:mm", CultureInfo.CurrentCulture)} · {h.Mensajes.Count} mensajes",
+                Foreground = Paleta.TextoTenue,
+                FontSize = 11,
+                Margin = new Thickness(0, 3, 0, 0),
+            });
+            var tarjeta = new Border
+            {
+                Background = Paleta.BurbujaAgente,
+                BorderBrush = actual ? Paleta.Azul : Paleta.Borde,
+                BorderThickness = new Thickness(1),
+                CornerRadius = new CornerRadius(Paleta.RedondeoBurbuja),
+                Padding = new Thickness(12, 10, 12, 10),
+                Margin = new Thickness(0, 0, 0, 8),
+                Cursor = Cursors.Hand,
+                Child = pila,
+            };
+            var esta = h;
+            tarjeta.MouseLeftButtonUp += (_, _) => Retomar(esta);
+            _historialLista.Children.Add(tarjeta);
+        }
+        if (todas.Count == 1 && _historial.Mensajes.Count == 0)
+        {
+            _historialLista.Children.Add(new TextBlock
+            {
+                Text = "Aquí quedarán las conversaciones anteriores.",
+                Foreground = Paleta.TextoTenue,
+                FontSize = 11.5,
+            });
+        }
+    }
+
+    private void Retomar(Historial h)
+    {
+        if (_ocupado || h.Sesion == _sesion)
+        {
+            MostrarPestana("Chat");
+            return;
+        }
+        _historial.Archivar();
+        Historial.QuitarDeAnteriores(h.Sesion);
+        _historial = h;
+        _sesion = h.Sesion;
+        _historial.Guardar();
+        PintarConversacion();
+        MostrarPestana("Chat");
+    }
+
+    private void PintarConversacion()
+    {
+        _hilo.Children.Clear();
+        if (_historial.Mensajes.Count == 0)
+        {
+            Bienvenida();
+            return;
+        }
+        foreach (var m in _historial.Mensajes)
+        {
+            Escribir(m.Quien, m.Texto, hora: m.Hora, adjuntos: m.Adjuntos, animar: false);
+        }
     }
 
     private void ComprobarEnUi()
@@ -385,8 +718,7 @@ internal sealed class VistaChat : UserControl
             "Pídeme lo que necesites del modelo: acotar una planta, sacar cantidades, " +
             "montar un juego de planos o preparar un presupuesto.\n\n" +
             "Trabajo sobre el documento que tengas abierto. Puedes adjuntarme imágenes y " +
-            "documentos con el clip, pegar una captura con Ctrl+V o arrastrarlos aquí.",
-            Paleta.BurbujaAgente);
+            "documentos con el clip, pegar una captura con Ctrl+V o arrastrarlos aquí.");
     }
 
     /// <summary>
@@ -415,8 +747,7 @@ internal sealed class VistaChat : UserControl
                 return;
             }
 
-            PintarEstado($"Modelo: {estado.Resumen()}",
-                estado.ClavePuesta ? Paleta.TextoTenue : Paleta.Acento);
+            PintarEstado(estado.Resumen(), estado.ClavePuesta ? Paleta.TextoTenue : Paleta.Acento);
         }
         catch (Exception ex)
         {
@@ -424,6 +755,10 @@ internal sealed class VistaChat : UserControl
             PintarEstado("No se pudo comprobar el agente.", Paleta.Acento);
         }
     }
+
+    // ------------------------------------------------------------------
+    // Enviar
+    // ------------------------------------------------------------------
 
     private void AlTeclear(object sender, KeyEventArgs e)
     {
@@ -457,6 +792,25 @@ internal sealed class VistaChat : UserControl
         _ = EnviarAsync();
     }
 
+    private System.Threading.Tasks.Task EnviarRapido(string peticion)
+    {
+        if (_ocupado)
+        {
+            return System.Threading.Tasks.Task.CompletedTask;
+        }
+        MostrarPestana("Chat");
+        _entrada.Text = peticion;
+        return EnviarAsync();
+    }
+
+    private void PonerOcupado(bool ocupado)
+    {
+        _ocupado = ocupado;
+        _iconoEnviar.Text = ocupado ? "" : "";
+        _enviar.Background = ocupado ? Paleta.Chip : Paleta.Azul;
+        _enviar.ToolTip = ocupado ? "Detener (Esc)" : "Enviar (Intro)";
+    }
+
     private async System.Threading.Tasks.Task EnviarAsync()
     {
         if (_ocupado)
@@ -470,22 +824,19 @@ internal sealed class VistaChat : UserControl
             return;
         }
 
-        _ocupado = true;
-        _enviar.Content = "Detener";
-        _enviar.Background = Paleta.FondoEntrada;
-        _enviar.Foreground = Paleta.Texto;
+        PonerOcupado(true);
         _entrada.Clear();
         _adjuntos.Clear();
         PintarAdjuntos();
         AvisarAdjunto(null);
         var enviado = DateTime.Now;
-        var burbujaUsuario = Escribir("Tú", texto, Paleta.BurbujaUsuario, hora: enviado, adjuntos: adjuntos);
+        var burbujaUsuario = Escribir("Tú", texto, hora: enviado, adjuntos: adjuntos);
 
         // Un presupuesto o un juego de planos tarda minutos: aro girando, el paso
         // en curso con su reloj y los pasos ya hechos, como en los chats de
         // escritorio, para que se vea que el trabajo avanza y en qué.
         var indicador = new IndicadorTrabajo();
-        var pensando = Burbuja("Pascore", DateTime.Now, Paleta.BurbujaAgente, false, indicador, null, indicador);
+        var pensando = Burbuja("Pascore", DateTime.Now, false, indicador, null, indicador);
         var sesion = _sesion;
 
         using var parar = new System.Threading.CancellationTokenSource();
@@ -506,7 +857,7 @@ internal sealed class VistaChat : UserControl
 
             if (!string.IsNullOrWhiteSpace(r.Error))
             {
-                Escribir("Pascore", r.Error!, Paleta.BurbujaAgente, aviso: true);
+                Escribir("Pascore", r.Error!, aviso: true);
             }
             else
             {
@@ -515,7 +866,7 @@ internal sealed class VistaChat : UserControl
                 {
                     cuerpo += "\n\nHecho en el modelo:\n· " + string.Join("\n· ", r.Acciones);
                 }
-                Escribir("Pascore", cuerpo, Paleta.BurbujaAgente);
+                Escribir("Pascore", cuerpo);
                 Recordar(texto, adjuntos, enviado, cuerpo, r.Ocultar);
             }
         }
@@ -527,7 +878,7 @@ internal sealed class VistaChat : UserControl
             Escribir("Pascore",
                 "No pude hablar con el asistente. Lo estoy arrancando de nuevo; vuelve a " +
                 "enviar el mensaje en unos segundos.",
-                Paleta.BurbujaAgente, aviso: true);
+                aviso: true);
             Logger.Warn($"Fallo al hablar con el agente: {ex.Message}");
             // Lo escrito y lo adjuntado vuelven a la caja: reenviar es pulsar Intro,
             // no volver a teclear ni a buscar los archivos.
@@ -556,11 +907,7 @@ internal sealed class VistaChat : UserControl
             {
                 // La vigilancia solo pinta; que falle no afecta a la respuesta.
             }
-            _ocupado = false;
-            _enviar.IsEnabled = true;
-            _enviar.Content = "Enviar";
-            _enviar.Background = Paleta.Acento;
-            _enviar.Foreground = Brushes.White;
+            PonerOcupado(false);
             _entrada.Focus();
         }
     }
@@ -661,19 +1008,20 @@ internal sealed class VistaChat : UserControl
         _historial.Guardar();
     }
 
-    private static string FormatoTiempo(int s) => s < 60 ? $"{s} s" : $"{s / 60} min {s % 60:00} s";
-
     private async System.Threading.Tasks.Task DetenerAsync()
     {
         try
         {
-            _enviar.IsEnabled = false;
-            _enviar.Content = "Deteniendo…";
+            _enviar.Opacity = 0.5;
             await _agente.DetenerAsync(_sesion).ConfigureAwait(true);
         }
         catch (Exception ex)
         {
             Logger.Warn($"No se pudo detener la tarea: {ex.Message}");
+        }
+        finally
+        {
+            _enviar.Opacity = 1;
         }
     }
 
@@ -684,12 +1032,16 @@ internal sealed class VistaChat : UserControl
             return;
         }
         var anterior = _sesion;
+        // La conversación que se deja pasa a Historial; el agente sigue
+        // recordándola por si se retoma.
+        _historial.Archivar();
         _historial = Historial.Nuevo();
         _sesion = _historial.Sesion;
         _historial.Guardar();
-        _hilo.Children.Clear();
-        Bienvenida();
-        await _agente.OlvidarAsync(anterior).ConfigureAwait(true);
+        PintarConversacion();
+        MostrarPestana("Chat");
+        await System.Threading.Tasks.Task.CompletedTask;
+        _ = anterior;
     }
 
     // ------------------------------------------------------------------
@@ -850,9 +1202,7 @@ internal sealed class VistaChat : UserControl
     private void AvisarAdjunto(string? texto)
     {
         _avisoAdjunto.Text = texto ?? "";
-        _avisoAdjunto.Visibility = string.IsNullOrEmpty(texto)
-            ? System.Windows.Visibility.Collapsed
-            : System.Windows.Visibility.Visible;
+        _avisoAdjunto.Visibility = string.IsNullOrEmpty(texto) ? Visibility.Collapsed : Visibility.Visible;
     }
 
     /// <summary>Las etiquetas de los adjuntos preparados, con su × para quitarlos.</summary>
@@ -882,7 +1232,7 @@ internal sealed class VistaChat : UserControl
                 Content = "×",
                 Padding = new Thickness(5, 0, 5, 1),
                 Margin = new Thickness(4, 0, 0, 0),
-                Background = Paleta.FondoEntrada,
+                Background = Paleta.Chip,
                 Foreground = Paleta.TextoTenue,
                 BorderThickness = new Thickness(0),
                 FontSize = 12,
@@ -898,18 +1248,16 @@ internal sealed class VistaChat : UserControl
             contenido.Children.Add(quitar);
             _etiquetas.Children.Add(new Border
             {
-                Background = Paleta.FondoEntrada,
+                Background = Paleta.Chip,
                 BorderBrush = Paleta.Borde,
                 BorderThickness = new Thickness(1),
-                CornerRadius = new CornerRadius(Paleta.Redondeo),
-                Padding = new Thickness(6, 2, 2, 2),
+                CornerRadius = new CornerRadius(Paleta.RedondeoBurbuja),
+                Padding = new Thickness(8, 2, 2, 2),
                 Margin = new Thickness(0, 0, 6, 4),
                 Child = contenido,
             });
         }
-        _etiquetas.Visibility = _adjuntos.Count > 0
-            ? System.Windows.Visibility.Visible
-            : System.Windows.Visibility.Collapsed;
+        _etiquetas.Visibility = _adjuntos.Count > 0 ? Visibility.Visible : Visibility.Collapsed;
     }
 
     /// <summary>
@@ -962,8 +1310,8 @@ internal sealed class VistaChat : UserControl
             imagen.MouseLeftButtonUp += (_, _) => Abrir(ruta);
             return new Border
             {
-                BorderBrush = Paleta.Borde,
-                BorderThickness = new Thickness(1),
+                CornerRadius = new CornerRadius(Paleta.Redondeo),
+                ClipToBounds = true,
                 Margin = new Thickness(0, 0, 6, 6),
                 HorizontalAlignment = HorizontalAlignment.Left,
                 Child = imagen,
@@ -1082,9 +1430,9 @@ internal sealed class VistaChat : UserControl
     ///   seleccionar, y copiar solo una cifra o una ruta obligaba a copiar el
     ///   mensaje entero. Solo lectura, sin marco y con los enlaces vivos.
     /// </summary>
-    private RichTextBox CrearCuerpo(string texto, bool aviso)
+    private RichTextBox CrearCuerpo(string texto, bool aviso, bool usuario)
     {
-        var color = aviso ? Paleta.Acento : Paleta.Texto;
+        var color = aviso ? Paleta.Acento : usuario && Paleta.Oscuro ? Brushes.White : Paleta.Texto;
         var cuerpo = new RichTextBox
         {
             IsReadOnly = true,
@@ -1095,7 +1443,7 @@ internal sealed class VistaChat : UserControl
             Padding = new Thickness(0),
             Margin = new Thickness(-2, 0, 0, 0),
             FontFamily = Paleta.Tipografia,
-            FontSize = 12,
+            FontSize = 12.5,
             VerticalScrollBarVisibility = ScrollBarVisibility.Disabled,
             HorizontalScrollBarVisibility = ScrollBarVisibility.Disabled,
             SelectionBrush = Paleta.Acento,
@@ -1103,8 +1451,8 @@ internal sealed class VistaChat : UserControl
         };
         cuerpo.Document.PagePadding = new Thickness(0);
         cuerpo.Document.FontFamily = Paleta.Tipografia;
-        cuerpo.Document.FontSize = 12;
-        cuerpo.Document.LineHeight = 17;
+        cuerpo.Document.FontSize = 12.5;
+        cuerpo.Document.LineHeight = 18;
         cuerpo.Document.Foreground = color;
         // La caja de texto se queda la rueda aunque no tenga nada que desplazar:
         // se le pasa a la conversación para que siga bajando con el ratón encima.
@@ -1128,10 +1476,11 @@ internal sealed class VistaChat : UserControl
         cuerpo.Tag = texto;
     }
 
-    private Border Escribir(string quien, string texto, Brush fondo, bool aviso = false, DateTime? hora = null,
+    private Border Escribir(string quien, string texto, bool aviso = false, DateTime? hora = null,
         IReadOnlyList<string>? adjuntos = null, bool animar = true)
     {
-        var cuerpo = CrearCuerpo(texto, aviso);
+        var usuario = quien == "Tú";
+        var cuerpo = CrearCuerpo(texto, aviso, usuario);
         var contenido = new StackPanel();
         // Un mensaje con solo adjuntos no lleva un párrafo vacío.
         if (texto.Length > 0 || adjuntos is not { Count: > 0 })
@@ -1148,54 +1497,49 @@ internal sealed class VistaChat : UserControl
             contenido.Children.Add(galeria);
         }
         // El cuerpo va en el Tag para poder reescribirlo (código de acceso) y copiarlo.
-        return Burbuja(quien, hora ?? DateTime.Now, fondo, aviso, contenido, MenuCopiar(cuerpo), cuerpo, animar);
+        return Burbuja(quien, hora ?? DateTime.Now, aviso, contenido, MenuCopiar(cuerpo), cuerpo, animar);
     }
 
-    /// <summary>El marco común de todos los mensajes: cabecera con quién y cuándo, filete y caja.</summary>
-    private Border Burbuja(string quien, DateTime cuando, Brush fondo, bool aviso, UIElement contenido,
+    /// <summary>
+    ///   El marco común de todos los mensajes: lo del usuario en azul a la
+    ///   derecha, lo del asistente en gris a la izquierda, y la hora debajo.
+    /// </summary>
+    private Border Burbuja(string quien, DateTime cuando, bool aviso, UIElement contenido,
         ContextMenu? menu, object? etiqueta, bool animar = true)
     {
+        var usuario = quien == "Tú";
         var formato = cuando.Date == DateTime.Today ? "HH:mm" : "dd/MM HH:mm";
-        var cabecera = new TextBlock
-        {
-            Text = $"{quien} · {cuando.ToString(formato, CultureInfo.CurrentCulture)}",
-            Foreground = Paleta.TextoTenue,
-            FontSize = 10,
-            Margin = new Thickness(0, 0, 0, 3),
-        };
-        var pila = new StackPanel();
-        pila.Children.Add(cabecera);
-        pila.Children.Add(contenido);
-
-        // Filete a la izquierda en vez de burbuja: es el lenguaje de Revit para
-        // distinguir bloques sin meter formas ajenas al programa.
-        var filete = new Border
-        {
-            Width = 3,
-            Background = aviso ? Paleta.Acento
-                : quien == "Tú" ? Paleta.Borde : Paleta.Acento,
-        };
 
         var caja = new Border
         {
-            Background = fondo,
-            BorderBrush = Paleta.Borde,
-            BorderThickness = new Thickness(0, 1, 1, 1),
-            CornerRadius = new CornerRadius(0, Paleta.Redondeo, Paleta.Redondeo, 0),
-            Padding = new Thickness(9, 7, 9, 8),
-            Child = pila,
+            Background = usuario ? Paleta.BurbujaUsuario : Paleta.BurbujaAgente,
+            BorderBrush = aviso ? Paleta.Acento : Paleta.Borde,
+            BorderThickness = new Thickness(usuario ? 0 : 1),
+            CornerRadius = usuario
+                ? new CornerRadius(Paleta.RedondeoBurbuja, Paleta.RedondeoBurbuja, 3, Paleta.RedondeoBurbuja)
+                : new CornerRadius(3, Paleta.RedondeoBurbuja, Paleta.RedondeoBurbuja, Paleta.RedondeoBurbuja),
+            Padding = new Thickness(12, 9, 12, 10),
+            Child = contenido,
             ContextMenu = menu,
+            HorizontalAlignment = usuario ? HorizontalAlignment.Right : HorizontalAlignment.Left,
         };
+        var hora = new TextBlock
+        {
+            Text = usuario ? cuando.ToString(formato, CultureInfo.CurrentCulture)
+                : $"{quien} · {cuando.ToString(formato, CultureInfo.CurrentCulture)}",
+            Foreground = Paleta.TextoTenue,
+            FontSize = 9.5,
+            Margin = new Thickness(4, 3, 4, 0),
+            HorizontalAlignment = usuario ? HorizontalAlignment.Right : HorizontalAlignment.Left,
+        };
+        var pila = new StackPanel
+        {
+            Margin = usuario ? new Thickness(36, 0, 0, 10) : new Thickness(0, 0, 24, 10),
+        };
+        pila.Children.Add(caja);
+        pila.Children.Add(hora);
 
-        var fila2 = new Grid { Margin = new Thickness(0, 0, 0, 6) };
-        fila2.ColumnDefinitions.Add(new ColumnDefinition { Width = GridLength.Auto });
-        fila2.ColumnDefinitions.Add(new ColumnDefinition { Width = new GridLength(1, GridUnitType.Star) });
-        Grid.SetColumn(filete, 0);
-        Grid.SetColumn(caja, 1);
-        fila2.Children.Add(filete);
-        fila2.Children.Add(caja);
-
-        var burbuja = new Border { Child = fila2, Tag = etiqueta };
+        var burbuja = new Border { Child = pila, Tag = etiqueta };
         // Los mensajes nuevos aparecen con un fundido corto; los que se restauran
         // al abrir Revit, de golpe.
         if (animar)

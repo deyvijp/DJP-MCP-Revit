@@ -59,7 +59,82 @@ internal sealed class Historial
     [JsonPropertyName("mensajes")]
     public List<MensajeGuardado> Mensajes { get; set; } = new();
 
+    private static string RutaAnteriores => Path.Combine(
+        Environment.GetFolderPath(Environment.SpecialFolder.ApplicationData),
+        "Pascore", $"conversaciones-{Anio}.json");
+
+    private const int MaxAnteriores = 30;
+
     public static Historial Nuevo() => new();
+
+    /// <summary>Con qué se reconoce una conversación en la pestaña Historial.</summary>
+    [JsonIgnore]
+    public string Titulo
+    {
+        get
+        {
+            foreach (var m in Mensajes)
+            {
+                if (m.Quien == "Tú" && !string.IsNullOrWhiteSpace(m.Texto))
+                {
+                    var t = m.Texto.Replace('\n', ' ').Trim();
+                    return t.Length > 60 ? t.Substring(0, 57) + "…" : t;
+                }
+            }
+            return Mensajes.Count > 0 ? "Conversación" : "Conversación vacía";
+        }
+    }
+
+    [JsonIgnore]
+    public DateTime Ultima => Mensajes.Count > 0 ? Mensajes[Mensajes.Count - 1].Hora : DateTime.Now;
+
+    /// <summary>Las conversaciones anteriores, la más reciente primero.</summary>
+    public static List<Historial> Anteriores()
+    {
+        try
+        {
+            if (!File.Exists(RutaAnteriores))
+            {
+                return new List<Historial>();
+            }
+            var lista = JsonSerializer.Deserialize<List<Historial>>(File.ReadAllText(RutaAnteriores))
+                        ?? new List<Historial>();
+            lista.RemoveAll(h => h is null || h.Mensajes is null || h.Mensajes.Count == 0);
+            return lista;
+        }
+        catch (Exception ex)
+        {
+            Logger.Warn($"No se pudieron leer las conversaciones anteriores: {ex.Message}");
+            return new List<Historial>();
+        }
+    }
+
+    /// <summary>Guarda esta conversación en la lista de anteriores (o la actualiza si ya estaba).</summary>
+    public void Archivar()
+    {
+        if (Mensajes.Count == 0)
+        {
+            return;
+        }
+        var lista = Anteriores();
+        lista.RemoveAll(h => h.Sesion == Sesion);
+        lista.Insert(0, this);
+        if (lista.Count > MaxAnteriores)
+        {
+            lista.RemoveRange(MaxAnteriores, lista.Count - MaxAnteriores);
+        }
+        EscribirAtomico(RutaAnteriores, JsonSerializer.Serialize(lista));
+    }
+
+    /// <summary>Quita esta conversación de las anteriores (al retomarla pasa a ser la actual).</summary>
+    public static void QuitarDeAnteriores(string sesion)
+    {
+        var lista = Anteriores();
+        if (lista.RemoveAll(h => h.Sesion == sesion) > 0)
+        {
+            EscribirAtomico(RutaAnteriores, JsonSerializer.Serialize(lista));
+        }
+    }
 
     /// <summary>La conversación guardada, o una nueva si no hay, caducó o el archivo no se lee.</summary>
     public static Historial Cargar()
@@ -108,25 +183,27 @@ internal sealed class Historial
     ///   Escribe a un temporal y lo cambia de golpe: un Revit que se cierra a
     ///   mitad de escritura no puede dejar el archivo a medias. Nunca lanza.
     /// </summary>
-    public void Guardar()
+    public void Guardar() => EscribirAtomico(Ruta, JsonSerializer.Serialize(this));
+
+    private static void EscribirAtomico(string ruta, string contenido)
     {
         try
         {
-            Directory.CreateDirectory(Path.GetDirectoryName(Ruta)!);
-            var temporal = Ruta + ".tmp";
-            File.WriteAllText(temporal, JsonSerializer.Serialize(this));
-            if (File.Exists(Ruta))
+            Directory.CreateDirectory(Path.GetDirectoryName(ruta)!);
+            var temporal = ruta + ".tmp";
+            File.WriteAllText(temporal, contenido);
+            if (File.Exists(ruta))
             {
-                File.Replace(temporal, Ruta, null);
+                File.Replace(temporal, ruta, null);
             }
             else
             {
-                File.Move(temporal, Ruta);
+                File.Move(temporal, ruta);
             }
         }
         catch (Exception ex)
         {
-            Logger.Warn($"No se pudo guardar la conversación: {ex.Message}");
+            Logger.Warn($"No se pudo guardar {Path.GetFileName(ruta)}: {ex.Message}");
         }
     }
 }
