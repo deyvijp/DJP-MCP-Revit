@@ -35,7 +35,7 @@ import urllib.error
 import urllib.request
 from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 
-VERSION = "PascoreAgente/1.7"
+VERSION = "PascoreAgente/1.8"
 PUERTO = int(os.environ.get("PASCORE_PUERTO", "8765"))
 
 # Catalogo que ve el usuario en el desplegable de Revit. El campo "modelos" es
@@ -1453,6 +1453,10 @@ class SesionViva:
         args = prefijo + [
             "-p", "--input-format", "stream-json",
             "--output-format", "stream-json", "--verbose",
+            # Eco de cada mensaje enviado: permite saber que respuesta es la del
+            # usuario y cual es de una continuacion que Claude inyecta sola al
+            # retomar una conversacion detenida.
+            "--replay-user-messages",
             "--append-system-prompt-file", ruta_persona,
             "--mcp-config", ruta_mcp,
             "--strict-mcp-config",
@@ -1468,6 +1472,15 @@ class SesionViva:
         if reanudar:
             args += ["--resume", reanudar]
 
+        # En WSL, matar wsl.exe no mata el proceso de Linux: seguiria trabajando
+        # (y tocando el modelo) despues de pulsar Detener. Se lanza a traves de
+        # sh, que anuncia su PID antes de convertirse en Claude con exec, y asi
+        # se puede matar de verdad con sus servidores de Revit.
+        self.pid_linux: int | None = None
+        if args and args[0].lower().startswith("wsl") and "--exec" in args:
+            i = args.index("--exec") + 1
+            args = args[:i] + ["sh", "-c", 'echo "PASCORE_PID $$"; exec "$@"', "sh"] + args[i:]
+
         self.modelo = modelo
         self.session_id = reanudar
         self.usada = time.time()
@@ -1482,6 +1495,12 @@ class SesionViva:
     def _leer(self) -> None:
         try:
             for linea in self.proc.stdout:
+                if self.pid_linux is None and linea.startswith("PASCORE_PID "):
+                    try:
+                        self.pid_linux = int(linea.split()[1])
+                    except (IndexError, ValueError):
+                        pass
+                    continue
                 try:
                     self.cola.put(json.loads(linea))
                 except ValueError:
@@ -1505,6 +1524,7 @@ class SesionViva:
             return
         except Exception:
             pass
+        self.matar_linux()
         try:
             self.proc.kill()
         except Exception:
@@ -1512,10 +1532,23 @@ class SesionViva:
 
     detenida = False
 
+    def matar_linux(self) -> None:
+        """Mata el proceso de Claude en Linux y todo lo que cuelga de el."""
+        if not self.pid_linux:
+            return
+        guion = ("for h in $(pgrep -P %d); do pkill -TERM -P $h; kill -TERM $h; done; "
+                 "kill -TERM %d; sleep 1; kill -KILL %d 2>/dev/null; true") % (
+                     self.pid_linux, self.pid_linux, self.pid_linux)
+        try:
+            ejecutar(["wsl.exe", "--exec", "sh", "-c", guion], timeout=20)
+        except Exception:
+            pass
+
     def detener(self) -> None:
-        """El usuario pulso Detener: se corta el proceso; la conversacion se
-        retoma en el siguiente mensaje con --resume."""
+        """El usuario pulso Detener: se mata el proceso de verdad (tambien en
+        Linux); la conversacion se retoma en el siguiente mensaje con --resume."""
         self.detenida = True
+        self.matar_linux()
         self.cerrar(espera_s=2.0)
 
     def preguntar(self, texto: str, al_paso, tope_s: int) -> tuple[str | None, str | None]:
@@ -1532,6 +1565,12 @@ class SesionViva:
 
         limite = time.time() + tope_s
         ruido: list[str] = []
+        # Hasta ver el eco de este mensaje, cualquier resultado es de otra cosa:
+        # al retomar una conversacion detenida Claude inyecta un "Continue from
+        # where you left off" y lo contesta; tomarlo como respuesta desfasaba
+        # todas las siguientes una posicion.
+        eco_visto = False
+        firma = texto.strip()[-200:]
         while True:
             restante = limite - time.time()
             if restante <= 0:
@@ -1553,6 +1592,18 @@ class SesionViva:
                 continue
             if ev.get("session_id"):
                 self.session_id = ev["session_id"]
+            if tipo == "user" and ev.get("isReplay"):
+                contenido = (ev.get("message") or {}).get("content")
+                if isinstance(contenido, list):
+                    contenido = "".join(b.get("text", "") for b in contenido if isinstance(b, dict))
+                if isinstance(contenido, str) and contenido.strip()[-200:] == firma:
+                    eco_visto = True
+                continue
+            if tipo == "assistant" and not eco_visto:
+                continue
+            if tipo == "result" and not eco_visto:
+                registro.info("resultado ajeno descartado antes del eco")
+                continue
             if tipo == "assistant":
                 for b in (ev.get("message") or {}).get("content") or []:
                     if b.get("type") == "tool_use":
