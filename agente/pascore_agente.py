@@ -24,7 +24,10 @@ funcionando como respaldo para desarrollo.
 from __future__ import annotations
 
 import base64
+import hmac
 import json
+import logging
+import secrets
 import os
 import sys
 import threading
@@ -32,7 +35,7 @@ import urllib.error
 import urllib.request
 from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 
-VERSION = "PascoreAgente/1.2"
+VERSION = "PascoreAgente/1.4"
 PUERTO = int(os.environ.get("PASCORE_PUERTO", "8765"))
 
 # Catalogo que ve el usuario en el desplegable de Revit. El campo "modelos" es
@@ -294,6 +297,61 @@ def _dpapi(proteger: bool, datos: bytes) -> bytes | None:
         ctypes.windll.kernel32.LocalFree(fuera.pb)
 
 
+def _proteger_archivo(ruta: str) -> None:
+    """Solo el usuario puede leerlo."""
+    if os.name == "nt":
+        try:
+            ejecutar(["icacls", ruta, "/inheritance:r", "/grant:r",
+                      "%s:F" % os.environ.get("USERNAME", "")], timeout=15)
+        except Exception:
+            pass
+
+
+def token_local() -> str:
+    """Clave secreta que comparten el agente y el panel de Revit.
+
+    Sin ella, cualquier pagina web abierta en el navegador podria mandar una
+    peticion a 127.0.0.1:8765 y hacer que el agente trabaje en Revit y en el
+    equipo. Se guarda en el perfil del usuario, legible solo por el.
+    """
+    os.makedirs(carpeta_config(), exist_ok=True)
+    ruta = os.path.join(carpeta_config(), "token.txt")
+    try:
+        with open(ruta, encoding="utf-8") as f:
+            t = f.read().strip()
+        if len(t) >= 32:
+            return t
+    except OSError:
+        pass
+    t = secrets.token_hex(32)
+    with open(ruta, "w", encoding="utf-8") as f:
+        f.write(t)
+    _proteger_archivo(ruta)
+    return t
+
+
+TOKEN = ""
+
+
+# Registro en archivo: sin consola (pythonw) no hay otra forma de dar soporte.
+# Nunca se escriben mensajes, respuestas ni codigos: solo rutas, tiempos y fallos.
+registro = logging.getLogger("pascore")
+
+
+def preparar_registro() -> None:
+    from logging.handlers import RotatingFileHandler
+
+    try:
+        os.makedirs(carpeta_config(), exist_ok=True)
+        h = RotatingFileHandler(os.path.join(carpeta_config(), "agente.log"),
+                                maxBytes=1_000_000, backupCount=3, encoding="utf-8")
+        h.setFormatter(logging.Formatter("%(asctime)s %(levelname)s %(message)s"))
+        registro.addHandler(h)
+        registro.setLevel(logging.INFO)
+    except Exception:
+        pass
+
+
 def guardar_config(proveedor: str, modelo: str, clave: str | None) -> None:
     """Escribe la configuracion. La clave se cifra con la cuenta del usuario."""
     datos: dict = {"proveedor": proveedor, "modelo": modelo}
@@ -317,13 +375,8 @@ def guardar_config(proveedor: str, modelo: str, clave: str | None) -> None:
     ruta = ruta_config()
     with open(ruta, "w", encoding="utf-8") as f:
         json.dump(datos, f, ensure_ascii=False, indent=2)
-    if os.name == "nt":
-        # Solo el usuario: nadie mas de la maquina deberia poder leerlo.
-        try:
-            ejecutar(["icacls", ruta, "/inheritance:r", "/grant:r",
-                      "%s:F" % os.environ.get("USERNAME", "")], timeout=15)
-        except Exception:
-            pass
+    # Solo el usuario: nadie mas de la maquina deberia poder leerlo.
+    _proteger_archivo(ruta)
 
 
 def leer_config() -> dict:
@@ -414,7 +467,13 @@ def comando_claude() -> list[str] | None:
         candidatos.append(["wsl.exe", "--", "claude"])
         ruta_wsl = buscar_en_wsl()
         if ruta_wsl:
-            candidatos.insert(0, ["wsl.exe", "--", ruta_wsl])
+            perfil = os.environ.get("PASCORE_CLAUDE_CONFIG_DIR", "").strip()
+            if perfil:
+                # Otro perfil de Claude: sirve para probar el inicio de sesion sin
+                # tocar la cuenta real, o para separar cuentas.
+                candidatos.insert(0, ["wsl.exe", "--exec", "env", "CLAUDE_CONFIG_DIR=" + perfil, ruta_wsl])
+            else:
+                candidatos.insert(0, ["wsl.exe", "--", ruta_wsl])
 
     for cand in candidatos:
         try:
@@ -1195,13 +1254,19 @@ def prefijo_agente() -> list[str] | None:
         # --exec y no "--": con "--" wsl.exe pasa la orden por bash -c, que rompe
         # cualquier argumento con comillas, saltos de linea, parentesis o
         # asteriscos (las instrucciones y los vetos llevan de todo).
-        return ["wsl.exe", "--cd", CARPETA_TRABAJO, "--exec", "env", "PATH=" + PATH_WSL] + base[2:]
+        # base puede ser [wsl.exe, --, ruta] o [wsl.exe, --exec, env, VAR=..., ruta]:
+        # se conserva todo lo que va detras del separador, sin el env repetido.
+        resto = base[2:]
+        if resto and resto[0] == "env":
+            resto = resto[1:]
+        return ["wsl.exe", "--cd", CARPETA_TRABAJO, "--exec", "env", "PATH=" + PATH_WSL] + resto
     return base
 
 
 AYUDA_ORDENES = (
     "Órdenes del chat:\n"
-    "/login  inicia sesión con tu cuenta de Claude (se abre el navegador)\n"
+    "/login  inicia sesión con tu cuenta de Claude, aquí mismo\n"
+    "/cancelar  deja a medias un inicio de sesión\n"
     "/estado  con qué cuenta y qué modelo estoy trabajando\n"
     "/ayuda  esta lista\n"
     "El botón Nueva empieza una conversación desde cero."
@@ -1221,11 +1286,20 @@ def orden_de_chat(mensaje: str) -> str | None:
             via = "con tu suscripción" if estado.get("suscripcion") else "facturando por uso de API"
             return ("Ya hay una sesión iniciada como %s %s. Si quieres usar otra cuenta, "
                     "escribe /logout y después /login." % (estado.get("correo") or "?", via))
-        r = iniciar_login_claude()
+        r = empezar_acceso_claude()
         if not r.get("ok"):
             return "No pude iniciar sesión: %s" % r.get("detalle", "")
-        return ("Se abrió una ventana para iniciar sesión con tu cuenta de Claude. Confirma en el "
-                "navegador y, cuando termine, escribe /estado para comprobarlo.")
+        return ("Abrí tu navegador para que entres con tu cuenta de Claude.\n\n"
+                "1. Autoriza el acceso en esa página.\n"
+                "2. claude.ai te mostrará un código: cópialo y pégalo aquí, en el chat.\n\n"
+                "Si el navegador no se abrió, entra desde aquí:\n%s\n\n"
+                "Escribe /cancelar si prefieres dejarlo para luego." % r["url"])
+
+    if orden in ("/cancelar", "/cancel"):
+        if acceso_pendiente():
+            cancelar_acceso()
+            return "Inicio de sesión cancelado."
+        return "No hay nada que cancelar."
 
     if orden in ("/logout", "/salir"):
         prefijo = comando_claude()
@@ -1535,31 +1609,185 @@ def estado_claude() -> dict:
     }
 
 
-def iniciar_login_claude() -> dict:
-    """Lanza el inicio de sesion de Claude Code de forma visible.
+# --------------------------------------------------------------------------
+# Inicio de sesion de Claude dentro del chat
+#
+# Nada de consolas: el agente lanza el inicio de sesion sin ventana, abre el
+# navegador de Windows con el enlace y espera a que el usuario pegue en el chat
+# el codigo que le da claude.ai. Probado que el proceso lee el codigo por la
+# entrada estandar y lo valida.
+# --------------------------------------------------------------------------
 
-    Esta es la unica ventana que Pascore deja aparecer, y solo cuando el
-    usuario pulsa el boton: el flujo pide abrir el navegador y confirmar, y
-    esconderlo dejaria al usuario esperando sin saber que hacer.
-    """
-    prefijo = comando_claude()
-    if prefijo is None:
-        return {"ok": False, "detalle": "Claude Code no esta instalado en este equipo."}
+_acceso: dict = {}
+_acceso_candado = threading.Lock()
+ACCESO_TOPE_S = 15 * 60
 
+
+def acceso_pendiente() -> bool:
+    import time
+
+    with _acceso_candado:
+        proc = _acceso.get("proc")
+        if proc is None:
+            return False
+        if proc.poll() is not None or time.time() - _acceso.get("desde", 0) > ACCESO_TOPE_S:
+            try:
+                proc.kill()
+            except Exception:
+                pass
+            _acceso.clear()
+            return False
+        return True
+
+
+def cancelar_acceso() -> None:
+    with _acceso_candado:
+        proc = _acceso.pop("proc", None)
+        _acceso.clear()
+    if proc is not None:
+        try:
+            proc.stdin.close()
+        except Exception:
+            pass
+        try:
+            proc.kill()
+        except Exception:
+            pass
+
+
+def empezar_acceso_claude() -> dict:
+    """Arranca el inicio de sesion y devuelve el enlace de autorizacion."""
+    import re
     import subprocess
+    import time
+
+    cancelar_acceso()
+    base = comando_claude()
+    if base is None:
+        return {"ok": False, "detalle": "Claude Code no está instalado en este equipo."}
+
+    if base[0].lower().startswith("wsl"):
+        resto = base[2:]
+        if resto and resto[0] == "env":
+            resto = resto[1:]
+        # BROWSER=true: que no intente abrir un navegador de Linux; lo abrimos
+        # nosotros en Windows, que es donde esta el usuario.
+        args = ["wsl.exe", "--exec", "env", "BROWSER=true"] + resto + ["auth", "login", "--claudeai"]
+        abrir_nosotros = True
+    else:
+        args = base + ["auth", "login", "--claudeai"]
+        abrir_nosotros = False
 
     try:
-        if os.name == "nt":
-            # start abre su propia consola y devuelve el control al momento.
-            subprocess.Popen(
-                ["cmd.exe", "/c", "start", "Iniciar sesion en Claude", *prefijo, "auth", "login", "--claudeai"],
-                shell=False,
-            )
-        else:
-            subprocess.Popen(prefijo + ["auth", "login", "--claudeai"])
+        proc = subprocess.Popen(
+            args, stdin=subprocess.PIPE, stdout=subprocess.PIPE, stderr=subprocess.STDOUT,
+            text=True, encoding="utf-8", errors="replace", bufsize=1, shell=False,
+            creationflags=SIN_VENTANA,
+        )
     except Exception as ex:
         return {"ok": False, "detalle": str(ex)[:200]}
-    return {"ok": True, "detalle": "Completa el inicio de sesion en la ventana que se abrio."}
+
+    lineas: list[str] = []
+
+    def leer() -> None:
+        for linea in proc.stdout:
+            lineas.append(linea.rstrip("\n"))
+
+    threading.Thread(target=leer, daemon=True).start()
+
+    url = None
+    limite = time.time() + 25
+    while time.time() < limite:
+        m = re.search(r"https://\S+/oauth/authorize\S+", "\n".join(lineas))
+        if m:
+            url = m.group(0)
+            break
+        if proc.poll() is not None:
+            break
+        time.sleep(0.3)
+
+    if url is None:
+        try:
+            proc.kill()
+        except Exception:
+            pass
+        return {"ok": False, "detalle": "Claude no devolvió el enlace de inicio de sesión."}
+
+    if abrir_nosotros and os.name == "nt" and not os.environ.get("PASCORE_NO_ABRIR_NAVEGADOR"):
+        try:
+            os.startfile(url)
+        except Exception:
+            pass
+
+    with _acceso_candado:
+        _acceso.update({"proc": proc, "lineas": lineas, "url": url, "desde": time.time()})
+    return {"ok": True, "url": url, "detalle": "Se abrió el navegador para iniciar sesión."}
+
+
+def parece_codigo(texto: str) -> bool:
+    t = (texto or "").strip()
+    return len(t) >= 20 and " " not in t and not t.startswith("/")
+
+
+def entregar_codigo(codigo: str) -> dict:
+    """Pasa el codigo al proceso de inicio de sesion y espera el veredicto."""
+    import time
+
+    with _acceso_candado:
+        proc = _acceso.get("proc")
+        lineas = _acceso.get("lineas") or []
+    if proc is None:
+        return {"ok": False, "motivo": "sin_acceso"}
+
+    visto = len(lineas)
+    try:
+        proc.stdin.write(codigo.strip() + "\n")
+        proc.stdin.flush()
+    except Exception:
+        cancelar_acceso()
+        return {"ok": False, "motivo": "cerrado"}
+
+    def rechazado() -> bool:
+        texto = "\n".join(lineas[visto:]).lower()
+        return "invalid" in texto or "inválid" in texto or "expired" in texto
+
+    limite = time.time() + 45
+    while time.time() < limite:
+        if rechazado():
+            # Pasando por WSL el proceso termina tras un codigo malo; directo en
+            # Linux sigue esperando. En los dos casos se empieza de nuevo.
+            cancelar_acceso()
+            return {"ok": False, "motivo": "invalido"}
+        if proc.poll() is not None:
+            time.sleep(1.0)  # que el lector vuelque las ultimas lineas
+            if rechazado():
+                cancelar_acceso()
+                return {"ok": False, "motivo": "invalido"}
+            break
+        time.sleep(0.5)
+
+    cancelar_acceso()
+    e = estado_claude()
+    if e.get("conectado"):
+        # Las sesiones vivas y la reserva seguian con la cuenta anterior.
+        global _reserva
+        with _vivas_candado:
+            todas = list(_vivas.values())
+            _vivas.clear()
+            reserva, _reserva = _reserva, None
+        for v in todas + ([reserva] if reserva is not None else []):
+            v.cerrar()
+        return {"ok": True, "correo": e.get("correo") or "", "suscripcion": e.get("suscripcion")}
+    return {"ok": False, "motivo": "sin_confirmar"}
+
+
+def iniciar_login_claude() -> dict:
+    """Desde la ventana de Configurar: mismo inicio de sesion, sin consola."""
+    r = empezar_acceso_claude()
+    if r.get("ok"):
+        r["detalle"] = ("Se abrió el navegador. Autoriza con tu cuenta de Claude y pega el "
+                        "código que te den en el chat de Pascore.")
+    return r
 
 
 # --------------------------------------------------------------------------
@@ -1662,6 +1890,29 @@ def iniciar_login() -> dict:
 class Manejador(BaseHTTPRequestHandler):
     server_version = VERSION
 
+    def _permitido(self, exigir_clave: bool = True) -> bool:
+        """Solo el panel de Revit en este equipo.
+
+        - Un navegador siempre manda Origin en una peticion entre sitios: fuera.
+        - Host tiene que ser este equipo (corta el DNS rebinding).
+        - La clave local, que solo el usuario puede leer.
+        """
+        motivo = None
+        if self.headers.get("Origin"):
+            motivo = "origen de navegador"
+        else:
+            host = (self.headers.get("Host") or "").rsplit(":", 1)[0].strip("[]").lower()
+            if host not in ("127.0.0.1", "localhost"):
+                motivo = "host %s" % host
+            elif exigir_clave and not hmac.compare_digest(
+                    (self.headers.get("X-Pascore-Token") or "").encode(), TOKEN.encode()):
+                motivo = "sin clave"
+        if motivo:
+            registro.warning("peticion rechazada (%s) %s %s", motivo, self.command, self.path.split("?")[0])
+            self._responder(403, {"error": "no autorizado"})
+            return False
+        return True
+
     def _responder(self, codigo: int, datos: dict) -> None:
         cuerpo = json.dumps(datos, ensure_ascii=False).encode("utf-8")
         self.send_response(codigo)
@@ -1692,6 +1943,9 @@ class Manejador(BaseHTTPRequestHandler):
 
     def do_GET(self) -> None:  # noqa: N802
         ruta = self.path.rstrip("/") or "/"
+        # /salud no expone nada y el panel lo usa para saber si hay agente.
+        if not self._permitido(exigir_clave=(ruta != "/salud")):
+            return
         if ruta == "/salud":
             self._responder(200, self._estado())
         elif ruta == "/config":
@@ -1723,6 +1977,8 @@ class Manejador(BaseHTTPRequestHandler):
 
     def do_POST(self) -> None:  # noqa: N802
         ruta = self.path.rstrip("/") or "/"
+        if not self._permitido():
+            return
         entrada = self._cuerpo()
         if entrada is None:
             self._responder(400, {"error": "el cuerpo no es JSON"})
@@ -1791,10 +2047,47 @@ class Manejador(BaseHTTPRequestHandler):
             self._responder(200, {"ok": False, "detalle": str(ex)[:200]})
 
     def _chat(self, entrada: dict) -> None:
+        import time
+        import traceback
+
+        t0 = time.time()
+        try:
+            self._chat_real(entrada)
+        except Exception:
+            registro.error("fallo no previsto en /chat:\n%s", traceback.format_exc())
+            try:
+                self._responder(200, {"error": "Algo falló dentro del asistente. Inténtalo de nuevo; "
+                                               "si se repite, reinicia Revit."})
+            except Exception:
+                pass
+        finally:
+            registro.info("turno de chat %.1f s", time.time() - t0)
+
+    def _chat_real(self, entrada: dict) -> None:
         mensaje = (entrada.get("message") or "").strip()
         sesion = entrada.get("session") or "suelta"
         if not mensaje:
             self._responder(400, {"error": "mensaje vacio"})
+            return
+
+        # Con un inicio de sesion en marcha, lo que se pegue es el codigo de
+        # acceso: se entrega al proceso y no pasa por el historial ni por el modelo.
+        if acceso_pendiente() and not mensaje.strip().startswith("/"):
+            if not parece_codigo(mensaje):
+                self._responder(200, {"reply": "Estoy esperando el código que te dio claude.ai al "
+                                               "autorizar. Pégalo aquí, o escribe /cancelar."})
+                return
+            r = entregar_codigo(mensaje)
+            if r.get("ok"):
+                via = "con tu suscripción" if r.get("suscripcion") else "facturando por uso de API"
+                texto = "Listo: sesión iniciada como %s %s. Ya puedes pedirme lo que necesites." % (
+                    r.get("correo") or "?", via)
+            elif r.get("motivo") == "invalido":
+                texto = ("Ese código no es válido o ya caducó. Escribe /login para empezar de nuevo "
+                         "y copia el código completo que te muestre claude.ai.")
+            else:
+                texto = "No pude confirmar el inicio de sesión. Escribe /login para intentarlo de nuevo."
+            self._responder(200, {"reply": texto, "ocultar": True})
             return
 
         respuesta_orden = orden_de_chat(mensaje)
@@ -1878,18 +2171,17 @@ class Manejador(BaseHTTPRequestHandler):
         self._responder(200, respuesta)
 
     def log_message(self, formato: str, *args) -> None:
-        # Arrancado con pythonw.exe no hay consola y sys.stderr es None: escribir
-        # ahi lanza AttributeError dentro del manejador, la conexion se cierra sin
-        # respuesta y el agente parece muerto aunque este escuchando.
-        if sys.stderr is None:
-            return
+        # Ruta y codigo de respuesta, sin parametros ni cuerpo.
         try:
-            sys.stderr.write("%s - %s\n" % (self.address_string(), formato % args))
+            registro.info("%s %s", self.command, self.path.split("?")[0] + " " + " ".join(str(a) for a in args[1:2]))
         except Exception:
             pass
 
 
 def main() -> None:
+    global TOKEN
+    preparar_registro()
+    TOKEN = token_local()
     cargar_env_del_usuario()
     proveedor, modelo, clave = configuracion()
     estado = f"{proveedor}/{modelo}" if clave else f"sin clave ({proveedor or 'sin proveedor'})"

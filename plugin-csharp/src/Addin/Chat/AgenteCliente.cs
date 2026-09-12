@@ -164,6 +164,10 @@ internal sealed class RespuestaAgente
 
     [JsonPropertyName("error")]
     public string? Error { get; set; }
+
+    /// <summary>El último mensaje del usuario era un código de acceso: no dejarlo a la vista.</summary>
+    [JsonPropertyName("ocultar")]
+    public bool Ocultar { get; set; }
 }
 
 /// <summary>
@@ -196,6 +200,38 @@ internal sealed class AgenteCliente
 
     public string Direccion => _base;
 
+    /// <summary>
+    ///   Clave que comparten el panel y el agente. La genera el agente en
+    ///   %APPDATA%\Pascore\token.txt; sin ella el agente rechaza la petición,
+    ///   que es lo que impide que una página web lo use a través del navegador.
+    ///   Se relee en cada petición porque el agente puede arrancar después.
+    /// </summary>
+    private static string LeerClave()
+    {
+        try
+        {
+            var ruta = System.IO.Path.Combine(
+                Environment.GetFolderPath(Environment.SpecialFolder.ApplicationData), "Pascore", "token.txt");
+            return System.IO.File.Exists(ruta) ? System.IO.File.ReadAllText(ruta).Trim() : "";
+        }
+        catch (Exception)
+        {
+            return "";
+        }
+    }
+
+    private static async Task<HttpResponseMessage> Enviar(HttpMethod metodo, string url, string? json,
+        CancellationToken ct)
+    {
+        using var peticion = new HttpRequestMessage(metodo, url);
+        peticion.Headers.TryAddWithoutValidation("X-Pascore-Token", LeerClave());
+        if (json is not null)
+        {
+            peticion.Content = new StringContent(json, Encoding.UTF8, "application/json");
+        }
+        return await Http.SendAsync(peticion, ct).ConfigureAwait(false);
+    }
+
     /// <summary>Estado del agente, o null si no responde.</summary>
     public async Task<EstadoAgente?> EstadoAsync(CancellationToken ct = default)
     {
@@ -203,7 +239,7 @@ internal sealed class AgenteCliente
         {
             using var sonda = new CancellationTokenSource(TimeSpan.FromSeconds(3));
             using var unido = CancellationTokenSource.CreateLinkedTokenSource(ct, sonda.Token);
-            var r = await Http.GetAsync($"{_base}/salud", unido.Token).ConfigureAwait(false);
+            var r = await Enviar(HttpMethod.Get, $"{_base}/salud", null, unido.Token).ConfigureAwait(false);
             if (!r.IsSuccessStatusCode)
             {
                 return null;
@@ -222,7 +258,7 @@ internal sealed class AgenteCliente
     {
         try
         {
-            var r = await Http.GetAsync($"{_base}/proveedores", ct).ConfigureAwait(false);
+            var r = await Enviar(HttpMethod.Get, $"{_base}/proveedores", null, ct).ConfigureAwait(false);
             var texto = await r.Content.ReadAsStringAsync().ConfigureAwait(false);
             using var doc = JsonDocument.Parse(texto);
             var lista = doc.RootElement.GetProperty("proveedores").GetRawText();
@@ -239,8 +275,7 @@ internal sealed class AgenteCliente
         CancellationToken ct = default)
     {
         var cuerpo = JsonSerializer.Serialize(new { proveedor, modelo, clave });
-        using var contenido = new StringContent(cuerpo, Encoding.UTF8, "application/json");
-        var r = await Http.PostAsync($"{_base}/config", contenido, ct).ConfigureAwait(false);
+        var r = await Enviar(HttpMethod.Post, $"{_base}/config", cuerpo, ct).ConfigureAwait(false);
         var texto = await r.Content.ReadAsStringAsync().ConfigureAwait(false);
         if (!r.IsSuccessStatusCode)
         {
@@ -254,8 +289,7 @@ internal sealed class AgenteCliente
         CancellationToken ct = default)
     {
         var cuerpo = JsonSerializer.Serialize(new { proveedor, modelo, clave });
-        using var contenido = new StringContent(cuerpo, Encoding.UTF8, "application/json");
-        var r = await Http.PostAsync($"{_base}/probar", contenido, ct).ConfigureAwait(false);
+        var r = await Enviar(HttpMethod.Post, $"{_base}/probar", cuerpo, ct).ConfigureAwait(false);
         var texto = await r.Content.ReadAsStringAsync().ConfigureAwait(false);
         try
         {
@@ -272,9 +306,7 @@ internal sealed class AgenteCliente
     public async Task<RespuestaAgente> PreguntarAsync(string mensaje, string sesion, CancellationToken ct = default)
     {
         var cuerpo = JsonSerializer.Serialize(new { message = mensaje, session = sesion });
-        using var contenido = new StringContent(cuerpo, Encoding.UTF8, "application/json");
-
-        var r = await Http.PostAsync($"{_base}/chat", contenido, ct).ConfigureAwait(false);
+        var r = await Enviar(HttpMethod.Post, $"{_base}/chat", cuerpo, ct).ConfigureAwait(false);
         var texto = await r.Content.ReadAsStringAsync().ConfigureAwait(false);
 
         if (!r.IsSuccessStatusCode)
@@ -295,8 +327,7 @@ internal sealed class AgenteCliente
     /// <summary>Arranca el inicio de sesión en Pascore por código de dispositivo.</summary>
     public async Task<InicioSesion> IniciarSesionAsync(CancellationToken ct = default)
     {
-        using var contenido = new StringContent("{}", Encoding.UTF8, "application/json");
-        var r = await Http.PostAsync($"{_base}/login/iniciar", contenido, ct).ConfigureAwait(false);
+        var r = await Enviar(HttpMethod.Post, $"{_base}/login/iniciar", "{}", ct).ConfigureAwait(false);
         var texto = await r.Content.ReadAsStringAsync().ConfigureAwait(false);
         try
         {
@@ -314,7 +345,7 @@ internal sealed class AgenteCliente
     {
         try
         {
-            var r = await Http.GetAsync($"{_base}/login/estado", ct).ConfigureAwait(false);
+            var r = await Enviar(HttpMethod.Get, $"{_base}/login/estado", null, ct).ConfigureAwait(false);
             var texto = await r.Content.ReadAsStringAsync().ConfigureAwait(false);
             return JsonSerializer.Deserialize<EstadoSesion>(texto) ?? new EstadoSesion();
         }
@@ -329,7 +360,7 @@ internal sealed class AgenteCliente
     {
         try
         {
-            var r = await Http.GetAsync($"{_base}/claude/estado", ct).ConfigureAwait(false);
+            var r = await Enviar(HttpMethod.Get, $"{_base}/claude/estado", null, ct).ConfigureAwait(false);
             var texto = await r.Content.ReadAsStringAsync().ConfigureAwait(false);
             return JsonSerializer.Deserialize<SesionClaude>(texto) ?? new SesionClaude();
         }
@@ -342,8 +373,7 @@ internal sealed class AgenteCliente
     /// <summary>Dispara el inicio de sesión de Claude Code.</summary>
     public async Task<ResultadoPrueba> ConectarClaudeAsync(CancellationToken ct = default)
     {
-        using var contenido = new StringContent("{}", Encoding.UTF8, "application/json");
-        var r = await Http.PostAsync($"{_base}/claude/login", contenido, ct).ConfigureAwait(false);
+        var r = await Enviar(HttpMethod.Post, $"{_base}/claude/login", "{}", ct).ConfigureAwait(false);
         var texto = await r.Content.ReadAsStringAsync().ConfigureAwait(false);
         try
         {
@@ -362,7 +392,7 @@ internal sealed class AgenteCliente
         {
             using var sonda = new CancellationTokenSource(TimeSpan.FromSeconds(3));
             using var unido = CancellationTokenSource.CreateLinkedTokenSource(ct, sonda.Token);
-            var r = await Http.GetAsync($"{_base}/progreso?session={Uri.EscapeDataString(sesion)}", unido.Token)
+            var r = await Enviar(HttpMethod.Get, $"{_base}/progreso?session={Uri.EscapeDataString(sesion)}", null, unido.Token)
                 .ConfigureAwait(false);
             var texto = await r.Content.ReadAsStringAsync().ConfigureAwait(false);
             return JsonSerializer.Deserialize<Progreso>(texto) ?? new Progreso();
@@ -377,10 +407,9 @@ internal sealed class AgenteCliente
     public async Task OlvidarAsync(string sesion, CancellationToken ct = default)
     {
         var cuerpo = JsonSerializer.Serialize(new { session = sesion });
-        using var contenido = new StringContent(cuerpo, Encoding.UTF8, "application/json");
-        try
+                try
         {
-            await Http.PostAsync($"{_base}/olvidar", contenido, ct).ConfigureAwait(false);
+            await Enviar(HttpMethod.Post, $"{_base}/olvidar", cuerpo, ct).ConfigureAwait(false);
         }
         catch (Exception)
         {

@@ -337,7 +337,7 @@ internal sealed class VistaChat : UserControl
         _ocupado = true;
         _enviar.IsEnabled = false;
         _entrada.Clear();
-        Escribir("Tú", texto!, Paleta.BurbujaUsuario);
+        var burbujaUsuario = Escribir("Tú", texto!, Paleta.BurbujaUsuario);
 
         var pensando = Escribir("Pascore", "Pensando…", Paleta.BurbujaAgente);
         var sesion = _sesion;
@@ -352,6 +352,13 @@ internal sealed class VistaChat : UserControl
             var r = await _agente.PreguntarAsync(texto!, sesion).ConfigureAwait(true);
             parar.Cancel();
             _hilo.Children.Remove(pensando);
+
+            // Un código de acceso no se deja a la vista en la conversación.
+            if (r.Ocultar && burbujaUsuario.Tag is TextBlock cuerpoUsuario)
+            {
+                cuerpoUsuario.Inlines.Clear();
+                cuerpoUsuario.Text = "Código de acceso ••••••";
+            }
 
             if (!string.IsNullOrWhiteSpace(r.Error))
             {
@@ -437,7 +444,7 @@ internal sealed class VistaChat : UserControl
     ///   justo la fricción que el panel existe para quitar.
     /// </summary>
     private static readonly System.Text.RegularExpressions.Regex Ruta = new(
-        @"[A-Za-z]:\\[^\r\n""<>|*?]*?\.(?:pdf|xlsx|xls|csv|png|jpg|jpeg|html|md|docx|rvt|dwg|mp4)\b",
+        @"https?://[^\s""<>]+|[A-Za-z]:\\[^\r\n""<>|*?]*?\.(?:pdf|xlsx|xls|csv|png|jpg|jpeg|html|md|docx|rvt|dwg|mp4)\b",
         System.Text.RegularExpressions.RegexOptions.IgnoreCase);
 
     private static void ConEnlaces(TextBlock destino, string texto)
@@ -450,7 +457,9 @@ internal sealed class VistaChat : UserControl
                 destino.Inlines.Add(new System.Windows.Documents.Run(texto.Substring(desde, m.Index - desde)));
             }
             var ruta = m.Value;
-            var enlace = new System.Windows.Documents.Hyperlink(new System.Windows.Documents.Run(ruta))
+            var esWeb = ruta.StartsWith("http", StringComparison.OrdinalIgnoreCase);
+            var visible = esWeb && ruta.Length > 60 ? "Abrir la página de inicio de sesión" : ruta;
+            var enlace = new System.Windows.Documents.Hyperlink(new System.Windows.Documents.Run(visible))
             {
                 Foreground = Paleta.Acento,
                 ToolTip = "Abrir",
