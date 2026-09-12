@@ -3,6 +3,7 @@ using System.Reflection;
 using Autodesk.Revit.UI;
 using DJPMCP.Plugin.Addin.Chat;
 using DJPMCP.Plugin.Addin.Cotas;
+using DJPMCP.Plugin.Addin.Modelo3D;
 using DJPMCP.Plugin.Addin.Vistas;
 
 namespace DJPMCP.Plugin.Addin.Ribbon;
@@ -126,6 +127,32 @@ internal static class PascoreRibbon
                 "nivel de detalle Alto, sombras y vista desde arriba en isométrica.\n\n" +
                 "La vista queda en el proyecto con el nombre de la habitación, lista para exportar " +
                 "o para pasarla a un modelo de imagen.",
+        });
+
+        // Modelos 3D: piezas que no están en ninguna biblioteca, desde una foto o un archivo.
+        var modelos = application.CreateRibbonPanel(Pestana, "Modelos 3D");
+        modelos.AddItem(new PushButtonData(
+            "PascoreFoto3D", "3D desde\nfoto", ensamblado, typeof(Foto3DCommand).FullName)
+        {
+            LargeImage = Iconos.Grande("foto_3d"),
+            Image = Iconos.Pequeno("foto_3d"),
+            ToolTip = "Convierte la foto de un mueble en una pieza 3D de Revit",
+            LongDescription =
+                "Abre, pega o arrastra una foto (de Pinterest, de un catálogo o del móvil), recorta la pieza " +
+                "e indica su altura real. La IA la modela en uno o dos minutos mientras sigues trabajando, y " +
+                "Revit te pide dónde colocarla: con sus colores, a su tamaño y como mobiliario.\n\n" +
+                "Usa el servicio Meshy con tu clave (MESHY_API_KEY).",
+        });
+        modelos.AddItem(new PushButtonData(
+            "PascoreImportar3D", "Importar\n3D", ensamblado, typeof(Importar3DCommand).FullName)
+        {
+            LargeImage = Iconos.Grande("modelo_3d"),
+            Image = Iconos.Pequeno("modelo_3d"),
+            ToolTip = "Coloca un modelo 3D (GLB) como pieza de Revit",
+            LongDescription =
+                "Lee un archivo GLB (Sketchfab, Poly Haven, un modelo de IA) y lo coloca en la planta o en una " +
+                "vista 3D, con un material por color y a la altura que indiques. La malla se simplifica " +
+                "para que Revit la mueva con soltura.",
         });
 
         // El asistente va en su propio panel: no es una herramienta de cotas,
