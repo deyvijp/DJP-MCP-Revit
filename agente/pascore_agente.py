@@ -35,7 +35,7 @@ import urllib.error
 import urllib.request
 from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 
-VERSION = "PascoreAgente/1.10"
+VERSION = "PascoreAgente/1.11"
 PUERTO = int(os.environ.get("PASCORE_PUERTO", "8765"))
 
 # Catalogo que ve el usuario en el desplegable de Revit. El campo "modelos" es
@@ -1433,7 +1433,7 @@ def orden_de_chat(mensaje: str) -> str | None:
         try:
             ejecutar(prefijo + ["auth", "logout"], timeout=45)
         except Exception as ex:
-            return "No pude cerrar la sesión: %s" % ex
+            return explicar_fallo("logout", str(ex))
         return "Sesión cerrada. Escribe /login para entrar con otra cuenta."
 
     if orden in ("/estado", "/status"):
@@ -1613,7 +1613,7 @@ class SesionViva:
                 {"type": "user", "message": {"role": "user", "content": texto}}) + "\n")
             self.proc.stdin.flush()
         except Exception as ex:
-            return None, "El asistente no estaba disponible (%s)." % ex
+            return None, explicar_fallo("no_disponible", str(ex))
 
         limite = time.time() + tope_s
         ruido: list[str] = []
@@ -1627,7 +1627,7 @@ class SesionViva:
             restante = limite - time.time()
             if restante <= 0:
                 self.cerrar()
-                return None, "La tarea superó el tiempo máximo y la detuve."
+                return None, explicar_fallo("tope")
             try:
                 ev = self.cola.get(timeout=min(restante, 5))
             except queue.Empty:
@@ -1637,8 +1637,7 @@ class SesionViva:
             if tipo == "_fin":
                 if self.detenida:
                     return None, "Tarea detenida. Lo que ya se hubiera cambiado en el modelo se deshace con Ctrl+Z."
-                cola = ruido[-1] if ruido else "sin detalle"
-                return None, "El asistente se detuvo antes de responder (%s)." % cola[:200]
+                return None, explicar_fallo("cerrado", ruido[-1] if ruido else "")
             if tipo == "_ruido":
                 ruido.append(ev.get("texto", ""))
                 continue
@@ -1672,8 +1671,51 @@ class SesionViva:
             elif tipo == "result":
                 self.usada = time.time()
                 if ev.get("is_error") or ev.get("subtype") != "success":
-                    return ev.get("result") or None, "No terminé la tarea (%s)." % (ev.get("subtype") or "error")
+                    subtipo = ev.get("subtype") or "error"
+                    return ev.get("result") or None, explicar_fallo(subtipo, subtipo)
                 return ev.get("result") or "", None
+
+
+# Lo que lee el arquitecto cuando algo falla. El detalle tecnico (subtipo de
+# Claude Code, ultima linea de error, excepcion) va al registro y nunca al
+# panel: salia en ingles y con jerga de programador, p. ej. "No terminé la
+# tarea (error_max_turns)".
+FALLOS = {
+    "tope": "La tarea pasó de {minutos} minutos y la detuve. Pídemela por partes: por ejemplo, "
+            "una lámina o un capítulo del presupuesto cada vez.",
+    "error_max_turns": "La tarea necesitaba más pasos de los que hago en una sola petición. "
+                       "Pídemela por partes y la termino.",
+    "cerrado": "El asistente se cerró antes de responder. Vuelve a enviar el mensaje; "
+               "si se repite, escribe /estado.",
+    "no_disponible": "El asistente no estaba listo. Vuelve a enviar el mensaje en unos segundos.",
+    "arranque": "No pude arrancar el asistente. Escribe /estado para ver si Claude Code está "
+                "conectado, o revisa Pascore › Configurar.",
+    "logout": "No pude cerrar la sesión. Vuelve a intentarlo en un momento.",
+    # Proveedores con clave propia (ChatGPT, Gemini, Claude por API...).
+    "clave": "{titulo} no acepta la clave guardada: no es válida o caducó. Cámbiala en "
+             "Pascore › Configurar.",
+    "limite": "{titulo} está frenando las peticiones: demasiadas seguidas o sin saldo en la "
+              "cuenta. Espera un minuto y vuelve a enviar.",
+    "servicio": "{titulo} tiene problemas ahora mismo. Vuelve a intentarlo en unos minutos.",
+    "rechazo": "{titulo} rechazó la petición. Revisa en Pascore › Configurar el modelo elegido.",
+    "red": "No pude conectar con {titulo}. Revisa la conexión a internet y vuelve a enviar.",
+    "otro": "No pude terminar la tarea. Vuelve a pedírmela; si se repite, pídemela por partes.",
+}
+
+
+def titulo_de(proveedor: str) -> str:
+    """El nombre que ve el usuario ("ChatGPT"), no el identificador interno."""
+    p = PROVEEDORES.get(proveedor) if isinstance(PROVEEDORES, dict) else None
+    return (p or {}).get("titulo") or proveedor
+
+
+def explicar_fallo(clave: str, detalle: str = "", **datos) -> str:
+    """El aviso para el panel. El detalle, si lo hay, queda en el registro."""
+    if detalle:
+        registro.warning("fallo %s: %s", clave, detalle[:300])
+    datos.setdefault("titulo", "El proveedor")
+    datos.setdefault("minutos", max(1, TOPE_TRABAJO_S // 60))
+    return FALLOS.get(clave, FALLOS["otro"]).format(**datos)
 
 
 _vivas: dict[str, SesionViva] = {}
@@ -1790,7 +1832,7 @@ def trabajar_con_claude(sesion: str, mensaje: str, modelo: str) -> tuple[str | N
             try:
                 v = obtener_viva(sesion, modelo)
             except Exception as ex:
-                return None, "No pude arrancar el asistente: %s" % ex
+                return None, explicar_fallo("arranque", str(ex))
 
             def al_texto(trozo: str) -> None:
                 with _progreso_candado:
@@ -2400,10 +2442,18 @@ class Manejador(BaseHTTPRequestHandler):
                 texto, _, _ = separar_accion(texto)
         except urllib.error.HTTPError as ex:
             detalle = ex.read().decode("utf-8", "replace")[:300]
-            self._responder(200, {"error": f"{proveedor} devolvio {ex.code}. {detalle}"})
+            motivo = ("clave" if ex.code in (401, 403) else
+                      "limite" if ex.code == 429 else
+                      "servicio" if ex.code >= 500 else
+                      "rechazo" if ex.code in (400, 404) else "otro")
+            self._responder(200, {"error": explicar_fallo(
+                motivo, "%s %s %s" % (proveedor, ex.code, detalle), titulo=titulo_de(proveedor))})
             return
         except Exception as ex:
-            self._responder(200, {"error": f"No pude hablar con {proveedor}: {ex}"})
+            # URLError, tiempo agotado y conexion cortada son OSError: red.
+            self._responder(200, {"error": explicar_fallo(
+                "red" if isinstance(ex, OSError) else "otro", "%s: %s" % (proveedor, ex),
+                titulo=titulo_de(proveedor))})
             return
 
         texto = limpiar_formato(texto)

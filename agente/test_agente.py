@@ -162,6 +162,21 @@ class LimiteDeSesiones(Base):
         A._vivas.clear()
 
 
+class Fallos(Base):
+    def test_sin_jerga_en_el_panel(self):
+        # Antes salia "No terminé la tarea (error_max_turns)" o la ultima linea
+        # de error de Claude Code, en ingles.
+        for clave in list(self.A.FALLOS) + ["error_during_execution", "error"]:
+            texto = self.A.explicar_fallo(clave, "Traceback: BrokenPipeError")
+            self.assertNotIn("error_", texto, clave)
+            self.assertNotIn("Traceback", texto, clave)
+            self.assertNotIn("(", texto, clave)
+            self.assertNotIn("{", texto, clave)
+        self.assertIn("30 minutos", self.A.explicar_fallo("tope"))
+        self.assertIn("ChatGPT", self.A.explicar_fallo("clave", titulo="ChatGPT"))
+        self.assertIn("Configurar", self.A.explicar_fallo("clave", titulo="ChatGPT"))
+
+
 class Persistencia(Base):
     def test_sesiones_sobreviven_y_se_olvidan(self):
         self.A.guardar_sesion("panel-1", "claude-abc")
