@@ -29,6 +29,19 @@
 | pyRevit | que el asistente lea y modifique el modelo | conversa y usa el conocimiento, pero no ve el modelo |
 | Memoria libre | unos 0,4 GB por conversación abierta (como mucho tres, más una de reserva) | el equipo va lento; cerrar programas pesados |
 
+## Pestaña Pascore
+
+| Panel | Botón | Qué hace |
+|---|---|---|
+| Cotas y medidas | Acotar (planta, huecos, paños, general) | Cadenas de cotas apoyadas en las caras reales de los muros |
+| Cotas y medidas | Medir | Longitudes, áreas y volúmenes de lo seleccionado, sin tocar el modelo |
+| Cotas y medidas | Limpiar | Quita las cotas «Pascore» de la vista |
+| Vistas | 3D Habitación | Vista 3D de la habitación seleccionada: caja de sección ajustada, Realista, detalle Alto, sombras |
+| Asistente | Chat | El panel de conversación |
+| Asistente | Configurar | Proveedor, modelo y rapidez |
+
+Lo que el asistente hace por el chat sigue las reglas del estudio: plantas en Línea oculta sobre fondo blanco, tablas con las columnas a medida del texto, puertas que abren hacia dentro y no barren muebles, y toda vista exportada se revisa en la imagen antes de darla por buena.
+
 ## Órdenes del chat
 
 | Orden | Qué hace |
