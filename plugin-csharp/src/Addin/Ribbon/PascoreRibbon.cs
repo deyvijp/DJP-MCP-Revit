@@ -3,6 +3,7 @@ using System.Reflection;
 using Autodesk.Revit.UI;
 using DJPMCP.Plugin.Addin.Chat;
 using DJPMCP.Plugin.Addin.Cotas;
+using DJPMCP.Plugin.Addin.Vistas;
 
 namespace DJPMCP.Plugin.Addin.Ribbon;
 
@@ -110,6 +111,22 @@ internal static class PascoreRibbon
                     "Retira las cotas del tipo «Pascore» de la vista activa. " +
                     "Las cotas que hayas puesto a mano no se tocan.",
             });
+
+        // Vistas: lo que Revit hace en diez pasos, en un clic.
+        var vistas = application.CreateRibbonPanel(Pestana, "Vistas");
+        vistas.AddItem(new PushButtonData(
+            "PascoreHabitacion3D", "3D\nHabitación", ensamblado, typeof(Habitacion3DCommand).FullName)
+        {
+            LargeImage = Iconos.Grande("habitacion_3d"),
+            Image = Iconos.Pequeno("habitacion_3d"),
+            ToolTip = "Vista 3D recortada de la habitación seleccionada",
+            LongDescription =
+                "Selecciona una o varias habitaciones (o toca una al pulsar) y crea para cada una su " +
+                "vista 3D: caja de sección ajustada a la habitación con sus muros, estilo Realista, " +
+                "nivel de detalle Alto, sombras y vista desde arriba en isométrica.\n\n" +
+                "La vista queda en el proyecto con el nombre de la habitación, lista para exportar " +
+                "o para pasarla a un modelo de imagen.",
+        });
 
         // El asistente va en su propio panel: no es una herramienta de cotas,
         // es la puerta a todo lo demás.
