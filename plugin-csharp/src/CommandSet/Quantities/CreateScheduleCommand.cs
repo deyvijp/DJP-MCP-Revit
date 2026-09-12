@@ -78,7 +78,7 @@ internal sealed class CreateScheduleCommand : IDjpCommand
         int rowCountEstimate;
         var unmatched = new List<string>();
         IReadOnlyList<string> warnings;
-        using (var tx = TxHelper.Start(doc, $"DJP: CreateSchedule '{args.Name}'"))
+        using (var tx = TxHelper.Start(doc, $"Pascore: CreateSchedule '{args.Name}'"))
         {
             try
             {

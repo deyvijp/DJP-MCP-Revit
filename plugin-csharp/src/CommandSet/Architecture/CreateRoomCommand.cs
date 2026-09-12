@@ -62,7 +62,7 @@ internal sealed class CreateRoomCommand : IDjpCommand
 
         long roomId;
         long tagId = -1;
-        using (var tx = new Transaction(doc, $"DJP: CreateRoom '{args.Name}'"))
+        using (var tx = new Transaction(doc, $"Pascore: CreateRoom '{args.Name}'"))
         {
             tx.Start();
             try

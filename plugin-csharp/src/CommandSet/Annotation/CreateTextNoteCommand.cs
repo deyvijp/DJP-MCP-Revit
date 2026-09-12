@@ -65,7 +65,7 @@ internal sealed class CreateTextNoteCommand : IDjpCommand
         }
 
         long createdId;
-        using (var tx = new Transaction(doc, $"DJP: TextNote '{args.Text}'"))
+        using (var tx = new Transaction(doc, $"Pascore: TextNote '{args.Text}'"))
         {
             tx.Start();
             try

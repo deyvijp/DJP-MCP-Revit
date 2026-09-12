@@ -50,7 +50,7 @@ internal sealed class AllowWallJoinCommand : IDjpCommand
             }, Json.Options);
         }
 
-        using (var tx = TxHelper.Start(doc, "DJP: AllowWallJoin"))
+        using (var tx = TxHelper.Start(doc, "Pascore: AllowWallJoin"))
         {
             try
             {

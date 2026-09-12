@@ -64,7 +64,7 @@ internal sealed class CreateSheetCommand : IDjpCommand
 
         long sheetId;
         long titleBlockId = symbol.Id.Value;
-        using (var tx = new Transaction(doc, $"DJP: CreateSheet '{args.Number}'"))
+        using (var tx = new Transaction(doc, $"Pascore: CreateSheet '{args.Number}'"))
         {
             tx.Start();
             try

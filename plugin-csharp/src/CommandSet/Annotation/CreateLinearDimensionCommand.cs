@@ -158,7 +158,7 @@ internal sealed class CreateLinearDimensionCommand : IDjpCommand
         }
 
         long createdId;
-        using (var tx = new Transaction(doc, "DJP: CreateLinearDimension"))
+        using (var tx = new Transaction(doc, "Pascore: CreateLinearDimension"))
         {
             tx.Start();
             try

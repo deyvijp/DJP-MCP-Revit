@@ -148,7 +148,7 @@ internal sealed class CreateSectionCommand : IDjpCommand
         long createdId;
         string finalName;
         IReadOnlyList<string> warnings;
-        using (var tx = TxHelper.Start(doc, "DJP: CreateSection"))
+        using (var tx = TxHelper.Start(doc, "Pascore: CreateSection"))
         {
             try
             {

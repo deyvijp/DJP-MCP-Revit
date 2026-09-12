@@ -72,7 +72,7 @@ internal sealed class CopyElementsCommand : IDjpCommand
 
         List<long> newIds;
         IReadOnlyList<string> warnings;
-        using (var tx = TxHelper.Start(doc, $"DJP: CopyElements ({sourceIds.Count})"))
+        using (var tx = TxHelper.Start(doc, $"Pascore: CopyElements ({sourceIds.Count})"))
         {
             try
             {

@@ -52,7 +52,7 @@ internal sealed class FlipElementCommand : IDjpCommand
             }, Json.Options);
         }
 
-        using (var tx = TxHelper.Start(doc, "DJP: FlipElement"))
+        using (var tx = TxHelper.Start(doc, "Pascore: FlipElement"))
         {
             try
             {

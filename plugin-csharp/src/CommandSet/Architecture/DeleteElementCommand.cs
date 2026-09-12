@@ -59,7 +59,7 @@ internal sealed class DeleteElementCommand : IDjpCommand
         }
 
         int deletedCount;
-        using (var tx = new Transaction(doc, "DJP: DeleteElement"))
+        using (var tx = new Transaction(doc, "Pascore: DeleteElement"))
         {
             tx.Start();
             try

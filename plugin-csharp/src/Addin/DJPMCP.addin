@@ -1,11 +1,11 @@
 <?xml version="1.0" encoding="utf-8"?>
 <RevitAddIns>
   <AddIn Type="Application">
-    <Name>DJP MCP</Name>
+    <Name>pascore-mcp</Name>
     <Assembly>DJPMCP.Plugin.dll</Assembly>
     <AddInId>d9f32037-cabe-4e80-8fda-5b85764daf9b</AddInId>
     <FullClassName>DJPMCP.Plugin.Addin.DjpApplication</FullClassName>
-    <VendorId>DJP</VendorId>
-    <VendorDescription>DeyviJP — https://github.com/deyvijp/DJP-MCP-Revit</VendorDescription>
+    <VendorId>Pascore</VendorId>
+    <VendorDescription>Pascore</VendorDescription>
   </AddIn>
 </RevitAddIns>

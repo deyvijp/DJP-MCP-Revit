@@ -81,7 +81,7 @@ internal sealed class CreateWindowCommand : IDjpCommand
 
         long createdId;
         IReadOnlyList<string> warnings;
-        using (var tx = TxHelper.Start(doc, "DJP: CreateWindow"))
+        using (var tx = TxHelper.Start(doc, "Pascore: CreateWindow"))
         {
             try
             {

@@ -89,7 +89,7 @@ internal sealed class PlaceViewOnSheetCommand : IDjpCommand
         }
 
         long viewportId;
-        using (var tx = new Transaction(doc, $"DJP: PlaceViewOnSheet view={args.ViewId}"))
+        using (var tx = new Transaction(doc, $"Pascore: PlaceViewOnSheet view={args.ViewId}"))
         {
             tx.Start();
             try

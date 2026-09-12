@@ -83,7 +83,7 @@ internal sealed class CreateWallCommand : IDjpCommand
 
         long createdId;
         IReadOnlyList<string> warnings;
-        using (var tx = TxHelper.Start(doc, "DJP: CreateWall"))
+        using (var tx = TxHelper.Start(doc, "Pascore: CreateWall"))
         {
             try
             {

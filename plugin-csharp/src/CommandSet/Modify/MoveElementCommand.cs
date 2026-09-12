@@ -50,7 +50,7 @@ internal sealed class MoveElementCommand : IDjpCommand
             }, Json.Options);
         }
 
-        using (var tx = TxHelper.Start(doc, "DJP: MoveElement"))
+        using (var tx = TxHelper.Start(doc, "Pascore: MoveElement"))
         {
             try
             {

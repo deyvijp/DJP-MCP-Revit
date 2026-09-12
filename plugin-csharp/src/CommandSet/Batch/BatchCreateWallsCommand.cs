@@ -68,7 +68,7 @@ internal sealed class BatchCreateWallsCommand : IDjpCommand
         IReadOnlyList<string> warnings;
         int okCount = 0, errCount = 0;
 
-        using (var tx = TxHelper.Start(doc, $"DJP: BatchCreateWalls ({args.Walls.Count})"))
+        using (var tx = TxHelper.Start(doc, $"Pascore: BatchCreateWalls ({args.Walls.Count})"))
         {
             try
             {
@@ -171,7 +171,7 @@ internal sealed class BatchCreateWallsCommand : IDjpCommand
         if (args.AllowCornerJoin && createdIds.Count > 0)
         {
             cornerJoinAttempted = createdIds.Count;
-            using var joinTx = TxHelper.Start(doc, "DJP: BatchCreateWalls AllowJoin");
+            using var joinTx = TxHelper.Start(doc, "Pascore: BatchCreateWalls AllowJoin");
             try
             {
                 foreach (var id in createdIds)

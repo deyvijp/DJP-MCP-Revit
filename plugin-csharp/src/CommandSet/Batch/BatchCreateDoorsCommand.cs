@@ -49,7 +49,7 @@ internal sealed class BatchCreateDoorsCommand : IDjpCommand
         IReadOnlyList<string> warnings;
         int okCount = 0, errCount = 0;
 
-        using (var tx = TxHelper.Start(doc, $"DJP: BatchCreateDoors ({args.Doors.Count})"))
+        using (var tx = TxHelper.Start(doc, $"Pascore: BatchCreateDoors ({args.Doors.Count})"))
         {
             try
             {

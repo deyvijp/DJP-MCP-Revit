@@ -42,7 +42,7 @@ internal sealed class GetFamilyBoundingBoxCommand : IDjpCommand
         if (bbox == null)
         {
             // Inactive symbol → activate inside sub-tx, read, rollback.
-            using var tx = new Transaction(doc, "DJP: bbox probe");
+            using var tx = new Transaction(doc, "Pascore: bbox probe");
             tx.Start();
             try
             {

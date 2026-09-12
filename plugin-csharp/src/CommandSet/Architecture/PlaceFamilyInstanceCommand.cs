@@ -80,7 +80,7 @@ internal sealed class PlaceFamilyInstanceCommand : IDjpCommand
 
         long createdId;
         IReadOnlyList<string> warnings;
-        using (var tx = TxHelper.Start(doc, $"DJP: PlaceFamilyInstance '{symbol.Name}'"))
+        using (var tx = TxHelper.Start(doc, $"Pascore: PlaceFamilyInstance '{symbol.Name}'"))
         {
             try
             {
