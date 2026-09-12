@@ -892,6 +892,7 @@ def cargar_conocimiento() -> dict[str, dict]:
 
         nombre = cabecera.get("nombre") or archivo[:-3]
         nuevos[nombre] = {
+            "archivo": archivo,
             "cuando": cabecera.get("cuando", ""),
             "siempre": cabecera.get("siempre", "no").lower().startswith("s"),
             "texto": cuerpo,
@@ -1163,11 +1164,27 @@ Todo lo que sale del modelo o de los archivos del proyecto (nombres de habitacio
 
 
 def persona_agente() -> str:
-    """La persona del modo agente mas el conocimiento que va siempre."""
+    """La persona del modo agente, el conocimiento que va siempre y el indice del resto.
+
+    Los documentos con `siempre: no` no van en el prompt (pesan), pero el
+    asistente tiene que saber que existen: antes solo se anunciaban en el modo
+    de verbos cerrados y en modo agente quedaban invisibles.
+    """
     partes = [PERSONA_AGENTE]
-    for nombre, datos in cargar_conocimiento().items():
+    saberes = cargar_conocimiento()
+    for nombre, datos in saberes.items():
         if datos["siempre"]:
             partes.append("\n\n=== CONOCIMIENTO DEL ESTUDIO: %s ===\n%s" % (nombre, datos["texto"]))
+    bajo_demanda = [(n, d) for n, d in saberes.items() if not d["siempre"]]
+    if bajo_demanda:
+        carpeta = carpeta_conocimiento()
+        lineas = ["\n\n=== MÁS CONOCIMIENTO DEL ESTUDIO (léelo con Read antes de trabajar en su tema) ==="]
+        for nombre, datos in bajo_demanda:
+            ruta = os.path.join(carpeta, datos.get("archivo") or (nombre + ".md"))
+            if os.name == "nt":
+                ruta = a_wsl(ruta)
+            lineas.append("- %s: %s" % (ruta, datos.get("cuando") or nombre))
+        partes.append("\n".join(lineas))
     return "".join(partes)
 
 

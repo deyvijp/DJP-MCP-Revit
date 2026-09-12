@@ -117,6 +117,22 @@ public sealed class Habitacion3DCommand : IExternalCommand
         var arriba = new XYZ(1, 1, 2).Normalize();
         vista.SetOrientation(new ViewOrientation3D(centro - frente * (25.0 / Pie), arriba, frente));
 
+        // La vista nace con la fase por defecto de su tipo; si la habitación es
+        // de una fase posterior, la vista sale vacía (visto: solo la línea del
+        // nivel). Hereda la fase de la habitación.
+        try
+        {
+            var fase = habitacion.get_Parameter(BuiltInParameter.ROOM_PHASE)?.AsElementId();
+            if (fase is not null && fase != ElementId.InvalidElementId)
+            {
+                vista.get_Parameter(BuiltInParameter.VIEW_PHASE)?.Set(fase);
+            }
+        }
+        catch (Exception)
+        {
+            // Sin fases no hay nada que heredar.
+        }
+
         vista.DisplayStyle = DisplayStyle.Realistic;
         vista.DetailLevel = ViewDetailLevel.Fine;
         try
@@ -127,18 +143,26 @@ public sealed class Habitacion3DCommand : IExternalCommand
         {
             // Sin sombras se ve igual de bien; no merece fallar por esto.
         }
-        // La caja de sección no se dibuja: la vista es la habitación, no la herramienta.
-        try
+        // Ni la caja de sección ni las líneas de nivel, rejillas o separaciones
+        // de habitación: la vista es la habitación, no las herramientas.
+        foreach (var categoria in new[]
+                 {
+                     BuiltInCategory.OST_SectionBox, BuiltInCategory.OST_Levels, BuiltInCategory.OST_Grids,
+                     BuiltInCategory.OST_RoomSeparationLines, BuiltInCategory.OST_Rooms,
+                 })
         {
-            var categoriaCaja = new ElementId(BuiltInCategory.OST_SectionBox);
-            if (vista.CanCategoryBeHidden(categoriaCaja))
+            try
             {
-                vista.SetCategoryHidden(categoriaCaja, true);
+                var id = new ElementId(categoria);
+                if (vista.CanCategoryBeHidden(id))
+                {
+                    vista.SetCategoryHidden(id, true);
+                }
             }
-        }
-        catch (Exception)
-        {
-            // Algunas plantillas no exponen la categoría; se deja visible.
+            catch (Exception)
+            {
+                // Algunas plantillas no exponen la categoría; se deja visible.
+            }
         }
         return vista;
     }

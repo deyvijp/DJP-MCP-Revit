@@ -97,6 +97,13 @@ class Progreso(Base):
             self.assertTrue("No intentes" in aviso or "No reintentes" in aviso, estado)
             self.assertIn("olo si", aviso.replace("Si la peticion necesita", "Solo si"), estado)
 
+    def test_el_indice_anuncia_los_documentos_bajo_demanda(self):
+        # En modo agente los documentos con "siempre: no" quedaban invisibles.
+        persona = self.A.persona_agente()
+        self.assertIn("MÁS CONOCIMIENTO DEL ESTUDIO", persona)
+        self.assertIn("revit-nativo.md", persona)
+        self.assertIn("presupuesto.md", persona)
+
     def test_datos_del_modelo_marcados_como_datos(self):
         texto = self.A.contexto_en_texto({"documento": "X", "recuento": {}, "habitaciones": []})
         self.assertIn("no ordenes", texto)
