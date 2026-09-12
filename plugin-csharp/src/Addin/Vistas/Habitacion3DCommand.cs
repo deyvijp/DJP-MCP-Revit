@@ -59,13 +59,53 @@ public sealed class Habitacion3DCommand : IExternalCommand
             .Select(doc.GetElement).OfType<Room>().Where(r => r.Area > 0).ToList();
         if (habitaciones.Count == 0)
         {
+            var vista = uidoc.ActiveView;
+            var nivel = (vista as ViewPlan)?.GenLevel;
+            var fase = HabitacionesAuto.FaseDeVista(doc, vista);
+
+            // Proyectos sin habitaciones de Revit (el nombre es un texto suelto):
+            // se ofrecen las automáticas del nivel en vez de no poder seguir.
+            if (!HabitacionesAuto.TieneHabitaciones(doc, nivel))
+            {
+                if (nivel is null || fase is null)
+                {
+                    TaskDialog.Show("Pascore · 3D Habitación",
+                        "El proyecto no tiene habitaciones de Revit. Abre la planta del nivel y vuelve a pulsar " +
+                        "3D Habitación: Pascore te ofrecerá crearlas.");
+                    return Result.Cancelled;
+                }
+                if (!OfrecerHabitaciones(doc, nivel, fase))
+                {
+                    return Result.Cancelled;
+                }
+            }
+
             try
             {
-                var referencia = uidoc.Selection.PickObject(ObjectType.Element, new SoloHabitaciones(),
-                    "Toca la habitación que quieres ver en 3D");
-                if (doc.GetElement(referencia) is Room elegida)
+                if (nivel is not null)
                 {
+                    // En planta basta con tocar dentro del espacio: sin etiquetas ni
+                    // relleno visibles, una habitación no se puede seleccionar.
+                    var punto = uidoc.Selection.PickPoint("Toca dentro de la habitación que quieres ver en 3D");
+                    var elegida = fase is null
+                        ? doc.GetRoomAtPoint(new XYZ(punto.X, punto.Y, nivel.ProjectElevation + 1.0))
+                        : doc.GetRoomAtPoint(new XYZ(punto.X, punto.Y, nivel.ProjectElevation + 1.0), fase);
+                    if (elegida is null || elegida.Area <= 0)
+                    {
+                        TaskDialog.Show("Pascore · 3D Habitación",
+                            "Ahí no hay ninguna habitación: toca dentro de un espacio cerrado por muros.");
+                        return Result.Cancelled;
+                    }
                     habitaciones.Add(elegida);
+                }
+                else
+                {
+                    var referencia = uidoc.Selection.PickObject(ObjectType.Element, new SoloHabitaciones(),
+                        "Toca la habitación que quieres ver en 3D");
+                    if (doc.GetElement(referencia) is Room elegida)
+                    {
+                        habitaciones.Add(elegida);
+                    }
                 }
             }
             catch (Autodesk.Revit.Exceptions.OperationCanceledException)
@@ -223,6 +263,42 @@ public sealed class Habitacion3DCommand : IExternalCommand
             vista.ViewTemplateId = plantilla;
         }
         return vista;
+    }
+
+    /// <summary>
+    ///   Pregunta antes de crear: son elementos nuevos en todo el nivel, aunque se
+    ///   deshacen con Ctrl+Z. Devuelve true si se crearon.
+    /// </summary>
+    private static bool OfrecerHabitaciones(Document doc, Level nivel, Phase fase)
+    {
+        var dialogo = new TaskDialog("Pascore · 3D Habitación")
+        {
+            MainInstruction = $"«{nivel.Name}» no tiene habitaciones de Revit.",
+            MainContent = "Pascore puede crearlas en cada espacio cerrado por muros, como «Colocar habitaciones " +
+                          "automáticamente», y nombrarlas con los textos que el plano ya tiene (SALA, COCINA…). " +
+                          "Se deshace con Ctrl+Z.",
+            CommonButtons = TaskDialogCommonButtons.Cancel,
+        };
+        dialogo.AddCommandLink(TaskDialogCommandLinkId.CommandLink1, "Crear las habitaciones y elegir una");
+        if (dialogo.Show() != TaskDialogResult.CommandLink1)
+        {
+            return false;
+        }
+        try
+        {
+            if (HabitacionesAuto.Crear(doc, nivel, fase) > 0)
+            {
+                return true;
+            }
+            TaskDialog.Show("Pascore · 3D Habitación",
+                "No hay espacios cerrados por muros en este nivel: no se creó ninguna habitación.");
+        }
+        catch (Exception ex)
+        {
+            Logger.Warn($"3D habitación: no se pudieron crear las habitaciones: {ex.Message}");
+            TaskDialog.Show("Pascore · 3D Habitación", "No se pudieron crear las habitaciones: " + ex.Message);
+        }
+        return false;
     }
 
     internal static View3D? PlantillaEn(Document doc) =>
