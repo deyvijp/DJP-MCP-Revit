@@ -195,8 +195,11 @@ internal sealed class AgenteCliente
     private const string UrlPorDefecto = "http://127.0.0.1:8765";
 
     // Un presupuesto o un juego de planos lleva varios minutos de trabajo real:
-    // el tope tiene que estar muy por encima de eso.
-    private static readonly HttpClient Http = new() { Timeout = TimeSpan.FromMinutes(30) };
+    // el tope tiene que estar muy por encima de eso. Y por encima del tope del
+    // propio agente (30 min, PASCORE_TOPE_S): con los dos en 30 el panel podía
+    // rendirse un instante antes de que llegara el aviso limpio del agente, y
+    // enseñaba «lo estoy arrancando de nuevo» con el agente sano.
+    private static readonly HttpClient Http = new() { Timeout = TimeSpan.FromMinutes(35) };
 
     private readonly string _base;
 
