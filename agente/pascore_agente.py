@@ -35,7 +35,7 @@ import urllib.error
 import urllib.request
 from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 
-VERSION = "PascoreAgente/1.6"
+VERSION = "PascoreAgente/1.7"
 PUERTO = int(os.environ.get("PASCORE_PUERTO", "8765"))
 
 # Catalogo que ve el usuario en el desplegable de Revit. El campo "modelos" es
@@ -1153,6 +1153,73 @@ _trabajo = threading.Lock()
 _progreso: dict[str, dict] = {}
 _progreso_candado = threading.Lock()
 _sesiones_claude: dict[str, str] = {}
+_sesiones_candado = threading.Lock()
+
+# Cuantas conversaciones se recuerdan en disco, y durante cuanto tiempo.
+SESIONES_MAX = 200
+SESIONES_DIAS = 14
+
+
+def _ruta_sesiones() -> str:
+    return os.path.join(carpeta_config(), "sesiones.json")
+
+
+def cargar_sesiones() -> None:
+    """Recupera que conversacion del panel va con que sesion de Claude.
+
+    Sin esto, reiniciar el agente (una actualizacion, un fallo) dejaba todas
+    las conversaciones abiertas en Revit sin contexto: "no tengo ninguna
+    pregunta anterior tuya".
+    """
+    import time
+
+    try:
+        with open(_ruta_sesiones(), encoding="utf-8") as f:
+            datos = json.load(f)
+    except (OSError, ValueError):
+        return
+    limite = time.time() - SESIONES_DIAS * 86400
+    with _sesiones_candado:
+        for k, v in (datos or {}).items():
+            if isinstance(v, dict) and v.get("id") and v.get("t", 0) >= limite:
+                _sesiones_claude[k] = v["id"]
+
+
+def guardar_sesion(sesion: str, id_claude: str) -> None:
+    import time
+
+    with _sesiones_candado:
+        _sesiones_claude[sesion] = id_claude
+        try:
+            with open(_ruta_sesiones(), encoding="utf-8") as f:
+                datos = json.load(f) or {}
+        except (OSError, ValueError):
+            datos = {}
+        datos[sesion] = {"id": id_claude, "t": time.time()}
+        if len(datos) > SESIONES_MAX:
+            for k in sorted(datos, key=lambda k: datos[k].get("t", 0))[:len(datos) - SESIONES_MAX]:
+                datos.pop(k, None)
+        try:
+            os.makedirs(carpeta_config(), exist_ok=True)
+            tmp = _ruta_sesiones() + ".tmp"
+            with open(tmp, "w", encoding="utf-8") as f:
+                json.dump(datos, f)
+            os.replace(tmp, _ruta_sesiones())
+        except OSError:
+            pass
+
+
+def olvidar_sesion_guardada(sesion: str) -> None:
+    with _sesiones_candado:
+        _sesiones_claude.pop(sesion, None)
+        try:
+            with open(_ruta_sesiones(), encoding="utf-8") as f:
+                datos = json.load(f) or {}
+            if datos.pop(sesion, None) is not None:
+                with open(_ruta_sesiones(), "w", encoding="utf-8") as f:
+                    json.dump(datos, f)
+        except (OSError, ValueError):
+            pass
 
 
 def _marcar(sesion: str, **cambios) -> None:
@@ -1178,7 +1245,7 @@ def progreso_de(sesion: str) -> dict:
 def olvidar(sesion: str) -> None:
     with _candado:
         _sesiones.pop(sesion, None)
-    _sesiones_claude.pop(sesion, None)
+    olvidar_sesion_guardada(sesion)
     cerrar_viva(sesion)
 
 
@@ -1599,7 +1666,7 @@ def trabajar_con_claude(sesion: str, mensaje: str, modelo: str) -> tuple[str | N
 
             respuesta, error = v.preguntar(texto, al_paso, TOPE_TRABAJO_S)
             if v.session_id:
-                _sesiones_claude[sesion] = v.session_id
+                guardar_sesion(sesion, v.session_id)
             if error and not v.viva():
                 cerrar_viva(sesion)
             return respuesta, error
@@ -2226,6 +2293,7 @@ def main() -> None:
     global TOKEN
     preparar_registro()
     TOKEN = token_local()
+    cargar_sesiones()
     cargar_env_del_usuario()
     proveedor, modelo, clave = configuracion()
     estado = f"{proveedor}/{modelo}" if clave else f"sin clave ({proveedor or 'sin proveedor'})"
