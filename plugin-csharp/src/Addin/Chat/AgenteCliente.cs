@@ -314,9 +314,17 @@ internal sealed class AgenteCliente
     }
 
     /// <summary>Manda un mensaje y espera la respuesta completa.</summary>
-    public async Task<RespuestaAgente> PreguntarAsync(string mensaje, string sesion, CancellationToken ct = default)
+    public async Task<RespuestaAgente> PreguntarAsync(string mensaje, string sesion, string[]? adjuntos = null,
+        CancellationToken ct = default)
     {
-        var cuerpo = JsonSerializer.Serialize(new { message = mensaje, session = sesion });
+        // Los adjuntos van como rutas de Windows: el agente comprueba cada uno y
+        // se los pasa al asistente para que los abra.
+        var cuerpo = JsonSerializer.Serialize(new
+        {
+            message = mensaje,
+            session = sesion,
+            adjuntos = adjuntos ?? Array.Empty<string>(),
+        });
         var r = await Enviar(HttpMethod.Post, $"{_base}/chat", cuerpo, ct).ConfigureAwait(false);
         var texto = await r.Content.ReadAsStringAsync().ConfigureAwait(false);
 

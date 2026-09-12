@@ -17,6 +17,10 @@ internal sealed class MensajeGuardado
 
     [JsonPropertyName("hora")]
     public DateTime Hora { get; set; }
+
+    /// <summary>Rutas de los archivos adjuntos, para volver a enseñarlos al reabrir Revit.</summary>
+    [JsonPropertyName("adjuntos")]
+    public List<string>? Adjuntos { get; set; }
 }
 
 /// <summary>
@@ -84,9 +88,16 @@ internal sealed class Historial
         }
     }
 
-    public void Anotar(string quien, string texto, DateTime hora)
+    public void Anotar(string quien, string texto, DateTime hora, IEnumerable<string>? adjuntos = null)
     {
-        Mensajes.Add(new MensajeGuardado { Quien = quien, Texto = texto, Hora = hora });
+        var lista = adjuntos is null ? null : new List<string>(adjuntos);
+        Mensajes.Add(new MensajeGuardado
+        {
+            Quien = quien,
+            Texto = texto,
+            Hora = hora,
+            Adjuntos = lista is { Count: > 0 } ? lista : null,
+        });
         if (Mensajes.Count > MaxMensajes)
         {
             Mensajes.RemoveRange(0, Mensajes.Count - MaxMensajes);

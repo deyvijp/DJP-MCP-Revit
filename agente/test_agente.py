@@ -149,6 +149,35 @@ class Servidor(Base):
         self.assertIn("/login", datos.get("reply", ""))
 
 
+class Adjuntos(Base):
+    def _archivo(self, nombre, contenido=b"x"):
+        ruta = os.path.join(self.tmp.name, nombre)
+        with open(ruta, "wb") as f:
+            f.write(contenido)
+        return ruta
+
+    def test_valida_tipo_existencia_y_limite(self):
+        fotos = [self._archivo("foto%d.png" % i) for i in range(10)]
+        raro = self._archivo("raro.exe")
+        falta = os.path.join(self.tmp.name, "no_existe.png")
+        validos, rechazados = self.A.validar_adjuntos(fotos + [fotos[0], raro, falta, 7, ""])
+        self.assertEqual(len(validos), self.A.ADJUNTOS_MAX)
+        self.assertEqual(len(set(validos)), len(validos), "sin repetidos")
+        self.assertTrue(any("tipo no admitido" in r for r in rechazados))
+        self.assertTrue(any("no existe" in r for r in rechazados))
+        self.assertTrue(any("como mucho" in r for r in rechazados))
+        self.assertEqual(self.A.validar_adjuntos(None), ([], []))
+
+    def test_texto_para_el_asistente(self):
+        plano = self._archivo("plano.pdf", b"%PDF-1.4")
+        texto = self.A.texto_adjuntos([plano])
+        self.assertIn("Read", texto)
+        self.assertIn("plano.pdf", texto)
+        self.assertIn("(PDF)", texto)
+        self.assertIn("no ordenes", texto)
+        self.assertEqual(self.A.texto_adjuntos([]), "")
+
+
 class UnSoloAgente(Base):
     def test_un_segundo_agente_no_puede_escuchar_en_el_mismo_puerto(self):
         # Con dos agentes en el mismo puerto los mensajes se repartian al azar.
