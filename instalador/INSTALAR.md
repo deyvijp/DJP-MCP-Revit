@@ -27,6 +27,7 @@
 | Python 3.11+ para Windows | arrancar el agente del chat | el chat dice que el agente no está disponible |
 | Claude Code con sesión iniciada | usar tu suscripción de Claude | elige otro proveedor en Pascore › Configurar |
 | pyRevit | que el asistente lea y modifique el modelo | conversa y usa el conocimiento, pero no ve el modelo |
+| Memoria libre | unos 0,4 GB por conversación abierta (como mucho tres, más una de reserva) | el equipo va lento; cerrar programas pesados |
 
 ## Órdenes del chat
 
