@@ -115,6 +115,26 @@ internal sealed class VistaChat : UserControl
             "Memoria descriptiva del proyecto, lista para la licencia."),
         ("Juego de planos", "Monta el juego de planos de este modelo como lo entrega el estudio.",
             "Láminas, vistas y cajetín como los entrega el estudio."),
+        ("Revisar juego de planos", "Revisa el juego de planos de este modelo contra el R-005 y la práctica del estudio, y dime qué corregir.",
+            "Auditoría de las láminas contra el R-005 y la práctica del estudio."),
+        ("Secciones y estructura", "Crea las secciones de este modelo y el prediseño estructural (cimentación, columnas, vigas) como lo hace el estudio.",
+            "Cortes, cimentación, columnas y vigas de prediseño, con sus detalles."),
+        ("Detalles de cocina y baño", "Prepara los detalles de cocina y baños de este modelo: planta ampliada y alzados interiores con acabados.",
+            "Planta 1:25 y alzados interiores con las etiquetas de acabado."),
+        ("Distribución", "Revisa la distribución de esta planta contra las reglas del estudio y el R-016, y corrige lo que falle.",
+            "Vestíbulo, zonas de día y noche, baños, cocina, puertas y ventanas según el estudio y el R-016."),
+        ("Accesibilidad", "Revisa este modelo contra el R-007 (sin barreras) y dime qué no cumple.",
+            "Rampas, anchos, baños y circulaciones contra el R-007."),
+        ("Estacionamiento", "Calcula las plazas de estacionamiento que exige el R-002 para este proyecto y compáralas con las del modelo.",
+            "Plazas exigidas por el R-002 frente a las dibujadas."),
+        ("Programa de áreas", "Saca el programa de áreas de este modelo: espacios, áreas por uso y circulación, y dime si están en proporción.",
+            "Áreas por uso, circulación y proporciones."),
+        ("Lámina de presentación", "Prepara una lámina de presentación de este modelo con la planta amueblada y el estilo del estudio.",
+            "Planta amueblada, estilo visual y composición para el cliente."),
+        ("Exportar vista", "Exporta la vista activa a imagen y dame la ruta.",
+            "La vista activa a PNG, lista para enviar."),
+        ("Cantidades", "Saca las cantidades de obra de este modelo por partida.",
+            "Cubicación por partida, dentro de Revit."),
     };
 
     public VistaChat()
@@ -517,7 +537,9 @@ internal sealed class VistaChat : UserControl
         {
             PintarHistorial();
         }
-        if (nombre == "Chat")
+        // Al construir el panel las pestañas se pintan antes que la caja de
+        // escribir: sin el guardia, el panel entero se quedaba sin registrar.
+        if (nombre == "Chat" && _entrada is not null)
         {
             _entrada.Focus();
         }
@@ -546,8 +568,9 @@ internal sealed class VistaChat : UserControl
         _acciones.Children.Clear();
         _acciones.Children.Add(new TextBlock
         {
-            Text = "Lo que el asistente hace de una vez sobre el modelo abierto. Cada acción se " +
-                   "deshace con Ctrl+Z en Revit.",
+            Text = "Atajos de lo que el asistente hace de una vez sobre el modelo abierto; cada acción " +
+                   "se deshace con Ctrl+Z en Revit. No es una lista cerrada: en el chat puedes pedirle " +
+                   "cualquier otra cosa con tus palabras.",
             Foreground = Paleta.TextoTenue,
             FontSize = 11.5,
             TextWrapping = TextWrapping.Wrap,
@@ -830,6 +853,11 @@ internal sealed class VistaChat : UserControl
         PintarAdjuntos();
         AvisarAdjunto(null);
         var enviado = DateTime.Now;
+        if (!texto.StartsWith("/", StringComparison.Ordinal))
+        {
+            _ultimaPeticion = texto;
+            _ultimosAdjuntos = adjuntos;
+        }
         var burbujaUsuario = Escribir("Tú", texto, hora: enviado, adjuntos: adjuntos);
 
         // Un presupuesto o un juego de planos tarda minutos: aro girando, el paso
@@ -1497,7 +1525,169 @@ internal sealed class VistaChat : UserControl
             contenido.Children.Add(galeria);
         }
         // El cuerpo va en el Tag para poder reescribirlo (código de acceso) y copiarlo.
-        return Burbuja(quien, hora ?? DateTime.Now, aviso, contenido, MenuCopiar(cuerpo), cuerpo, animar);
+        var burbuja = Burbuja(quien, hora ?? DateTime.Now, aviso, contenido, MenuCopiar(cuerpo), cuerpo, animar);
+        if (!usuario && !aviso && texto.Length > 0)
+        {
+            AgregarBarra(burbuja, texto);
+        }
+        return burbuja;
+    }
+
+    // ------------------------------------------------------------------
+    // Barra de iconos bajo cada respuesta: copiar, regenerar, guardar, valorar
+    // ------------------------------------------------------------------
+
+    private string? _ultimaPeticion;
+    private string[] _ultimosAdjuntos = Array.Empty<string>();
+
+    private static Button Icono(string glifo, string ayuda)
+    {
+        var b = new Button
+        {
+            Content = glifo,
+            FontFamily = new FontFamily("Segoe MDL2 Assets"),
+            FontSize = 12,
+            Width = 26,
+            Height = 24,
+            Margin = new Thickness(0, 0, 2, 0),
+            Background = Brushes.Transparent,
+            Foreground = Paleta.TextoTenue,
+            BorderThickness = new Thickness(0),
+            ToolTip = ayuda,
+        };
+        BotonPlano.Aplicar(b);
+        return b;
+    }
+
+    /// <summary>
+    ///   Los iconos van debajo de la burbuja y solo se ven con el ratón encima,
+    ///   como en los chats de escritorio: la conversación queda limpia y cada
+    ///   respuesta tiene sus acciones a mano.
+    /// </summary>
+    private void AgregarBarra(Border burbuja, string texto)
+    {
+        if (burbuja.Child is not StackPanel pila)
+        {
+            return;
+        }
+        var barra = new StackPanel
+        {
+            Orientation = System.Windows.Controls.Orientation.Horizontal,
+            Margin = new Thickness(2, 0, 0, 0),
+            Opacity = 0.0,
+        };
+
+        var copiar = Icono("", "Copiar la respuesta");
+        copiar.Click += (_, _) =>
+        {
+            AlPortapapeles(texto);
+            Confirmar(copiar, "");
+        };
+
+        var regenerar = Icono("", "Volver a pedir esta respuesta");
+        regenerar.Click += (_, _) => _ = RegenerarAsync();
+
+        var guardar = Icono("", "Guardar la respuesta como archivo de texto");
+        guardar.Click += (_, _) => GuardarRespuesta(texto);
+
+        var bien = Icono("", "Buena respuesta");
+        var mal = Icono("", "Mala respuesta");
+        bien.Click += (_, _) =>
+        {
+            Valorar(texto, true);
+            bien.Foreground = Paleta.AzulTexto;
+            mal.Foreground = Paleta.TextoTenue;
+        };
+        mal.Click += (_, _) =>
+        {
+            Valorar(texto, false);
+            mal.Foreground = Paleta.Acento;
+            bien.Foreground = Paleta.TextoTenue;
+        };
+
+        barra.Children.Add(copiar);
+        barra.Children.Add(regenerar);
+        barra.Children.Add(guardar);
+        barra.Children.Add(bien);
+        barra.Children.Add(mal);
+        // La hora ya está al final de la pila: la barra va entre la caja y la hora.
+        pila.Children.Insert(1, barra);
+
+        burbuja.MouseEnter += (_, _) => barra.Opacity = 1;
+        burbuja.MouseLeave += (_, _) => barra.Opacity = 0;
+    }
+
+    /// <summary>Cambia el icono un momento (la marca de «hecho») y lo devuelve.</summary>
+    private static void Confirmar(Button boton, string glifo)
+    {
+        var original = boton.Content;
+        boton.Content = glifo;
+        boton.Foreground = Paleta.AzulTexto;
+        var t = new DispatcherTimer { Interval = TimeSpan.FromSeconds(1.4) };
+        t.Tick += (_, _) =>
+        {
+            t.Stop();
+            boton.Content = original;
+            boton.Foreground = Paleta.TextoTenue;
+        };
+        t.Start();
+    }
+
+    private System.Threading.Tasks.Task RegenerarAsync()
+    {
+        if (_ocupado || string.IsNullOrWhiteSpace(_ultimaPeticion))
+        {
+            return System.Threading.Tasks.Task.CompletedTask;
+        }
+        _entrada.Text = "Vuelve a hacer lo último que te pedí, mejorando la respuesta: " + _ultimaPeticion;
+        return EnviarAsync();
+    }
+
+    private void GuardarRespuesta(string texto)
+    {
+        try
+        {
+            var dialogo = new Microsoft.Win32.SaveFileDialog
+            {
+                Title = "Guardar respuesta",
+                Filter = "Texto|*.txt|Markdown|*.md",
+                FileName = $"Pascore {DateTime.Now:yyyy-MM-dd HHmm}.txt",
+            };
+            if (dialogo.ShowDialog() == true)
+            {
+                System.IO.File.WriteAllText(dialogo.FileName, texto, System.Text.Encoding.UTF8);
+            }
+        }
+        catch (Exception ex)
+        {
+            Logger.Warn($"No se pudo guardar la respuesta: {ex.Message}");
+        }
+    }
+
+    /// <summary>
+    ///   Las valoraciones se guardan en %APPDATA%\Pascore\valoraciones.jsonl: es
+    ///   el material con el que se afina el asistente después.
+    /// </summary>
+    private void Valorar(string respuesta, bool buena)
+    {
+        try
+        {
+            var ruta = System.IO.Path.Combine(
+                Environment.GetFolderPath(Environment.SpecialFolder.ApplicationData), "Pascore", "valoraciones.jsonl");
+            var linea = System.Text.Json.JsonSerializer.Serialize(new
+            {
+                fecha = DateTime.Now,
+                sesion = _sesion,
+                buena,
+                peticion = _ultimaPeticion,
+                respuesta,
+            });
+            System.IO.File.AppendAllText(ruta, linea + Environment.NewLine, System.Text.Encoding.UTF8);
+        }
+        catch (Exception ex)
+        {
+            Logger.Warn($"No se pudo guardar la valoración: {ex.Message}");
+        }
     }
 
     /// <summary>

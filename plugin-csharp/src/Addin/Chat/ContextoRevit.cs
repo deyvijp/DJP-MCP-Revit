@@ -52,6 +52,30 @@ internal static class ContextoRevit
         }
     }
 
+    /// <summary>
+    ///   Revit nombra las categorías en plural («Puertas»); con un solo elemento
+    ///   el chip iba en singular: «1 puerta», no «1 puertas».
+    /// </summary>
+    private static string Singular(string categoria)
+    {
+        var c = categoria.ToLowerInvariant();
+        var conocidos = new Dictionary<string, string>
+        {
+            ["muros"] = "muro", ["puertas"] = "puerta", ["ventanas"] = "ventana", ["suelos"] = "suelo",
+            ["techos"] = "techo", ["cubiertas"] = "cubierta", ["pilares"] = "pilar", ["habitaciones"] = "habitación",
+            ["escaleras"] = "escalera", ["cotas"] = "cota", ["niveles"] = "nivel", ["rejillas"] = "rejilla",
+            ["mobiliario"] = "mueble", ["aparatos sanitarios"] = "aparato sanitario", ["plantas"] = "planta",
+            ["barandillas"] = "barandilla", ["rampas"] = "rampa", ["vigas"] = "viga", ["notas de texto"] = "nota de texto",
+            ["líneas"] = "línea", ["modelos genéricos"] = "modelo genérico", ["aparcamiento"] = "plaza de aparcamiento",
+            ["entorno"] = "elemento de entorno", ["planos"] = "plano", ["ventanas de vista"] = "ventana de vista",
+        };
+        if (conocidos.TryGetValue(c, out var singular))
+        {
+            return "1 " + singular;
+        }
+        return "1 × " + categoria;
+    }
+
     private static List<string> Leer(UIApplication? app)
     {
         var chips = new List<string>();
@@ -93,7 +117,7 @@ internal static class ContextoRevit
         }
         foreach (var par in porCategoria.OrderByDescending(p => p.Value).Take(3))
         {
-            chips.Add($"{par.Value} {par.Key.ToLowerInvariant()}");
+            chips.Add(par.Value == 1 ? Singular(par.Key) : $"{par.Value} {par.Key.ToLowerInvariant()}");
         }
         if (ids.Count > 500)
         {

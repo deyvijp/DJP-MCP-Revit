@@ -46,7 +46,9 @@ public sealed class DjpApplication : IExternalApplication
             }
             catch (Exception ex)
             {
-                Logger.Warn($"No se pudo registrar el panel de chat: {ex.Message}");
+                // Con la cadena entera: el fallo real suele venir envuelto en
+                // "The type initializer for ... threw an exception".
+                Logger.Warn($"No se pudo registrar el panel de chat: {ex}");
             }
 
             _dispatcher = new RevitDispatcher();
