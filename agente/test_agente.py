@@ -180,6 +180,46 @@ class Fallos(Base):
         self.assertIn("Configurar", self.A.explicar_fallo("clave", titulo="ChatGPT"))
 
 
+class Guardia(Base):
+    """El codigo que cerro Revit 2025 dos veces no puede volver a llegar."""
+
+    def test_bloquea_los_codigos_que_cerraron_revit(self):
+        g = self.A.codigo_peligroso
+        # Resumidos de los dos turnos que tumbaron Revit (11/09 y 12/09).
+        self.assertIsNotNone(g("fis = DB.FilteredElementCollector(doc).OfClass(DB.FamilyInstance).ToElements()"))
+        self.assertIsNotNone(g("for fi in DB.FilteredElementCollector(d).OfClass(DB.FamilyInstance)"
+                               ".WhereElementIsNotElementType():\n    pass"))
+        self.assertIsNotNone(g("col = (DB.FilteredElementCollector(doc, v.Id)\n       .OfClass(FamilyInstance))"))
+
+    def test_deja_pasar_lo_filtrado(self):
+        g = self.A.codigo_peligroso
+        self.assertIsNone(g("DB.FilteredElementCollector(doc).OfCategory(DB.BuiltInCategory.OST_Parking)"
+                            ".OfClass(DB.FamilyInstance)"))
+        self.assertIsNone(g("c = (DB.FilteredElementCollector(doc)\n     .OfClass(DB.FamilyInstance)\n"
+                            "     .WherePasses(DB.ElementCategoryFilter(DB.BuiltInCategory.OST_Doors)))\n"
+                            "print(len(list(c)))"))
+        self.assertIsNone(g("print(doc.Title)"))
+        self.assertIsNone(g("x = DB.FilteredElementCollector(doc).OfClass(DB.Wall)"))
+
+    def test_el_script_real_rechaza_con_salida_2(self):
+        import subprocess
+        import sys
+        ajustes = json.load(open(self.A.preparar_guardia(), encoding="utf-8"))
+        gancho = ajustes["hooks"]["PreToolUse"][0]
+        self.assertEqual(gancho["matcher"], "mcp__revit-python__execute_revit_code")
+        script = os.path.join(self.A.carpeta_config(), "guardia_revit.py")
+
+        def correr(codigo):
+            entrada = json.dumps({"tool_name": "mcp__revit-python__execute_revit_code",
+                                  "tool_input": {"code": codigo}})
+            return subprocess.run([sys.executable, script], input=entrada, capture_output=True, text=True)
+
+        malo = correr("DB.FilteredElementCollector(doc).OfClass(DB.FamilyInstance)")
+        self.assertEqual(malo.returncode, 2)
+        self.assertIn("OfCategory", malo.stderr)
+        self.assertEqual(correr("print(doc.Title)").returncode, 0)
+
+
 class Persistencia(Base):
     def test_sesiones_sobreviven_y_se_olvidan(self):
         self.A.guardar_sesion("panel-1", "claude-abc")

@@ -35,7 +35,7 @@ import urllib.error
 import urllib.request
 from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 
-VERSION = "PascoreAgente/1.11"
+VERSION = "PascoreAgente/1.12"
 PUERTO = int(os.environ.get("PASCORE_PUERTO", "8765"))
 
 # Catalogo que ve el usuario en el desplegable de Revit. El campo "modelos" es
@@ -1142,6 +1142,7 @@ cantidades.py vuelca cantidades dentro de Revit; presupuesto.py y presupuesto_pd
 REGLAS DE OPERACIÓN EN REVIT
 Dentro de Revit el documento activo cambia cuando el usuario cambia de ventana: resuelve siempre el documento por su título antes de trabajar.
 Cada llamada a Revit tiene un límite de 60 s: trocea los trabajos largos.
+Para buscar ejemplares de familia (carros, árboles, mobiliario, símbolos de norte) filtra siempre por categoría con OfCategory, una categoría cada vez. Nunca recorras los FamilyInstance con OfClass(FamilyInstance) sin categoría: en Revit 2025 esa consulta cerró Revit dos veces y el usuario pierde lo que no haya guardado. Si una revisión previa te rechaza el código, reescríbelo filtrando por categoría; no busques cómo esquivarla.
 En el código que corre dentro de Revit (IronPython), los textos con tilde o ñ se construyen con unichr; el JSON que sale de ahí, solo ASCII.
 Para imágenes y PDF fuera de Revit usa /usr/bin/python3, que tiene las librerías.
 Después de cualquier cambio visible, exporta la vista y mírala por partes a resolución real antes de darlo por bueno.
@@ -1368,6 +1369,102 @@ def preparar_archivos_agente() -> tuple[str, str]:
     return persona, mcp
 
 
+# La guardia que revisa el codigo antes de que llegue a Revit. Revit 2025 se
+# cerro dos veces (0xc00000fd, desbordamiento de pila) en el mismo segundo en
+# que el asistente recorrio todos los ejemplares de familia del modelo con
+# OfClass(FamilyInstance) leyendo su tipo y categoria. Un desbordamiento de
+# pila no se puede capturar: lo unico que protege es que ese codigo no llegue.
+GUARDIA_REVIT_PY = r'''# -*- coding: utf-8 -*-
+"""Guardia de Pascore: revisa el codigo antes de que llegue a Revit.
+
+La escribe el agente de Pascore en cada sesion; no editar a mano. Claude Code
+la llama antes de cada execute_revit_code (gancho PreToolUse). Si el codigo
+recorre ejemplares de familia sin filtrar por categoria, lo rechaza (salida 2)
+y le explica al asistente como hacerlo: ese patron cerro Revit 2025 dos veces.
+"""
+import json
+import re
+import sys
+
+EJEMPLARES = re.compile(r"OfClass\(\s*(?:DB\.)?FamilyInstance\s*\)")
+CATEGORIA = re.compile(r"OfCategory|ElementCategoryFilter|ElementMulticategoryFilter")
+
+AVISO = ("Bloqueado por seguridad: recorrer ejemplares de familia con OfClass(FamilyInstance) sin "
+         "filtrar por categoria cerro Revit 2025 dos veces con este tipo de consulta, y el usuario "
+         "pierde lo que no haya guardado. Filtra por categoria, una cada vez: "
+         "FilteredElementCollector(doc).OfCategory(DB.BuiltInCategory.OST_...) (por ejemplo "
+         "OST_Parking, OST_Entourage, OST_Planting, OST_Furniture, OST_GenericAnnotation) y vuelve "
+         "a intentarlo.")
+
+
+def sentencia(codigo, inicio):
+    """La sentencia que contiene la posicion: con sus lineas de continuacion."""
+    a = codigo.rfind("\n", 0, inicio) + 1
+    # Una cadena de metodos puede partirse en lineas que empiezan por punto.
+    while a > 0 and codigo[a:].lstrip(" \t").startswith("."):
+        a = codigo.rfind("\n", 0, a - 1) + 1
+    profundidad = 0
+    b = a
+    while b < len(codigo):
+        c = codigo[b]
+        if c in "([{":
+            profundidad += 1
+        elif c in ")]}":
+            profundidad -= 1
+        elif c == "\n" and profundidad <= 0 and b > inicio:
+            if not codigo[b + 1:].lstrip(" \t").startswith("."):
+                break
+        b += 1
+    return codigo[a:b]
+
+
+def codigo_peligroso(codigo):
+    """El aviso para el asistente si el codigo lleva el patron; None si no."""
+    codigo = codigo or ""
+    for m in EJEMPLARES.finditer(codigo):
+        if not CATEGORIA.search(sentencia(codigo, m.start())):
+            return AVISO
+    return None
+
+
+if __name__ == "__main__":
+    try:
+        datos = json.load(sys.stdin)
+    except Exception:
+        sys.exit(0)
+    aviso = codigo_peligroso((datos.get("tool_input") or {}).get("code") or "")
+    if aviso:
+        sys.stderr.write(aviso)
+        sys.exit(2)
+    sys.exit(0)
+'''
+
+# La misma funcion que usa la guardia, para probarla sin lanzar Claude.
+_guardia: dict = {"__name__": "guardia_revit"}
+exec(compile(GUARDIA_REVIT_PY, "guardia_revit.py", "exec"), _guardia)
+codigo_peligroso = _guardia["codigo_peligroso"]
+
+
+def preparar_guardia() -> str:
+    """Escribe la guardia y los ajustes de Claude Code que la enganchan; devuelve la ruta de los ajustes."""
+    carpeta = carpeta_config()
+    os.makedirs(carpeta, exist_ok=True)
+    script = os.path.join(carpeta, "guardia_revit.py")
+    ajustes = os.path.join(carpeta, "agente_ajustes.json")
+    with open(script, "w", encoding="utf-8") as f:
+        f.write(GUARDIA_REVIT_PY)
+    if os.name == "nt":
+        orden = "/usr/bin/python3 '%s'" % a_wsl(script)
+    else:
+        orden = "'%s' '%s'" % (sys.executable, script)
+    with open(ajustes, "w", encoding="utf-8") as f:
+        json.dump({"hooks": {"PreToolUse": [{
+            "matcher": "mcp__revit-python__execute_revit_code",
+            "hooks": [{"type": "command", "command": orden, "timeout": 10}],
+        }]}}, f)
+    return a_wsl(ajustes) if os.name == "nt" else ajustes
+
+
 def prefijo_agente() -> list[str] | None:
     """Como lanzar Claude Code desde la carpeta de trabajo del estudio."""
     base = comando_claude()
@@ -1505,7 +1602,10 @@ class SesionViva:
         if prefijo is None:
             raise RuntimeError("no encuentro Claude Code")
         ruta_persona, ruta_mcp = preparar_archivos_agente()
+        ruta_ajustes = preparar_guardia()
         args = prefijo + [
+            # La guardia revisa cada codigo antes de que llegue a Revit.
+            "--settings", ruta_ajustes,
             "-p", "--input-format", "stream-json",
             "--output-format", "stream-json", "--verbose",
             # Eco de cada mensaje enviado: permite saber que respuesta es la del
@@ -2203,11 +2303,16 @@ class Manejador(BaseHTTPRequestHandler):
 
     def _responder(self, codigo: int, datos: dict) -> None:
         cuerpo = json.dumps(datos, ensure_ascii=False).encode("utf-8")
-        self.send_response(codigo)
-        self.send_header("content-type", "application/json; charset=utf-8")
-        self.send_header("content-length", str(len(cuerpo)))
-        self.end_headers()
-        self.wfile.write(cuerpo)
+        try:
+            self.send_response(codigo)
+            self.send_header("content-type", "application/json; charset=utf-8")
+            self.send_header("content-length", str(len(cuerpo)))
+            self.end_headers()
+            self.wfile.write(cuerpo)
+        except (ConnectionResetError, ConnectionAbortedError, BrokenPipeError):
+            # El panel ya no espera la respuesta: Revit se cerró o se reinició a
+            # mitad del turno. No es un fallo del agente.
+            registro.info("el panel ya no esperaba la respuesta")
 
     def _cuerpo(self) -> dict | None:
         largo = int(self.headers.get("content-length") or 0)
