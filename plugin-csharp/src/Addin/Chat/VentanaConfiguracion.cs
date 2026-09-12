@@ -146,18 +146,23 @@ internal sealed class VentanaConfiguracion : Window
         Margin = new Thickness(0, 0, 0, 4),
     };
 
-    private static Button Boton(string texto, bool secundario) => new()
+    private static Button Boton(string texto, bool secundario)
     {
-        Content = texto,
-        Width = 96,
-        Height = 30,
-        Margin = new Thickness(8, 0, 0, 0),
-        Background = secundario ? Paleta.FondoEntrada : Paleta.Acento,
-        Foreground = secundario ? Paleta.Texto : Brushes.White,
-        BorderBrush = Paleta.Borde,
-        BorderThickness = new Thickness(secundario ? 1 : 0),
-        FontWeight = FontWeights.SemiBold,
-    };
+        var b = new Button
+        {
+            Content = texto,
+            Width = 96,
+            Height = 30,
+            Margin = new Thickness(8, 0, 0, 0),
+            Background = secundario ? Paleta.FondoEntrada : Paleta.Acento,
+            Foreground = secundario ? Paleta.Texto : Brushes.White,
+            BorderBrush = Paleta.Borde,
+            BorderThickness = new Thickness(secundario ? 1 : 0),
+            FontWeight = FontWeights.SemiBold,
+        };
+        BotonPlano.Aplicar(b);
+        return b;
+    }
 
     private async System.Threading.Tasks.Task CargarAsync()
     {

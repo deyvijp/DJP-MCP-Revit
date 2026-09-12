@@ -107,6 +107,7 @@ internal sealed class VistaChat : UserControl
             FontSize = 11,
             Cursor = Cursors.Hand,
         };
+        BotonPlano.Aplicar(nueva);
         nueva.Click += (_, _) => _ = NuevaConversacionAsync();
 
         var filaCabecera = new Grid();
@@ -167,6 +168,8 @@ internal sealed class VistaChat : UserControl
             FontSize = 12,
             VerticalAlignment = VerticalAlignment.Bottom,
         };
+        BotonPlano.Aplicar(_enviar);
+
         // Mientras trabaja, el mismo botón detiene la tarea.
         _enviar.Click += (_, _) =>
         {
