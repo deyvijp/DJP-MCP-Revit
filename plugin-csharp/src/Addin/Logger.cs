@@ -40,6 +40,13 @@ internal static class Logger
     public static void Error(string msg, Exception? ex = null) =>
         Write("ERROR", ex is null ? msg : $"{msg} | {ex.GetType().Name}: {ex.Message}");
 
+    /// <summary>
+    ///   Past this size the log rolls over to plugin.log.1 (one old file kept).
+    ///   The chat logs every turn; without a cap the file grows for as long as
+    ///   the plugin is installed on a client machine.
+    /// </summary>
+    private const long MaxBytes = 1024 * 1024;
+
     private static void Write(string level, string msg)
     {
         var line = $"{DateTime.UtcNow:yyyy-MM-dd HH:mm:ss.fff}Z [{level}] {msg}{Environment.NewLine}";
@@ -47,6 +54,16 @@ internal static class Logger
         {
             try
             {
+                var info = new FileInfo(_logPath);
+                if (info.Exists && info.Length > MaxBytes)
+                {
+                    var old = _logPath + ".1";
+                    if (File.Exists(old))
+                    {
+                        File.Delete(old);
+                    }
+                    File.Move(_logPath, old);
+                }
                 File.AppendAllText(_logPath, line, Encoding.UTF8);
             }
             catch
