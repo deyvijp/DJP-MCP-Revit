@@ -122,6 +122,11 @@ internal sealed class CreateScheduleCommand : IDjpCommand
 
                 scheduleId = schedule.Id.Value;
 
+                // Columnas a medida del texto: sin esto "Cantidad" salía partido
+                // en dos líneas en la lámina (visto en la tabla de puertas).
+                doc.Regenerate();
+                FitColumnWidths(doc, schedule);
+
                 var status = tx.Commit();
                 warnings = TxHelper.GetWarnings(tx);
                 if (status != TransactionStatus.Committed)
@@ -161,6 +166,75 @@ internal sealed class CreateScheduleCommand : IDjpCommand
             unmatched_fields = unmatched,
             warnings = warnings.Distinct().ToList(),
         }, Json.Options);
+    }
+
+    /// <summary>
+    ///   Ensancha cada columna visible hasta que quepan el encabezado y el
+    ///   valor más largo en una línea. Solo ensancha: una columna que ya era
+    ///   más ancha se respeta. Mismo criterio que engine/tablas.py.
+    /// </summary>
+    internal static void FitColumnWidths(Document doc, ViewSchedule schedule)
+    {
+        const double pie = 0.3048;
+        const double factorAncho = 0.80;
+        const double margenM = 0.0030;
+        const double anchoMinM = 0.010;
+
+        var tamano = 0.0024;
+        try
+        {
+            if (doc.GetElement(schedule.BodyTextTypeId) is TextNoteType tt)
+            {
+                var v = tt.get_Parameter(BuiltInParameter.TEXT_SIZE)?.AsDouble() ?? 0;
+                if (v > 0) tamano = v * pie;
+            }
+        }
+        catch (Exception)
+        {
+            // Sin tipo de texto legible se usa 2.4 mm.
+        }
+
+        var definition = schedule.Definition;
+        var visibles = new List<ScheduleField>();
+        for (var i = 0; i < definition.GetFieldCount(); i++)
+        {
+            var f = definition.GetField(i);
+            if (!f.IsHidden) visibles.Add(f);
+        }
+
+        var datos = schedule.GetTableData();
+        for (var col = 0; col < visibles.Count; col++)
+        {
+            var campo = visibles[col];
+            var largo = Math.Max(1, (campo.ColumnHeading ?? "").Length);
+            foreach (var tipo in new[] { SectionType.Header, SectionType.Body })
+            {
+                try
+                {
+                    var sec = datos.GetSectionData(tipo);
+                    for (var r = 0; r < sec.NumberOfRows; r++)
+                    {
+                        // Celdas fusionadas a lo ancho (título, "Total general",
+                        // cabeceras de grupo) no miden la columna.
+                        var fusion = sec.GetMergedCell(r, col);
+                        if (fusion.Right != fusion.Left) continue;
+                        var texto = schedule.GetCellText(tipo, r, col) ?? "";
+                        if (tipo == SectionType.Header && texto == schedule.Name) continue;
+                        if (texto.Length > largo) largo = texto.Length;
+                    }
+                }
+                catch (Exception)
+                {
+                    // Una sección sin filas no cuenta.
+                }
+            }
+            var ancho = Math.Max(anchoMinM, largo * tamano * factorAncho + 2 * margenM);
+            var actual = campo.GridColumnWidth * pie;
+            if (ancho > actual + 0.0005)
+            {
+                campo.GridColumnWidth = ancho / pie;
+            }
+        }
     }
 
     private sealed class CreateScheduleParams
