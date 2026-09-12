@@ -26,6 +26,16 @@ public sealed class Habitacion3DCommand : IExternalCommand
 
     private const double Pie = 0.3048;
 
+    /// <summary>
+    ///   Los dos muros del lado de la cámara se cortan por dentro (vista de casa
+    ///   de muñecas). Si no, tapan la habitación y solo se ve su cara exterior.
+    /// </summary>
+    private const double CorteCercanoM = 0.03;
+
+    /// <summary>Nombre del estilo &lt;Líneas medias&gt; en los idiomas de Revit; la API no tiene categoría fija.</summary>
+    private static readonly string[] SiluetaNombres =
+        { "medium lines", "neas medias", "lignes moyennes", "mittlere linien", "linee medie", "linhas m" };
+
     public Result Execute(ExternalCommandData commandData, ref string message, ElementSet elements)
     {
         var uidoc = commandData.Application.ActiveUIDocument;
@@ -89,20 +99,22 @@ public sealed class Habitacion3DCommand : IExternalCommand
     public static View3D? Crear(Document doc, Room habitacion, ElementId tipo3d)
     {
         var caja = habitacion.get_BoundingBox(null);
-        if (caja is null)
+        if (habitacion.Area <= 0 || caja is null)
         {
             return null;
         }
 
-        var nivel = doc.GetElement(habitacion.LevelId) as Level;
-        var suelo = nivel?.Elevation ?? caja.Min.Z;
+        // La habitación puede tener un desfase inferior respecto al nivel.
+        var suelo = caja.Min.Z;
         var alto = habitacion.UnboundedHeight > 0.5 / Pie ? habitacion.UnboundedHeight : 3.0 / Pie;
         var margen = MargenM / Pie;
+        // La cámara mira desde el suroeste (-X, -Y): esos dos lados se cortan por dentro.
+        var cerca = -CorteCercanoM / Pie;
 
         var recorte = new BoundingBoxXYZ
         {
             Transform = Transform.Identity,
-            Min = new XYZ(caja.Min.X - margen, caja.Min.Y - margen, suelo - 0.10 / Pie),
+            Min = new XYZ(caja.Min.X - cerca, caja.Min.Y - cerca, suelo - 0.10 / Pie),
             Max = new XYZ(caja.Max.X + margen, caja.Max.Y + margen, suelo + alto - 0.05 / Pie),
         };
 
@@ -128,21 +140,51 @@ public sealed class Habitacion3DCommand : IExternalCommand
                 vista.get_Parameter(BuiltInParameter.VIEW_PHASE)?.Set(fase);
             }
         }
-        catch (Exception)
+        catch (Exception ex)
         {
-            // Sin fases no hay nada que heredar.
+            Logger.Warn($"3D habitación: no se pudo heredar la fase: {ex.Message}");
         }
 
-        vista.DisplayStyle = DisplayStyle.Realistic;
+        vista.DisplayStyle = DisplayStyle.RealisticWithEdges;
         vista.DetailLevel = ViewDetailLevel.Fine;
         try
         {
             vista.get_Parameter(BuiltInParameter.GRAPHIC_DISPLAY_OPTIONS_SHADOWS)?.Set(1);
+            // Sol fijo relativo a la vista, alto y por la izquierda: sombras que
+            // dan volumen sin tapar el interior. El sol del proyecto puede caer
+            // de frente y aplanarlo todo.
+            var sol = vista.SunAndShadowSettings;
+            sol.SharesSettings = false;
+            sol.SunAndShadowType = SunAndShadowType.StillImage;
+            sol.RelativeToView = true;
+            sol.Azimuth = 135.0 * Math.PI / 180.0;
+            sol.Altitude = 45.0 * Math.PI / 180.0;
+            vista.SunlightIntensity = 55;
+            vista.ShadowIntensity = 45;
         }
-        catch (Exception)
+        catch (Exception ex)
         {
-            // Sin sombras se ve igual de bien; no merece fallar por esto.
+            Logger.Warn($"3D habitación: iluminación incompleta: {ex.Message}");
         }
+        // Siluetas en línea media y bordes suavizados: cada pieza se lee como en
+        // un dibujo de presentación, no como un modelo de trabajo.
+        try
+        {
+            var modelo = vista.GetViewDisplayModel();
+            modelo.SmoothEdges = true;
+            var silueta = EstiloSilueta(doc);
+            if (silueta is not null)
+            {
+                modelo.EnableSilhouettes = true;
+                modelo.SilhouetteEdgesGStyleId = silueta;
+            }
+            vista.SetViewDisplayModel(modelo);
+        }
+        catch (Exception ex)
+        {
+            Logger.Warn($"3D habitación: sin siluetas: {ex.Message}");
+        }
+
         // Ni la caja de sección ni las líneas de nivel, rejillas o separaciones
         // de habitación: la vista es la habitación, no las herramientas.
         foreach (var categoria in new[]
@@ -165,6 +207,38 @@ public sealed class Habitacion3DCommand : IExternalCommand
             }
         }
         return vista;
+    }
+
+    /// <summary>Estilo &lt;Líneas medias&gt;; si no aparece, el de sistema más cercano a grosor 3.</summary>
+    private static ElementId? EstiloSilueta(Document doc)
+    {
+        var lineas = doc.Settings.Categories.get_Item(BuiltInCategory.OST_Lines);
+        if (lineas is null)
+        {
+            return null;
+        }
+        ElementId? mejor = null;
+        var distancia = int.MaxValue;
+        foreach (Category sub in lineas.SubCategories)
+        {
+            var estilo = sub.GetGraphicsStyle(GraphicsStyleType.Projection);
+            if (estilo is null)
+            {
+                continue;
+            }
+            var nombre = sub.Name.ToLowerInvariant();
+            if (SiluetaNombres.Any(n => nombre.Contains(n)))
+            {
+                return estilo.Id;
+            }
+            var grosor = sub.GetLineWeight(GraphicsStyleType.Projection) ?? 0;
+            if (nombre.StartsWith("<") && grosor >= 3 && grosor <= 5 && Math.Abs(grosor - 3) < distancia)
+            {
+                distancia = Math.Abs(grosor - 3);
+                mejor = estilo.Id;
+            }
+        }
+        return mejor;
     }
 
     private static string NombreHabitacion(Room r)
@@ -199,7 +273,7 @@ public sealed class Habitacion3DCommand : IExternalCommand
 
     private sealed class SoloHabitaciones : ISelectionFilter
     {
-        public bool AllowElement(Element elem) => elem is Room;
+        public bool AllowElement(Element elem) => elem is Room room && room.Area > 0;
         public bool AllowReference(Reference reference, XYZ position) => false;
     }
 }
