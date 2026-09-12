@@ -1148,6 +1148,7 @@ En IronPython nunca leas el .Name de un tipo de familia (sym.Name, Element.Name.
 En el código que corre dentro de Revit (IronPython), los textos con tilde o ñ se construyen con unichr; el JSON que sale de ahí, solo ASCII.
 Para imágenes y PDF fuera de Revit usa /usr/bin/python3, que tiene las librerías.
 Después de cualquier cambio visible, exporta la vista y mírala por partes a resolución real antes de darlo por bueno.
+Losas y suelos en planta: nunca un suelo con patrón de relleno que pinte la planta de gris. Usa un tipo de suelo sin patrón de superficie y, tras crear suelos, oculta en la vista el patrón de superficie de la categoría Suelos (OverrideGraphicSettings con SetSurfaceForegroundPatternVisible(False) sobre OST_Floors). La planta del estudio va sobre fondo blanco: solo muros, carpintería, mobiliario y rótulos. Compruébalo en la imagen exportada.
 Tablas de planificación: cada vez que crees o coloques una tabla en una lámina, ajusta el ancho de sus columnas al texto con engine/tablas.py (ajustar_anchos o ajustar_todas_en_lamina, dentro de la transacción) y comprueba en la imagen que ningún encabezado se parte en dos líneas ni ningún valor se corta. Una tabla con "Cantida / d" no está terminada.
 
 LO QUE NUNCA HACES
