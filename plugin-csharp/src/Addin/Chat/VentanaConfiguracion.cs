@@ -26,6 +26,16 @@ internal sealed class VentanaConfiguracion : Window
     private readonly AgenteCliente _agente;
     private readonly ComboBox _proveedores = new();
     private readonly ComboBox _modelos = new() { IsEditable = true };
+
+    /// <summary>Cuánto razona el asistente antes de responder.</summary>
+    private readonly ComboBox _rapidez = new();
+
+    private static readonly (string Id, string Texto)[] Rapideces =
+    {
+        ("low", "Rápido: respuestas cortas y consultas sencillas"),
+        ("medium", "Equilibrado: lo recomendado para trabajar"),
+        ("high", "Profundo: presupuestos, juegos de planos, revisiones a fondo"),
+    };
     private readonly PasswordBox _clave = new();
     private readonly TextBlock _credencialTitulo = new();
     private readonly TextBlock _nota = new();
@@ -65,6 +75,15 @@ internal sealed class VentanaConfiguracion : Window
         pila.Children.Add(Titulo("Modelo"));
         _modelos.Margin = new Thickness(0, 0, 0, 14);
         pila.Children.Add(_modelos);
+
+        pila.Children.Add(Titulo("Rapidez"));
+        foreach (var r in Rapideces)
+        {
+            _rapidez.Items.Add(r.Texto);
+        }
+        _rapidez.SelectedIndex = 1;
+        _rapidez.Margin = new Thickness(0, 0, 0, 14);
+        pila.Children.Add(_rapidez);
 
         _credencialTitulo.Foreground = Paleta.Texto;
         _credencialTitulo.FontWeight = FontWeights.SemiBold;
@@ -169,6 +188,8 @@ internal sealed class VentanaConfiguracion : Window
         {
             _modelos.Text = _estado!.Modelo;
         }
+        var indice = Array.FindIndex(Rapideces, r => r.Id == _estado?.Esfuerzo);
+        _rapidez.SelectedIndex = indice >= 0 ? indice : 1;
 
         _resultado.Foreground = Paleta.TextoTenue;
         _resultado.Text = _estado is null
@@ -262,7 +283,8 @@ internal sealed class VentanaConfiguracion : Window
         _guardar.IsEnabled = false;
         try
         {
-            _estado = await _agente.GuardarAsync(p.Id, _modelos.Text, ClaveEscrita()).ConfigureAwait(true);
+            var esfuerzo = Rapideces[Math.Max(0, _rapidez.SelectedIndex)].Id;
+            _estado = await _agente.GuardarAsync(p.Id, _modelos.Text, ClaveEscrita(), esfuerzo).ConfigureAwait(true);
             _hayClaveGuardada = _estado?.ClavePuesta == true && _estado.NecesitaClave;
             _resultado.Foreground = Paleta.TextoTenue;
             _resultado.Text = $"Guardado. Ahora mismo: {_estado?.Resumen()}";

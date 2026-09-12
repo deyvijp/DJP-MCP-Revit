@@ -35,7 +35,7 @@ import urllib.error
 import urllib.request
 from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 
-VERSION = "PascoreAgente/1.4"
+VERSION = "PascoreAgente/1.5"
 PUERTO = int(os.environ.get("PASCORE_PUERTO", "8765"))
 
 # Catalogo que ve el usuario en el desplegable de Revit. El campo "modelos" es
@@ -352,9 +352,23 @@ def preparar_registro() -> None:
         pass
 
 
-def guardar_config(proveedor: str, modelo: str, clave: str | None) -> None:
+ESFUERZOS = ("low", "medium", "high")
+
+
+def esfuerzo_actual() -> str:
+    """El elegido en Configurar; si no, el de la variable o el equilibrado."""
+    e = (leer_config().get("esfuerzo") or ESFUERZO or "").strip().lower()
+    return e if e in ESFUERZOS else "medium"
+
+
+def guardar_config(proveedor: str, modelo: str, clave: str | None, esfuerzo: str | None = None) -> None:
     """Escribe la configuracion. La clave se cifra con la cuenta del usuario."""
     datos: dict = {"proveedor": proveedor, "modelo": modelo}
+    anterior_esfuerzo = leer_config().get("esfuerzo")
+    if esfuerzo in ESFUERZOS:
+        datos["esfuerzo"] = esfuerzo
+    elif anterior_esfuerzo in ESFUERZOS:
+        datos["esfuerzo"] = anterior_esfuerzo
 
     if clave:
         cifrada = _dpapi(True, clave.encode("utf-8"))
@@ -1379,8 +1393,8 @@ class SesionViva:
         ]
         if modelo and modelo != "por defecto":
             args += ["--model", modelo]
-        if ESFUERZO:
-            args += ["--effort", ESFUERZO]
+        self.esfuerzo = esfuerzo_actual()
+        args += ["--effort", self.esfuerzo]
         if MODELO_RESPALDO:
             args += ["--fallback-model", MODELO_RESPALDO]
         if reanudar:
@@ -1428,6 +1442,14 @@ class SesionViva:
         except Exception:
             pass
 
+    detenida = False
+
+    def detener(self) -> None:
+        """El usuario pulso Detener: se corta el proceso; la conversacion se
+        retoma en el siguiente mensaje con --resume."""
+        self.detenida = True
+        self.cerrar(espera_s=2.0)
+
     def preguntar(self, texto: str, al_paso, tope_s: int) -> tuple[str | None, str | None]:
         import queue
         import time
@@ -1454,6 +1476,8 @@ class SesionViva:
 
             tipo = ev.get("type")
             if tipo == "_fin":
+                if self.detenida:
+                    return None, "Tarea detenida. Lo que ya se hubiera cambiado en el modelo se deshace con Ctrl+Z."
                 cola = ruido[-1] if ruido else "sin detalle"
                 return None, "El asistente se detuvo antes de responder (%s)." % cola[:200]
             if tipo == "_ruido":
@@ -1481,7 +1505,8 @@ def _preparar_reserva(modelo: str) -> None:
     """Deja un proceso arrancado para que la primera pregunta no pague el arranque."""
     global _reserva
     with _vivas_candado:
-        if _reserva is not None and _reserva.viva() and _reserva.modelo == modelo:
+        if (_reserva is not None and _reserva.viva() and _reserva.modelo == modelo
+                and getattr(_reserva, "esfuerzo", "") == esfuerzo_actual()):
             return
     try:
         nueva = SesionViva(modelo)
@@ -1497,19 +1522,30 @@ def obtener_viva(sesion: str, modelo: str) -> SesionViva:
     global _reserva
     with _vivas_candado:
         v = _vivas.get(sesion)
-        if v is not None and v.viva() and v.modelo == modelo:
+        if v is not None and v.viva() and v.modelo == modelo and getattr(v, "esfuerzo", "") == esfuerzo_actual():
             return v
         reanudar = (v.session_id if v is not None else None) or _sesiones_claude.get(sesion)
         if v is not None:
             v.cerrar()
         tomada = None
-        if not reanudar and _reserva is not None and _reserva.viva() and _reserva.modelo == modelo:
+        if (not reanudar and _reserva is not None and _reserva.viva() and _reserva.modelo == modelo
+                and getattr(_reserva, "esfuerzo", "") == esfuerzo_actual()):
             tomada, _reserva = _reserva, None
     v = tomada or SesionViva(modelo, reanudar)
     with _vivas_candado:
         _vivas[sesion] = v
     threading.Thread(target=_preparar_reserva, args=(modelo,), daemon=True).start()
     return v
+
+
+def detener_sesion(sesion: str) -> bool:
+    with _vivas_candado:
+        v = _vivas.pop(sesion, None)
+    if v is None:
+        return False
+    v.detener()
+    registro.info("tarea detenida por el usuario")
+    return True
 
 
 def cerrar_viva(sesion: str) -> None:
@@ -1749,7 +1785,10 @@ def entregar_codigo(codigo: str) -> dict:
 
     def rechazado() -> bool:
         texto = "\n".join(lineas[visto:]).lower()
-        return "invalid" in texto or "inválid" in texto or "expired" in texto
+        # Un codigo con formato valido pero falso no da "Invalid code": llega al
+        # servidor y vuelve "Login failed: Request failed with status code 400".
+        return any(k in texto for k in ("invalid", "inválid", "expired", "login failed",
+                                         "status code 4"))
 
     limite = time.time() + 45
     while time.time() < limite:
@@ -1939,6 +1978,7 @@ class Manejador(BaseHTTPRequestHandler):
             "clave_puesta": bool(clave) or (proveedor is not None and not necesita_clave(proveedor)),
             "necesita_clave": necesita_clave(proveedor),
             "cifrada": bool(leer_config().get("clave_cifrada")),
+            "esfuerzo": esfuerzo_actual(),
         }
 
     def do_GET(self) -> None:  # noqa: N802
@@ -1984,7 +2024,9 @@ class Manejador(BaseHTTPRequestHandler):
             self._responder(400, {"error": "el cuerpo no es JSON"})
             return
 
-        if ruta == "/olvidar":
+        if ruta == "/detener":
+            self._responder(200, {"ok": detener_sesion(entrada.get("session") or "")})
+        elif ruta == "/olvidar":
             olvidar(entrada.get("session") or "")
             self._responder(200, {"ok": True})
         elif ruta == "/claude/login":
@@ -2007,8 +2049,9 @@ class Manejador(BaseHTTPRequestHandler):
             return
         modelo = (entrada.get("modelo") or "").strip() or PROVEEDORES[proveedor]["modelos"][0]
         clave = (entrada.get("clave") or "").strip() or None
+        esfuerzo = (entrada.get("esfuerzo") or "").strip().lower() or None
         try:
-            guardar_config(proveedor, modelo, clave)
+            guardar_config(proveedor, modelo, clave, esfuerzo)
         except OSError as ex:
             self._responder(500, {"error": f"no pude guardar la configuracion: {ex}"})
             return

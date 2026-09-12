@@ -22,16 +22,20 @@ internal static class AgenteProceso
     private const string Ejecutable = "pascore-agente.exe";
     private const string Script = "pascore_agente.py";
 
-    private static bool _intentado;
+    private static DateTime _ultimoIntento = DateTime.MinValue;
 
-    /// <summary>Intenta arrancarlo una sola vez por sesión. Devuelve qué encontró.</summary>
+    /// <summary>
+    ///   Intenta arrancarlo, como mucho una vez por minuto: si el agente se cae a
+    ///   mitad de la sesión de Revit, el panel lo levanta de nuevo en vez de
+    ///   quedarse diciendo "no disponible" hasta reiniciar Revit.
+    /// </summary>
     public static string? AsegurarEncendido()
     {
-        if (_intentado)
+        if (DateTime.UtcNow - _ultimoIntento < TimeSpan.FromMinutes(1))
         {
             return null;
         }
-        _intentado = true;
+        _ultimoIntento = DateTime.UtcNow;
 
         var ruta = Localizar();
         if (ruta is null)

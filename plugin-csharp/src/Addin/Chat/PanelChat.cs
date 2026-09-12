@@ -167,7 +167,18 @@ internal sealed class VistaChat : UserControl
             FontSize = 12,
             VerticalAlignment = VerticalAlignment.Bottom,
         };
-        _enviar.Click += (_, _) => _ = EnviarAsync();
+        // Mientras trabaja, el mismo botón detiene la tarea.
+        _enviar.Click += (_, _) =>
+        {
+            if (_ocupado)
+            {
+                _ = DetenerAsync();
+            }
+            else
+            {
+                _ = EnviarAsync();
+            }
+        };
 
         var fila = new Grid { Margin = new Thickness(10, 8, 10, 4) };
         fila.ColumnDefinitions.Add(new ColumnDefinition { Width = new GridLength(1, GridUnitType.Star) });
@@ -335,7 +346,9 @@ internal sealed class VistaChat : UserControl
         }
 
         _ocupado = true;
-        _enviar.IsEnabled = false;
+        _enviar.Content = "Detener";
+        _enviar.Background = Paleta.FondoEntrada;
+        _enviar.Foreground = Paleta.Texto;
         _entrada.Clear();
         var burbujaUsuario = Escribir("Tú", texto!, Paleta.BurbujaUsuario);
 
@@ -379,8 +392,10 @@ internal sealed class VistaChat : UserControl
             parar.Cancel();
             _hilo.Children.Remove(pensando);
             Escribir("Pascore",
-                $"No pude hablar con el agente en {_agente.Direccion}.\n\n{ex.Message}",
+                "No pude hablar con el asistente. Lo estoy arrancando de nuevo; vuelve a " +
+                "enviar el mensaje en unos segundos.",
                 Paleta.BurbujaAgente, aviso: true);
+            Logger.Warn($"Fallo al hablar con el agente: {ex.Message}");
             ComprobarAgente();
         }
         finally
@@ -395,6 +410,9 @@ internal sealed class VistaChat : UserControl
             }
             _ocupado = false;
             _enviar.IsEnabled = true;
+            _enviar.Content = "Enviar";
+            _enviar.Background = Paleta.Acento;
+            _enviar.Foreground = Brushes.White;
             _entrada.Focus();
         }
     }
@@ -424,6 +442,20 @@ internal sealed class VistaChat : UserControl
     }
 
     private static string FormatoTiempo(int s) => s < 60 ? $"{s} s" : $"{s / 60} min {s % 60:00} s";
+
+    private async System.Threading.Tasks.Task DetenerAsync()
+    {
+        try
+        {
+            _enviar.IsEnabled = false;
+            _enviar.Content = "Deteniendo…";
+            await _agente.DetenerAsync(_sesion).ConfigureAwait(true);
+        }
+        catch (Exception ex)
+        {
+            Logger.Warn($"No se pudo detener la tarea: {ex.Message}");
+        }
+    }
 
     private async System.Threading.Tasks.Task NuevaConversacionAsync()
     {

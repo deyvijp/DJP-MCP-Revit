@@ -51,6 +51,10 @@ internal sealed class EstadoAgente
     [JsonPropertyName("cifrada")]
     public bool Cifrada { get; set; }
 
+    /// <summary>low · medium · high</summary>
+    [JsonPropertyName("esfuerzo")]
+    public string? Esfuerzo { get; set; }
+
     /// <summary>Resumen corto para la barra de estado del chat.</summary>
     public string Resumen()
     {
@@ -272,9 +276,9 @@ internal sealed class AgenteCliente
 
     /// <summary>Guarda proveedor, modelo y —si se escribió una nueva— credencial.</summary>
     public async Task<EstadoAgente?> GuardarAsync(string proveedor, string modelo, string? clave,
-        CancellationToken ct = default)
+        string? esfuerzo = null, CancellationToken ct = default)
     {
-        var cuerpo = JsonSerializer.Serialize(new { proveedor, modelo, clave });
+        var cuerpo = JsonSerializer.Serialize(new { proveedor, modelo, clave, esfuerzo });
         var r = await Enviar(HttpMethod.Post, $"{_base}/config", cuerpo, ct).ConfigureAwait(false);
         var texto = await r.Content.ReadAsStringAsync().ConfigureAwait(false);
         if (!r.IsSuccessStatusCode)
@@ -400,6 +404,20 @@ internal sealed class AgenteCliente
         catch (Exception)
         {
             return new Progreso();
+        }
+    }
+
+    /// <summary>Corta la tarea en curso de esta conversación.</summary>
+    public async Task DetenerAsync(string sesion, CancellationToken ct = default)
+    {
+        var cuerpo = JsonSerializer.Serialize(new { session = sesion });
+        try
+        {
+            await Enviar(HttpMethod.Post, $"{_base}/detener", cuerpo, ct).ConfigureAwait(false);
+        }
+        catch (Exception)
+        {
+            // Si el agente no contesta, no hay nada que detener.
         }
     }
 
