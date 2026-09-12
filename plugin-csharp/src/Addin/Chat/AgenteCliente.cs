@@ -320,18 +320,29 @@ internal sealed class AgenteCliente
         var r = await Enviar(HttpMethod.Post, $"{_base}/chat", cuerpo, ct).ConfigureAwait(false);
         var texto = await r.Content.ReadAsStringAsync().ConfigureAwait(false);
 
+        // El detalle técnico va al registro; en el panel, qué pasó y qué hacer.
         if (!r.IsSuccessStatusCode)
         {
-            return new RespuestaAgente { Error = $"El agente respondió {(int)r.StatusCode}. {Recorta(texto)}" };
+            Logger.Warn($"El agente respondió {(int)r.StatusCode}: {Recorta(texto)}");
+            return new RespuestaAgente
+            {
+                Error = $"El asistente no pudo atender el mensaje (error {(int)r.StatusCode}). " +
+                        "Vuelve a enviarlo en unos segundos.",
+            };
         }
 
         try
         {
-            return JsonSerializer.Deserialize<RespuestaAgente>(texto) ?? new RespuestaAgente { Error = "Respuesta vacía." };
+            return JsonSerializer.Deserialize<RespuestaAgente>(texto)
+                   ?? new RespuestaAgente { Error = "El asistente no devolvió nada. Vuelve a enviar el mensaje." };
         }
         catch (JsonException ex)
         {
-            return new RespuestaAgente { Error = $"No entendí la respuesta del agente: {ex.Message}" };
+            Logger.Warn($"Respuesta del agente ilegible: {ex.Message}");
+            return new RespuestaAgente
+            {
+                Error = "La respuesta del asistente llegó incompleta. Vuelve a enviar el mensaje.",
+            };
         }
     }
 

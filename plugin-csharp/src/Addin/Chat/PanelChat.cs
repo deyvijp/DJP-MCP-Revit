@@ -392,7 +392,7 @@ internal sealed class VistaChat : UserControl
 
         try
         {
-            var r = await _agente.PreguntarAsync(texto!, sesion).ConfigureAwait(true);
+            var r = await PreguntarConArranqueAsync(texto!, sesion, pensando).ConfigureAwait(true);
             parar.Cancel();
             _hilo.Children.Remove(pensando);
 
@@ -447,6 +447,53 @@ internal sealed class VistaChat : UserControl
             _enviar.Foreground = Brushes.White;
             _entrada.Focus();
         }
+    }
+
+    /// <summary>
+    ///   Pregunta al agente. Si no estaba en marcha —conexión rechazada: el
+    ///   mensaje ni siquiera llegó—, lo arranca y lo reenvía una vez, sin que el
+    ///   usuario tenga que repetirlo. Si se cae a mitad de una tarea no se
+    ///   reenvía nada: podría repetir cambios que ya hizo en el modelo.
+    /// </summary>
+    private async System.Threading.Tasks.Task<RespuestaAgente> PreguntarConArranqueAsync(
+        string texto, string sesion, Border pensando)
+    {
+        try
+        {
+            return await _agente.PreguntarAsync(texto, sesion).ConfigureAwait(true);
+        }
+        catch (Exception ex) when (ConexionRechazada(ex))
+        {
+            Logger.Info("El agente no estaba en marcha: se arranca y se reenvía el mensaje.");
+            if (pensando.Tag is TextBlock cuerpo)
+            {
+                cuerpo.Text = "Arrancando el asistente…";
+            }
+            AgenteProceso.AsegurarEncendido();
+            for (var i = 0; i < 20; i++)
+            {
+                await System.Threading.Tasks.Task.Delay(1000).ConfigureAwait(true);
+                if (await _agente.EstadoAsync().ConfigureAwait(true) is not null)
+                {
+                    return await _agente.PreguntarAsync(texto, sesion).ConfigureAwait(true);
+                }
+            }
+            throw;
+        }
+    }
+
+    private static bool ConexionRechazada(Exception ex)
+    {
+        // net48 lo envuelve en WebException y net8 no: se recorre la cadena entera.
+        for (Exception? e = ex; e is not null; e = e.InnerException)
+        {
+            if (e is System.Net.Sockets.SocketException s &&
+                s.SocketErrorCode == System.Net.Sockets.SocketError.ConnectionRefused)
+            {
+                return true;
+            }
+        }
+        return false;
     }
 
     private async System.Threading.Tasks.Task VigilarAsync(string sesion, Border burbuja,
