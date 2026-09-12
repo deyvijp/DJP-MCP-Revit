@@ -142,6 +142,10 @@ internal sealed class Progreso
 
     [JsonPropertyName("segundos")]
     public int Segundos { get; set; }
+
+    /// <summary>Lo que lleva escrito la respuesta, para enseñarlo mientras se escribe.</summary>
+    [JsonPropertyName("texto")]
+    public string? Texto { get; set; }
 }
 
 /// <summary>Resultado de probar la credencial contra el proveedor.</summary>

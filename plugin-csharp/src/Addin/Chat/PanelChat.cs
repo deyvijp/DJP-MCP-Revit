@@ -439,7 +439,10 @@ internal sealed class VistaChat : UserControl
                 continue;
             }
             var paso = string.IsNullOrWhiteSpace(p.Paso) ? "Pensando" : p.Paso!;
-            cuerpo.Text = p.Segundos >= 5 ? $"{paso}…  ({FormatoTiempo(p.Segundos)})" : $"{paso}…";
+            var linea = p.Segundos >= 5 ? $"{paso}…  ({FormatoTiempo(p.Segundos)})" : $"{paso}…";
+            // Si ya hay respuesta escrita se enseña mientras crece, con el paso
+            // en curso debajo; si no, solo el paso.
+            cuerpo.Text = string.IsNullOrWhiteSpace(p.Texto) ? linea : $"{p.Texto!.Trim()} ▍\n\n· {linea}";
             _scroll.ScrollToEnd();
         }
     }
