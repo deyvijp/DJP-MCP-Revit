@@ -39,7 +39,13 @@
 | `/ayuda` | la lista de órdenes |
 
 Botones del panel: **Nueva** empieza una conversación desde cero; mientras el
-asistente trabaja, **Enviar** se convierte en **Detener**.
+asistente trabaja, **Enviar** se convierte en **Detener**, que corta la tarea en
+seco (lo ya cambiado en el modelo se deshace con Ctrl+Z).
+
+Mientras trabaja, el panel enseña el paso en curso («Consultando el modelo»,
+«Generando el presupuesto en PDF y Excel»…) y la respuesta a medida que se
+escribe. Las conversaciones se conservan aunque el asistente se reinicie; las
+que llevan más de 14 días sin usarse se olvidan.
 
 ## Configurar
 

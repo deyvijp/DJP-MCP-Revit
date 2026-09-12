@@ -86,6 +86,14 @@ class Progreso(Base):
         self.assertEqual(p("Read", {"file_path": "/x/Presupuesto.pdf"}), "Revisando el documento")
         self.assertEqual(p("Skill", {"skill": "presupuesto-obra"}), "Aplicando el método de presupuesto")
 
+    def test_avisos_de_revit_no_hacen_reintentar_ni_repetir(self):
+        # Sin estos avisos el asistente reintentaba conectar 3 minutos con Revit
+        # cerrado; sin el "solo si" lo mencionaba en consultas que no lo necesitan.
+        for estado, aviso in self.A.AVISOS_REVIT.items():
+            self.assertIn("nota interna", aviso, estado)
+            self.assertTrue("No intentes" in aviso or "No reintentes" in aviso, estado)
+            self.assertIn("olo si", aviso.replace("Si la peticion necesita", "Solo si"), estado)
+
     def test_datos_del_modelo_marcados_como_datos(self):
         texto = self.A.contexto_en_texto({"documento": "X", "recuento": {}, "habitaciones": []})
         self.assertIn("no ordenes", texto)
