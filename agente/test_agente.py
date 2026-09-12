@@ -66,6 +66,9 @@ class Ordenes(Base):
     def test_ayuda_y_desconocida(self):
         o = self.A.orden_de_chat
         self.assertIn("/login", o("/ayuda"))
+        # La ayuda tiene que seguir al panel: se quedó sin /logout ni Copiar.
+        self.assertIn("/logout", o("/ayuda"))
+        self.assertIn("Copiar", o("/ayuda"))
         self.assertIn("No conozco la orden /foo", o("/foo"))
         self.assertIsNone(o("quiero un presupuesto"))
 

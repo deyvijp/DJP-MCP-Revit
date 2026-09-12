@@ -1393,8 +1393,14 @@ AYUDA_ORDENES = (
     "/login  inicia sesión con tu cuenta de Claude, aquí mismo\n"
     "/cancelar  deja a medias un inicio de sesión\n"
     "/estado  con qué cuenta y qué modelo estoy trabajando\n"
+    "/logout  cierra la sesión de Claude en este equipo\n"
     "/ayuda  esta lista\n"
-    "El botón Nueva empieza una conversación desde cero."
+    "\n"
+    "En el panel:\n"
+    "Nueva  empieza una conversación desde cero\n"
+    "Detener o Esc  corta la tarea en curso; lo ya cambiado se deshace con Ctrl+Z\n"
+    "Clic derecho › Copiar  copia un mensaje al portapapeles\n"
+    "La conversación sigue ahí al cerrar y volver a abrir Revit."
 )
 
 
