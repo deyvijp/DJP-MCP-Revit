@@ -144,6 +144,9 @@ internal sealed class VistaChat : UserControl
         FontFamily = Paleta.Tipografia;
 
         var raiz = new Grid();
+        // Todas las barras de desplazamiento del panel (conversación, acciones,
+        // historial y la caja de escribir) con el estilo fino de Revit.
+        raiz.Resources.Add(typeof(System.Windows.Controls.Primitives.ScrollBar), BarraPlana.Estilo(Paleta.Oscuro));
         raiz.RowDefinitions.Add(new RowDefinition { Height = GridLength.Auto });
         raiz.RowDefinitions.Add(new RowDefinition { Height = GridLength.Auto });
         raiz.RowDefinitions.Add(new RowDefinition { Height = new GridLength(1, GridUnitType.Star) });
