@@ -54,8 +54,15 @@ internal static class AgenteProceso
                 return null;
             }
 
-            arranque.UseShellExecute = false;
-            arranque.CreateNoWindow = true;
+            // ShellExecute y no CreateProcess: con UseShellExecute=false el agente
+            // heredaba los handles heredables de Revit. En Revit 2024 (.NET 4.8)
+            // eso incluía los sockets con los que pyRevit y el puente escuchan
+            // (48884 y 17820): al cerrar Revit el agente los mantenía abiertos,
+            // los puertos seguían «escuchando» sin nadie detrás y el siguiente
+            // Revit no conseguía hablar con pyRevit. pythonw no abre ventana;
+            // Hidden cubre el ejecutable empaquetado.
+            arranque.UseShellExecute = true;
+            arranque.WindowStyle = ProcessWindowStyle.Hidden;
             arranque.WorkingDirectory = Path.GetDirectoryName(ruta) ?? "";
             Process.Start(arranque);
             Logger.Info($"Agente arrancado desde {ruta}.");
