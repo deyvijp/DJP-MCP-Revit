@@ -1,0 +1,82 @@
+# Pascore · instalación
+
+## Instalar
+
+1. Cierra Revit.
+2. Ejecuta en PowerShell (no hacen falta permisos de administrador):
+
+   ```powershell
+   powershell -ExecutionPolicy Bypass -File instalar.ps1
+   ```
+
+   Detecta Revit 2024, 2025 y 2026, copia el complemento, el agente y el
+   conocimiento del estudio a `%APPDATA%\Autodesk\Revit\Addins\<año>`, y
+   comprueba los requisitos del asistente.
+3. Abre Revit y un proyecto. La primera vez Revit pregunta si carga el
+   complemento: responde **Cargar siempre**. La pestaña **Pascore** solo se ve
+   con un proyecto abierto.
+4. Pestaña Pascore › **Chat**. Si no hay sesión de Claude, escribe `/login` en
+   el propio chat: se abre el navegador, autorizas y pegas en el chat el código
+   que te muestre claude.ai.
+
+## Qué necesita el asistente
+
+| Requisito | Para qué | Si falta |
+|---|---|---|
+| Revit 2024, 2025 o 2026 | la pestaña, las cotas y el panel | no hay nada que instalar |
+| Python 3.11+ para Windows | arrancar el agente del chat | el chat dice que el agente no está disponible |
+| Claude Code con sesión iniciada | usar tu suscripción de Claude | elige otro proveedor en Pascore › Configurar |
+| pyRevit | que el asistente lea y modifique el modelo | conversa y usa el conocimiento, pero no ve el modelo |
+
+## Órdenes del chat
+
+| Orden | Qué hace |
+|---|---|
+| `/login` | inicia sesión con tu cuenta de Claude, dentro del chat |
+| `/logout` | cierra la sesión de Claude |
+| `/estado` | con qué cuenta y qué modelo trabaja |
+| `/cancelar` | deja a medias un inicio de sesión |
+| `/ayuda` | la lista de órdenes |
+
+Botones del panel: **Nueva** empieza una conversación desde cero; mientras el
+asistente trabaja, **Enviar** se convierte en **Detener**.
+
+## Configurar
+
+Pascore › **Configurar**: proveedor (Claude Code con tu suscripción, cuenta
+Pascore, clave propia de Claude, ChatGPT, Gemini o DeepSeek, o modelo local con
+Ollama), modelo y **rapidez**:
+
+- **Rápido**: consultas sencillas.
+- **Equilibrado**: lo recomendado para trabajar.
+- **Profundo**: presupuestos, juegos de planos y revisiones a fondo.
+
+## Dónde queda cada cosa
+
+| Qué | Dónde |
+|---|---|
+| Complemento, agente y conocimiento | `%APPDATA%\Autodesk\Revit\Addins\<año>` |
+| Configuración del modelo | `%APPDATA%\Pascore\config.json` (la clave de API va cifrada con tu cuenta de Windows) |
+| Clave local panel ↔ agente | `%APPDATA%\Pascore\token.txt` (solo tu usuario puede leerla) |
+| Registro del agente | `%APPDATA%\Pascore\agente.log` (rutas y tiempos, nunca mensajes) |
+| Registro del complemento | `%LOCALAPPDATA%\DJPMCP\plugin.log` |
+
+## Desinstalar
+
+```powershell
+powershell -ExecutionPolicy Bypass -File desinstalar.ps1        # quita Pascore
+powershell -ExecutionPolicy Bypass -File desinstalar.ps1 -Todo  # y también su configuración
+```
+
+## Límites conocidos
+
+- **El complemento no está firmado.** Revit pregunta al cargarlo y vuelve a
+  preguntar tras cada actualización. Para distribuirlo hace falta firmarlo con
+  un certificado de firma de código.
+- **El asistente completo depende de este equipo de desarrollo**: los métodos
+  del estudio (skills), el motor y los servidores de Revit viven en WSL. En otro
+  equipo el chat conversa y usa el conocimiento del estudio, pero para que
+  trabaje sobre el modelo hay que instalar también esa parte, que todavía no
+  está empaquetada.
+- Si una instalación antigua quedó en `C:\ProgramData\Autodesk\Revit\Addins`,
+  el instalador avisa; borrarla requiere permisos de administrador.
