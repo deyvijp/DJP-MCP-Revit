@@ -12,7 +12,7 @@ namespace DJPMCP.Plugin.Addin.Modelo3D;
 /// </summary>
 internal static class Colocacion
 {
-    public static Result Ejecutar(UIDocument uidoc, ModeloGlb modelo, string nombre, double alturaM, bool comoFamilia = true)
+    public static Result Ejecutar(UIDocument uidoc, ModeloGlb modelo, string nombre, double alturaM, bool comoFamilia = false)
     {
         var doc = uidoc.Document;
         XYZ punto;

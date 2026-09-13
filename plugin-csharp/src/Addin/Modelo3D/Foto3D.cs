@@ -32,7 +32,7 @@ internal static class Foto3D
     public static string Carpeta => Path.Combine(
         Environment.GetFolderPath(Environment.SpecialFolder.ApplicationData), "Pascore", "modelos3d");
 
-    public static void Lanzar(string clave, byte[] png, double alturaM, string nombre, bool comoFamilia = true)
+    public static void Lanzar(string clave, byte[] png, double alturaM, string nombre, bool comoFamilia = false)
     {
         var aviso = new AvisoProgreso(nombre);
         aviso.Show();

@@ -120,15 +120,9 @@ public sealed class AutoZocaloCommand : IExternalCommand
                 {
                     continue;
                 }
-                var info = new WallSweepInfo(WallSweepType.Sweep, false)
-                {
-                    WallSide = lado,
-                    Distance = base_ / Recintos.Pie,
-                    DistanceMeasuredFrom = DistanceMeasuredFrom.Base,
-                };
                 try
                 {
-                    salida.Add(WallSweep.Create(muro, tipo, info).Id);
+                    salida.Add(CrearApoyado(doc, muro, tipo, lado, habitacion.Level.ProjectElevation + base_ / Recintos.Pie).Id);
                 }
                 catch (Exception ex)
                 {
@@ -139,6 +133,34 @@ public sealed class AutoZocaloCommand : IExternalCommand
         }
         return salida;
     }
+
+    /// <summary>
+    ///   El barrido con su base en la cota del pavimento. «Distance» mide hasta el
+    ///   origen del perfil, y ese origen depende del perfil (medido: el de cornisa
+    ///   cuelga 18 cm por debajo del punto). Se crea, se mide dónde quedó y se
+    ///   vuelve a crear corregido si no apoya en el suelo.
+    /// </summary>
+    private static WallSweep CrearApoyado(Document doc, Wall muro, ElementId tipo, WallSide lado, double zSuelo)
+    {
+        var distancia = zSuelo - (muro.get_BoundingBox(null)?.Min.Z ?? zSuelo);
+        var barrido = WallSweep.Create(muro, tipo, Info(lado, distancia));
+        doc.Regenerate();
+        var caja = barrido.get_BoundingBox(null);
+        if (caja is not null && Math.Abs(caja.Min.Z - zSuelo) > 0.002 / Recintos.Pie)
+        {
+            var corregida = distancia + (zSuelo - caja.Min.Z);
+            doc.Delete(barrido.Id);
+            barrido = WallSweep.Create(muro, tipo, Info(lado, corregida));
+        }
+        return barrido;
+    }
+
+    private static WallSweepInfo Info(WallSide lado, double distancia) => new(WallSweepType.Sweep, false)
+    {
+        WallSide = lado,
+        Distance = distancia,
+        DistanceMeasuredFrom = DistanceMeasuredFrom.Base,
+    };
 
     /// <summary>Caras de muro que ya tienen un zócalo de Pascore, para no duplicarlo.</summary>
     private static HashSet<string> Existentes(Document doc, ElementId tipo)

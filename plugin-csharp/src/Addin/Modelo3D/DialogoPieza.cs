@@ -15,10 +15,13 @@ internal sealed class DialogoPieza : Window
 {
     private readonly TextBox _nombre;
     private readonly TextBox _altura;
+    // Por defecto forma directa: probado en Revit 2025, la malla importada en una
+    // familia se pinta en blanco con todas sus aristas (Revit no aplica bien los
+    // materiales del OBJ), mientras que la forma directa sale con sus colores.
     private readonly CheckBox _familia = new()
     {
-        Content = "Como familia de Mobiliario (se puede renombrar, duplicar y cargar en otros proyectos)",
-        IsChecked = true,
+        Content = "Como familia de Mobiliario (se renombra, duplica y carga en otros proyectos; se ve en blanco con aristas)",
+        IsChecked = false,
         Margin = new Thickness(0, 4, 0, 10),
     };
 
@@ -81,7 +84,7 @@ internal sealed class DialogoPieza : Window
     public double AlturaM { get; private set; }
 
     /// <summary>Familia cargable (por defecto) o forma directa.</summary>
-    public bool ComoFamilia { get; private set; } = true;
+    public bool ComoFamilia { get; private set; }
 
     private void Aceptar()
     {
