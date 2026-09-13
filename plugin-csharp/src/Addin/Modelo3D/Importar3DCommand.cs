@@ -50,7 +50,7 @@ public sealed class Importar3DCommand : IExternalCommand
         {
             return Result.Cancelled;
         }
-        return Colocacion.Ejecutar(uidoc, modelo, dialogo.Nombre, dialogo.AlturaM);
+        return Colocacion.Ejecutar(uidoc, modelo, dialogo.Nombre, dialogo.AlturaM, dialogo.ComoFamilia);
     }
 
     private static string AltoTexto(ModeloGlb modelo)

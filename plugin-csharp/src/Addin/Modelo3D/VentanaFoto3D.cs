@@ -44,6 +44,7 @@ internal sealed class VentanaFoto3D : Window
     private readonly TextBlock _pista;
     private readonly TextBox _altura = DialogoPieza.Caja("");
     private readonly TextBox _nombre = DialogoPieza.Caja("Mueble IA");
+    private readonly CheckBox _familia = new() { Content = "Como familia", IsChecked = true, VerticalAlignment = VerticalAlignment.Center, Margin = new Thickness(10, 0, 0, 4) };
     private readonly Button _procesar;
     private BitmapSource? _imagen;
     private Point? _inicio;
@@ -75,6 +76,9 @@ internal sealed class VentanaFoto3D : Window
         barra.Children.Add(_altura);
         barra.Children.Add(Rotulo("Nombre"));
         barra.Children.Add(_nombre);
+        _familia.Foreground = Paleta.Texto;
+        _familia.ToolTip = "Familia de Mobiliario: se renombra, se duplica y se carga en otros proyectos. Sin marcar, forma directa.";
+        barra.Children.Add(_familia);
 
         _pista = new TextBlock
         {
@@ -136,6 +140,7 @@ internal sealed class VentanaFoto3D : Window
 
     public double AlturaM { get; private set; }
     public string Nombre { get; private set; } = "Mueble IA";
+    public bool ComoFamilia { get; private set; } = true;
 
     private static Button Boton(string texto, Brush fondo, Brush tinta)
     {
@@ -307,6 +312,7 @@ internal sealed class VentanaFoto3D : Window
         Png = memoria.ToArray();
         AlturaM = mm / 1000.0;
         Nombre = string.IsNullOrWhiteSpace(_nombre.Text) ? "Mueble IA" : _nombre.Text.Trim();
+        ComoFamilia = _familia.IsChecked == true;
         DialogResult = true;
     }
 }

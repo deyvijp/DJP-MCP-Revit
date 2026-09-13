@@ -15,6 +15,12 @@ internal sealed class DialogoPieza : Window
 {
     private readonly TextBox _nombre;
     private readonly TextBox _altura;
+    private readonly CheckBox _familia = new()
+    {
+        Content = "Como familia de Mobiliario (se puede renombrar, duplicar y cargar en otros proyectos)",
+        IsChecked = true,
+        Margin = new Thickness(0, 4, 0, 10),
+    };
 
     public DialogoPieza(string nombre, string? altoArchivo)
     {
@@ -43,6 +49,9 @@ internal sealed class DialogoPieza : Window
             Margin = new Thickness(0, 4, 0, 12),
             TextWrapping = TextWrapping.Wrap,
         });
+        _familia.Foreground = Paleta.Texto;
+        _familia.FontSize = 11.5;
+        pila.Children.Add(_familia);
         var aceptar = new Button
         {
             Content = "Colocar",
@@ -71,6 +80,9 @@ internal sealed class DialogoPieza : Window
     /// <summary>Metros; 0 si se deja el tamaño del archivo.</summary>
     public double AlturaM { get; private set; }
 
+    /// <summary>Familia cargable (por defecto) o forma directa.</summary>
+    public bool ComoFamilia { get; private set; } = true;
+
     private void Aceptar()
     {
         var texto = _altura.Text.Trim().Replace(',', '.');
@@ -84,6 +96,7 @@ internal sealed class DialogoPieza : Window
             AlturaM = mm / 1000.0;
         }
         Nombre = string.IsNullOrWhiteSpace(_nombre.Text) ? "Modelo 3D" : _nombre.Text.Trim();
+        ComoFamilia = _familia.IsChecked == true;
         DialogResult = true;
     }
 

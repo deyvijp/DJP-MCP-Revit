@@ -40,7 +40,7 @@ public sealed class Foto3DCommand : IExternalCommand
         {
             return Result.Cancelled;
         }
-        Foto3D.Lanzar(clave, ventana.Png, ventana.AlturaM, ventana.Nombre);
+        Foto3D.Lanzar(clave, ventana.Png, ventana.AlturaM, ventana.Nombre, ventana.ComoFamilia);
         return Result.Succeeded;
     }
 }

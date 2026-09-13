@@ -1,3 +1,4 @@
+using System;
 using System.Collections.Generic;
 using Autodesk.Revit.DB;
 using Autodesk.Revit.UI;
@@ -11,7 +12,7 @@ namespace DJPMCP.Plugin.Addin.Modelo3D;
 /// </summary>
 internal static class Colocacion
 {
-    public static Result Ejecutar(UIDocument uidoc, ModeloGlb modelo, string nombre, double alturaM)
+    public static Result Ejecutar(UIDocument uidoc, ModeloGlb modelo, string nombre, double alturaM, bool comoFamilia = true)
     {
         var doc = uidoc.Document;
         XYZ punto;
@@ -38,6 +39,25 @@ internal static class Colocacion
             TaskDialog.Show("Pascore · Modelos 3D",
                 "En esta vista no se puede elegir un punto. Abre una planta o una vista 3D y vuelve a intentarlo.");
             return Result.Cancelled;
+        }
+
+        if (comoFamilia)
+        {
+            try
+            {
+                var simbolo = FamiliaMalla.Crear(doc.Application, doc, modelo, nombre, alturaM);
+                var instancia = FamiliaMalla.Colocar(doc, simbolo, punto);
+                uidoc.Selection.SetElementIds(new List<ElementId> { instancia.Id });
+                return Result.Succeeded;
+            }
+            catch (Exception ex)
+            {
+                // Sin plantilla de familia o con un OBJ que Revit rechace: la forma
+                // directa sigue valiendo, y se avisa de por qué no salió como familia.
+                Logger.Warn($"Modelo 3D: no salió como familia, va como forma directa: {ex.Message}");
+                TaskDialog.Show("Pascore · Modelos 3D",
+                    "No pude crear la familia (" + ex.Message + "). La pieza va como forma directa.");
+            }
         }
 
         DirectShape pieza;

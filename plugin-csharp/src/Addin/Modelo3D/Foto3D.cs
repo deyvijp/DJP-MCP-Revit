@@ -32,7 +32,7 @@ internal static class Foto3D
     public static string Carpeta => Path.Combine(
         Environment.GetFolderPath(Environment.SpecialFolder.ApplicationData), "Pascore", "modelos3d");
 
-    public static void Lanzar(string clave, byte[] png, double alturaM, string nombre)
+    public static void Lanzar(string clave, byte[] png, double alturaM, string nombre, bool comoFamilia = true)
     {
         var aviso = new AvisoProgreso(nombre);
         aviso.Show();
@@ -75,7 +75,7 @@ internal static class Foto3D
                 var ruta = Path.Combine(Carpeta, $"{Seguro(nombre)}_{DateTime.Now:yyyyMMdd_HHmmss}.glb");
                 File.WriteAllBytes(ruta, bytes);
                 var modelo = Glb.Leer(bytes);
-                Manejador.Encolar(new Pendiente(nombre, alturaM, modelo, ruta));
+                Manejador.Encolar(new Pendiente(nombre, alturaM, modelo, ruta, comoFamilia));
                 aviso.Poner("Listo. Vuelve a Revit y toca dónde colocarlo.", 100);
                 _evento?.Raise();
                 aviso.CerrarEn(TimeSpan.FromSeconds(8));
@@ -103,13 +103,16 @@ internal static class Foto3D
 
     private sealed class Pendiente
     {
-        public Pendiente(string nombre, double alturaM, ModeloGlb modelo, string ruta)
+        public Pendiente(string nombre, double alturaM, ModeloGlb modelo, string ruta, bool comoFamilia)
         {
             Nombre = nombre;
             AlturaM = alturaM;
             Modelo = modelo;
             Ruta = ruta;
+            ComoFamilia = comoFamilia;
         }
+
+        public bool ComoFamilia { get; }
 
         public string Nombre { get; }
         public double AlturaM { get; }
@@ -149,7 +152,7 @@ internal static class Foto3D
                     aviso.AddCommandLink(TaskDialogCommandLinkId.CommandLink1, "Colocarlo ahora");
                     if (aviso.Show() == TaskDialogResult.CommandLink1)
                     {
-                        Colocacion.Ejecutar(uidoc, p.Modelo, p.Nombre, p.AlturaM);
+                        Colocacion.Ejecutar(uidoc, p.Modelo, p.Nombre, p.AlturaM, p.ComoFamilia);
                     }
                 }
                 catch (Exception ex)
