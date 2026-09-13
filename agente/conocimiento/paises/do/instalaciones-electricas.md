@@ -91,6 +91,29 @@ ocupación máxima de tuberías, dimensiones de la varilla de tierra, simbologí
 telefonía/TV/datos, transformadores, plantas de emergencia (eso último en el
 R-025). Cuando el estudio los fije, dice «criterio del estudio», no «norma».
 
+CÓMO LO DIBUJA EL ESTUDIO (juego de referencia; detalle completo en convenciones-electricas.md)
+Juego IE: plantas de LUMINARIAS por nivel, plantas de TOMACORRIENTES por nivel,
+plantas de A/A por nivel y una lámina de detalles; todas a 1:50 sobre la planta
+amueblada, sin cotas ni norte. Los diagramas (unifilar, módulo de contadores,
+elevación de paneles, puesta a tierra, código de colores) van en los huecos de
+esas láminas. La leyenda «Leyenda Simbología Eléctrica» (símbolo, descripción,
+altura, nota SNPT/EIC) se repite en cada lámina de plantas: interruptores a
+1.20 m, tomas a 0.30 m, sobre meseta y GFCI a 1.05 m, extractor 1.60 m, A/A y
+fotocelda 2.50 m; tuberías empotradas en losa PVC SDR-26 Ø1/2" (Ø3/4" para TEL
+y TV). El cableado se dibuja en curvas con las rayitas de conductores y flecha
+de retorno al panel; cada circuito se rotula en 4 líneas «PA-01 / PANEL A /
+Tubería Eléctrica / Ø 1/2" PVC»; impares 120 V, pares en pareja 240 V (PA-14,16)
+con Ø3/4". Paneles por apartamento (PA, PB, PC…), PAC para áreas comunes y PP
+principal; abanico en cada dormitorio y sala, apliques en baños, registros
+Tel/TV/Data en el muro de la escalera. Unifilar: acometida EDENORTE → main
+150/2 → barra 100 A → un medidor kWh y un main por panel (20/2 comunes, 60/2
+apartamentos, 80/2 el mayor), alimentadores 2 THHN #6 (F) + #8 (N) + #10 (T), y
+tierra en cada panel. Puesta a tierra en delta con 3 electrodos de 5/8" x 8',
+cable #2 desnudo, soldadura exotérmica (moldes M.3/M.4) y barra exterior.
+Colores: fase A rojo, fase B negro, neutro blanco, tierra verde, retorno
+amarillo, conducto marrón. Ese juego NO trae cuadros de carga ni memoria de
+caída: el R-003 los exige (Art. 1.4), así que Pascore los añade siempre.
+
 LISTA DE REVISIÓN ANTES DE LEGALIZAR (eléctrica)
 - [ ] Cuadro de cargas con 30 W/m², 1 500 W por circuito de utensilios, nevera y
       lavadora en circuitos propios, factores de demanda de la Tabla 4.7.

@@ -127,6 +127,35 @@ Tramas: muros de bloque; losas, escaleras, columnas, vigas y zapatas de hormigó
 Cadena de ejes arriba con la total, y cadena de niveles a un lado.
 Cada lámina lleva el rótulo PREDISEÑO, VALIDAR ING. ESTRUCTURAL.
 
+CÓMO LO DIBUJA EL ESTUDIO (juego de referencia; detalle completo en convenciones-estructurales.md)
+Hoja de especificaciones primero: normas citadas (R-001, R-033, R-027, R-024,
+ACI 318, ASCE 7/41, FEMA 356), mapa de fallas, Tabla 1 de parámetros sísmicos
+(Zona I: Ss 1.42, S1 0.74, Fa 1.2, Fv 1.5, sistema M-va mampostería reforzada
+especial, Rd 1.95/3.0, Cd 1.5/2.5), Tabla 2 de materiales por elemento (f'c
+210, fy 4200; losas 12–18 cm rec. 2.5; vigas h 42 rec. 3.5; columnas
+20/30/40/50 rec. 3.5; mampostería f'm 70 muros 15/20; platea 25 con rec. 2.5
+superior y 5.0 inferior), Tabla 3 de cargas (entrepiso viva 200 / muerta 180,
+techo 100 / 120), notas del hormigón, suelo asumido (q adm 1.20 kg/cm², balasto
+1.50, corte y relleno mínimos 1.00 m), ganchos por diámetro, anclaje a
+compresión, empalmes clase A/B (Ø3/8" 50/80, Ø1/2" 80/110, Ø3/4" 90/140 cm),
+radios de doblado y leyenda de abreviaturas (A.C, A.D, C.I, C.S, DF, EST, L.I,
+L.S, NPT, S.I.C, M.E). Planta estructural de cimientos 1:100 con ejes
+A–K / 1–11, «Datos Generales» (acero 4200, hormigón 210, platea H = 30 S.I.C.,
+Ø3/8" @ 15 A.D arriba y abajo, tuberías fuera de la platea, f'm 120, bastones
+@ 60, muro de 8"), tabla de zapatas (tipo, cantidad, H, Dx, Dy, As superior e
+inferior), rótulo C1/Z1 en cada apoyo y bastones acotados «1.0 m Ø3/8" @ 30
+C.I». Detalles de columnas 1:10 (CA 20x15 4Ø1/2", C1 20x15 6Ø1/2", C2 40x20
+8Ø1/2", C3 60x20 10Ø1/2", estribos 3/8" @ 15 con el doblado dibujado), muros MH1
+0.77 y MH2 1.00 x 0.20, intersecciones de bloques en T/L/cruz, conexión
+hormigón–mampostería, sección de cisterna. Vigas y dinteles en alzado con las
+barras acotadas y C.I/C.S; losas macizas H = 12 (15 en sala y descanso) con
+Ø3/8" @ 20, temperatura @ 25, apoyos @ 30, bastones @ 60; escalera Ø1/2" @ 20;
+mampostería reforzada de 8" con 1Ø3/8" @ 60 vertical y 1 barra cada 2 hiladas.
+Título de dibujo con el globo «EST» y doble subrayado; tablas de encofrado y
+tiempos de desencofrado en la última hoja. OJO: ese juego asume q adm sin
+estudio y da Ss 1.42 frente a 1.55 del R-001: al copiar el formato, los valores
+salen del reglamento y del estudio de suelos, no de la plantilla.
+
 LISTA DE REVISIÓN ANTES DE LEGALIZAR (estructura)
 - [ ] Estudio geotécnico en el expediente (R-024 lo exige siempre).
 - [ ] f'c ≥ 210; ≥ 280 si el solar está a menos de 100 m de la costa.

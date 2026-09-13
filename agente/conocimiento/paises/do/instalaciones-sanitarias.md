@@ -151,6 +151,25 @@ LO QUE DICE EL R-008 (para revisar un juego, con el artículo)
 Las notas del estudio cumplen todo esto salvo la altura de la ventilación sobre
 techo (Samuel dibuja 0.25 m; el R-008 exige 0.35): avisarlo si se revisa.
 
+EN EDIFICIO DE APARTAMENTOS (juego de referencia; detalle en convenciones-sanitarias-edificio.md)
+Seis láminas a 1:50: agua + gas 1er/2do nivel, agua + gas 3er nivel + azotea (tinacos),
+drenaje sanitario + pluvial 1er/2do, drenaje 3er + azotea + techo, detalles (17, sin
+escala) e isométricas. Sanitario, grasas, pluvial y ventilación van en la misma
+planta. Materiales de ese juego: agua fría en polipropileno PN-16, caliente PN-20,
+llenado de cisterna y exterior en PVC SCH-40, gas en polietileno flexible; drenaje,
+ventilación y grasas en PVC SDR-32.5, pluvial SDR-41. Siglas: CAFØ, CGASØ, BDØ, BDGØ,
+BPØ, VØ, RI, TG, CS, FIL, M, VP, C.A., RT/RB, LH/LT; bajantes y columnas numerados
+(«BDØ4" #1», «(3)CAFØ1"», «VØ3" #8»), tramos solo con Ø y en drenaje «S=2%» con
+flecha. Cuadro «Información de aparatos sanitarios» (sigla, aparato, trampa, fría,
+caliente, drenaje): I Ø1/2"–Ø4", La Ø1/2"/Ø1/2"–Ø2", Fo, Ba/Du, Lo, L, Dp. Cisterna
+4.00 x 2.50 con llenado Ø3/4" desde la calle, succión y anillo Ø1½", bomba 1.5 HP
+con hidroneumático, calentador de 20 gal por apartamento, 5 tinacos en azotea,
+manifold con medidor por apartamento; colector Ø4" S 2 % perimetral con RI, BDG Ø3"
++ TG por apartamento, cámara séptica de 3 cámaras 5.20 x 1.50 con pozo filtrante
+cuando no hay alcantarillado, áreas de aporte pluvial en m² por paño. Cajetín con
+las cinco disciplinas y CODIA. Inconsistencias internas de ese juego (capacidad de
+cisterna 5 700 vs 7 700 gal) anotadas para que el validador las detecte.
+
 CÓMO PRODUCIRLO EN REVIT
 Lo del estudio es dibujo 2D sobre la planta amueblada: líneas de detalle por
 tipo (AF, AC, AR, gas, pluvial) con rótulos de texto «ARØ4" S2%» y flechas,

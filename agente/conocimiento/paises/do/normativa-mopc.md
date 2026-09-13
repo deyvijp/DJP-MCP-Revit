@@ -84,3 +84,5 @@ EXTRACTOS COMPLETOS POR REGLAMENTO (léelos con Read cuando haga falta el artíc
 - r009-especificaciones-construccion.md: R-009 pliego de especificaciones de obra y unidades de pago.
 - r008 está resumido en instalaciones-sanitarias.md (agua potable, residual, pluvial, gas).
 Regla: si el valor no está en estos archivos ni en el PDF, no se afirma.
+- convenciones-electricas.md, convenciones-estructurales.md, convenciones-sanitarias-edificio.md:
+  cómo dibuja el estudio cada disciplina (juegos de referencia de julio 2026 y enero 2026).
