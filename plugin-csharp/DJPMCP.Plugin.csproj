@@ -118,14 +118,14 @@
     <ItemGroup>
       <DjpDeployFiles Include="$(DjpDistDir)/*" />
       <DjpDeployAgente Include="$(DjpDistDir)/agente/*" />
-      <DjpDeployConocimiento Include="$(DjpDistDir)/agente/conocimiento/*" />
+      <DjpDeployConocimiento Include="$(DjpDistDir)/agente/conocimiento/**/*.md" />
       <DjpDeployRecursos Include="$(DjpDistDir)/recursos/*" />
       <DjpDeployMcp Include="$(DjpDistDir)/agente/mcp/**/*" />
     </ItemGroup>
     <MakeDir Directories="$(DjpUserAddinsDir)" />
     <Copy SourceFiles="@(DjpDeployFiles)" DestinationFolder="$(DjpUserAddinsDir)" SkipUnchangedFiles="false" />
     <Copy SourceFiles="@(DjpDeployAgente)" DestinationFolder="$(DjpUserAddinsDir)\agente" SkipUnchangedFiles="false" />
-    <Copy SourceFiles="@(DjpDeployConocimiento)" DestinationFolder="$(DjpUserAddinsDir)\agente\conocimiento" SkipUnchangedFiles="false" />
+    <Copy SourceFiles="@(DjpDeployConocimiento)" DestinationFolder="$(DjpUserAddinsDir)\agente\conocimiento\%(RecursiveDir)" SkipUnchangedFiles="false" />
     <Copy SourceFiles="@(DjpDeployRecursos)" DestinationFolder="$(DjpUserAddinsDir)\recursos" SkipUnchangedFiles="false" />
     <Copy SourceFiles="@(DjpDeployMcp)" DestinationFolder="$(DjpUserAddinsDir)\agente\mcp\%(RecursiveDir)" SkipUnchangedFiles="true" />
     <Message Importance="high" Text="Pascore deployed to $(DjpUserAddinsDir)" />
