@@ -35,8 +35,17 @@ import urllib.error
 import urllib.request
 from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 
-VERSION = "PascoreAgente/1.13"
+VERSION = "PascoreAgente/1.14"
 PUERTO = int(os.environ.get("PASCORE_PUERTO", "8765"))
+
+# El conocimiento normativo va por pais: conocimiento\paises\<iso>\*.md (reglamentos,
+# juego de planos que exige la oficina que legaliza, memoria, presupuesto con sus
+# impuestos). Lo comun del estudio (distribucion, Revit, quien somos) va en la raiz.
+# Un pais nuevo = una carpeta nueva con sus .md; nada mas que tocar.
+PAISES = {
+    "do": "República Dominicana",
+}
+PAIS_POR_DEFECTO = "do"
 
 # Catalogo que ve el usuario en el desplegable de Revit. El campo "modelos" es
 # una sugerencia, no una carcel: la casilla admite escribir cualquier otro id.
@@ -985,11 +994,20 @@ def cargar_conocimiento() -> dict[str, dict]:
     if not os.path.isdir(carpeta):
         return {}
 
+    # (ruta, pais): la raiz es comun a todos los paises; paises\<iso>\ solo cuenta
+    # cuando ese pais es el activo (ver conocimiento_activo).
+    fuentes: list[tuple[str, str | None]] = [(carpeta, None)]
+    raiz_paises = os.path.join(carpeta, "paises")
+    if os.path.isdir(raiz_paises):
+        for iso in sorted(os.listdir(raiz_paises)):
+            if os.path.isdir(os.path.join(raiz_paises, iso)):
+                fuentes.append((os.path.join(raiz_paises, iso), iso.lower()))
+
     try:
         sello = max(
-            [os.path.getmtime(carpeta)]
-            + [os.path.getmtime(os.path.join(carpeta, f))
-               for f in os.listdir(carpeta) if f.endswith(".md")]
+            [os.path.getmtime(c) for c, _ in fuentes]
+            + [os.path.getmtime(os.path.join(c, f))
+               for c, _ in fuentes for f in os.listdir(c) if f.endswith(".md")]
         )
     except OSError:
         return _saberes
@@ -997,11 +1015,12 @@ def cargar_conocimiento() -> dict[str, dict]:
         return _saberes
 
     nuevos: dict[str, dict] = {}
-    for archivo in sorted(os.listdir(carpeta)):
+    for c, pais in fuentes:
+      for archivo in sorted(os.listdir(c)):
         if not archivo.endswith(".md"):
             continue
         try:
-            with open(os.path.join(carpeta, archivo), encoding="utf-8") as f:
+            with open(os.path.join(c, archivo), encoding="utf-8") as f:
                 crudo = f.read()
         except OSError:
             continue
@@ -1019,10 +1038,11 @@ def cargar_conocimiento() -> dict[str, dict]:
 
         nombre = cabecera.get("nombre") or archivo[:-3]
         nuevos[nombre] = {
-            "archivo": archivo,
+            "archivo": os.path.relpath(os.path.join(c, archivo), carpeta),
             "cuando": cabecera.get("cuando", ""),
             "siempre": cabecera.get("siempre", "no").lower().startswith("s"),
             "texto": cuerpo,
+            "pais": pais,
         }
 
     _saberes = nuevos
@@ -1030,9 +1050,43 @@ def cargar_conocimiento() -> dict[str, dict]:
     return _saberes
 
 
+def paises_disponibles() -> dict[str, str]:
+    """Los paises con carpeta de conocimiento, con su nombre (o el iso si no lo conocemos)."""
+    raiz = os.path.join(carpeta_conocimiento(), "paises")
+    encontrados: dict[str, str] = {}
+    if os.path.isdir(raiz):
+        for iso in sorted(os.listdir(raiz)):
+            if os.path.isdir(os.path.join(raiz, iso)):
+                encontrados[iso.lower()] = PAISES.get(iso.lower(), iso.upper())
+    return encontrados
+
+
+def pais_activo() -> str:
+    """Manda la configuracion; el entorno es respaldo; si no, el pais por defecto."""
+    iso = (leer_config().get("pais") or os.environ.get("PASCORE_PAIS") or PAIS_POR_DEFECTO).strip().lower()
+    disponibles = paises_disponibles()
+    if iso not in disponibles and disponibles:
+        iso = PAIS_POR_DEFECTO if PAIS_POR_DEFECTO in disponibles else next(iter(disponibles))
+    return iso
+
+
+def guardar_pais(iso: str) -> None:
+    datos = leer_config()
+    datos["pais"] = iso
+    os.makedirs(carpeta_config(), exist_ok=True)
+    with open(ruta_config(), "w", encoding="utf-8") as f:
+        json.dump(datos, f, ensure_ascii=False, indent=2)
+
+
+def conocimiento_activo() -> dict[str, dict]:
+    """Lo comun del estudio mas lo del pais activo; lo de otros paises no existe para el chat."""
+    iso = pais_activo()
+    return {n: d for n, d in cargar_conocimiento().items() if d.get("pais") in (None, iso)}
+
+
 def instrucciones_completas() -> str:
     """El prompt del sistema mas el conocimiento que va siempre, mas el indice."""
-    saberes = cargar_conocimiento()
+    saberes = conocimiento_activo()
     if not saberes:
         return INSTRUCCIONES
 
@@ -1154,7 +1208,7 @@ def hacer(verbo: str, args: dict) -> str:
 
     if verbo == "consultar":
         tema = str(args.get("tema") or "").strip()
-        saberes = cargar_conocimiento()
+        saberes = conocimiento_activo()
         datos = saberes.get(tema)
         if datos is None:
             disponibles = ", ".join(sorted(saberes)) or "ninguno"
@@ -1299,7 +1353,11 @@ def persona_agente() -> str:
     de verbos cerrados y en modo agente quedaban invisibles.
     """
     partes = [PERSONA_AGENTE]
-    saberes = cargar_conocimiento()
+    iso = pais_activo()
+    partes.append("\n\nPAÍS DE TRABAJO: %s (%s). Los reglamentos, el juego de planos que exige la oficina que legaliza, "
+                  "la memoria y el presupuesto que conoces son los de ese país; si el usuario habla de otro país, "
+                  "dilo y no apliques estos valores. Se cambia con /pais." % (PAISES.get(iso, iso.upper()), iso))
+    saberes = conocimiento_activo()
     for nombre, datos in saberes.items():
         if datos["siempre"]:
             partes.append("\n\n=== CONOCIMIENTO DEL ESTUDIO: %s ===\n%s" % (nombre, datos["texto"]))
@@ -1311,7 +1369,8 @@ def persona_agente() -> str:
             ruta = os.path.join(carpeta, datos.get("archivo") or (nombre + ".md"))
             if os.name == "nt":
                 ruta = a_wsl(ruta)
-            lineas.append("- %s: %s" % (ruta, datos.get("cuando") or nombre))
+            etiqueta = " [%s]" % datos["pais"].upper() if datos.get("pais") else ""
+            lineas.append("- %s%s: %s" % (ruta, etiqueta, datos.get("cuando") or nombre))
         partes.append("\n".join(lineas))
     return "".join(partes)
 
@@ -1692,6 +1751,7 @@ AYUDA_ORDENES = (
     "/instalar claude|codex|google  instala ese cliente oficial (Windows)\n"
     "/cancelar  deja a medias un inicio de sesión\n"
     "/estado  con qué cuenta y qué modelo estoy trabajando\n"
+    "/pais [do]  con qué país (reglamentos y juego de planos) trabajo, o cambiarlo\n"
     "/logout [claude|codex|google]  cierra esa sesión en este equipo\n"
     "/ayuda  esta lista\n"
     "\n"
@@ -1745,6 +1805,25 @@ def orden_de_chat(mensaje: str) -> str | None:
         if prov is None:
             return "Dime cuál: /instalar claude, /instalar codex o /instalar google."
         return instalar_cli(prov)
+
+    if orden in ("/pais", "/país"):
+        disponibles = paises_disponibles()
+        partes_orden = texto.split()
+        if len(partes_orden) == 1:
+            iso = pais_activo()
+            otros = ", ".join("%s (%s)" % (n, i) for i, n in disponibles.items() if i != iso) or "ninguno más"
+            return "Trabajo con la normativa de %s (%s). Otros países disponibles: %s." % (PAISES.get(iso, iso.upper()), iso, otros)
+        iso = partes_orden[1].strip().lower()
+        if iso not in disponibles:
+            return "No tengo conocimiento de «%s». Países disponibles: %s." % (
+                iso, ", ".join("%s (%s)" % (n, i) for i, n in disponibles.items()))
+        try:
+            guardar_pais(iso)
+        except OSError as ex:
+            return explicar_fallo("config", str(ex))
+        with _candado:
+            _sesiones.clear()
+        return "Ahora trabajo con la normativa y el juego de planos de %s (%s)." % (disponibles[iso], iso)
 
     if orden in ("/proveedor", "/usar"):
         prov = ALIAS_CLI.get(texto.split()[1].lower()) if len(texto.split()) > 1 else None

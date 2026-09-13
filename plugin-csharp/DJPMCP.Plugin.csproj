@@ -88,8 +88,9 @@
       <!-- El agente viaja con el plugin: es lo que permite que el chat lo
            arranque solo sin pedirle nada al usuario. -->
       <DjpAgenteFiles Include="$(MSBuildProjectDirectory)/../agente/pascore_agente.py" />
-      <!-- El conocimiento del estudio viaja con el agente: es lo que el cliente paga. -->
-      <DjpConocimiento Include="$(MSBuildProjectDirectory)/../agente/conocimiento/*.md" />
+      <!-- El conocimiento del estudio viaja con el agente: es lo que el cliente paga.
+           La raíz es común; paises/<iso>/ lleva la normativa de cada país. -->
+      <DjpConocimiento Include="$(MSBuildProjectDirectory)/../agente/conocimiento/**/*.md" />
       <!-- Estándares de Revit (plantilla de presentación 3D con sombras): la API no
            enciende las sombras, así que viajan en un .rvt hecho a mano una vez. -->
       <DjpRecursos Include="$(MSBuildProjectDirectory)/recursos/*.rvt" />
@@ -101,7 +102,7 @@
     <MakeDir Directories="$(DjpDistDir)" />
     <Copy SourceFiles="@(DjpPackageFiles)" DestinationFolder="$(DjpDistDir)" SkipUnchangedFiles="true" />
     <Copy SourceFiles="@(DjpAgenteFiles)" DestinationFolder="$(DjpDistDir)/agente" SkipUnchangedFiles="false" />
-    <Copy SourceFiles="@(DjpConocimiento)" DestinationFolder="$(DjpDistDir)/agente/conocimiento" SkipUnchangedFiles="false" />
+    <Copy SourceFiles="@(DjpConocimiento)" DestinationFolder="$(DjpDistDir)/agente/conocimiento/%(RecursiveDir)" SkipUnchangedFiles="false" />
     <Copy SourceFiles="@(DjpRecursos)" DestinationFolder="$(DjpDistDir)/recursos" SkipUnchangedFiles="false" />
     <Copy SourceFiles="@(DjpMcp)" DestinationFolder="$(DjpDistDir)/agente/mcp/%(RecursiveDir)" SkipUnchangedFiles="true" />
     <Message Importance="high" Text="Pascore packaged to $(DjpDistDir)" />

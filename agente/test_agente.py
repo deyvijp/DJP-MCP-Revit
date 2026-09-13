@@ -353,3 +353,46 @@ class Persistencia(Base):
 
 if __name__ == "__main__":
     unittest.main()
+
+
+class ConocimientoPorPais(Base):
+    """La normativa va por pais (conocimiento/paises/<iso>/): el chat solo ve la del pais activo."""
+
+    def _carpeta(self):
+        raiz = tempfile.mkdtemp()
+        os.makedirs(os.path.join(raiz, "paises", "do")); os.makedirs(os.path.join(raiz, "paises", "us"))
+        with open(os.path.join(raiz, "comun.md"), "w", encoding="utf-8") as f:
+            f.write("---\nnombre: comun\nsiempre: si\ncuando: siempre\n---\nLo del estudio.")
+        with open(os.path.join(raiz, "paises", "do", "normas.md"), "w", encoding="utf-8") as f:
+            f.write("---\nnombre: normas-do\nsiempre: no\ncuando: reglamentos\n---\nMOPC R-008.")
+        with open(os.path.join(raiz, "paises", "us", "codes.md"), "w", encoding="utf-8") as f:
+            f.write("---\nnombre: codes-us\nsiempre: no\ncuando: codes\n---\nIRC.")
+        return raiz
+
+    def test_solo_el_pais_activo_y_lo_comun(self):
+        os.environ["PASCORE_CONOCIMIENTO"] = self._carpeta()
+        try:
+            self.A._saberes_sello = -1.0
+            todos = self.A.cargar_conocimiento()
+            self.assertEqual({"comun": None, "normas-do": "do", "codes-us": "us"}, {n: d["pais"] for n, d in todos.items()})
+            self.assertEqual("do", self.A.pais_activo())
+            self.assertEqual({"comun", "normas-do"}, set(self.A.conocimiento_activo()))
+            persona = self.A.persona_agente()
+            self.assertIn("PAÍS DE TRABAJO: República Dominicana (do)", persona)
+            self.assertIn("normas.md [DO]", persona)
+            self.assertNotIn("codes.md", persona)
+        finally:
+            del os.environ["PASCORE_CONOCIMIENTO"]
+
+    def test_orden_pais_cambia_y_valida(self):
+        os.environ["PASCORE_CONOCIMIENTO"] = self._carpeta()
+        try:
+            self.A._saberes_sello = -1.0
+            self.assertIn("República Dominicana (do)", self.A.orden_de_chat("/pais"))
+            self.assertIn("No tengo conocimiento de «mx»", self.A.orden_de_chat("/pais mx"))
+            self.assertIn("US (us)", self.A.orden_de_chat("/pais us"))
+            self.assertEqual("us", self.A.pais_activo())
+            self.assertEqual({"comun", "codes-us"}, set(self.A.conocimiento_activo()))
+            self.A.orden_de_chat("/pais do")
+        finally:
+            del os.environ["PASCORE_CONOCIMIENTO"]
