@@ -118,3 +118,7 @@ rag_index/
 
 # === Claude Code ===
 .claude/settings.local.json
+
+# dependencias instaladas por pip en el equipo
+agente/mcp/_libs/
+__pycache__/

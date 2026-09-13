@@ -56,6 +56,15 @@ $python = Get-Command pythonw.exe -ErrorAction SilentlyContinue
 if (-not $python) { $python = Get-Command python.exe -ErrorAction SilentlyContinue }
 if ($python -and $python.Source -notlike "*WindowsApps*") {
   Ok "Python: $($python.Source)"
+  # Los servidores que conectan la IA con Revit viajan en agente\mcp; sus
+  # dependencias se instalan aqui (unos 30 s) para que el primer chat no espere.
+  $py = $python.Source -replace "pythonw\.exe$", "python.exe"
+  $mcp = Join-Path $destino "agente\mcp"
+  if (Test-Path (Join-Path $mcp "requisitos.txt")) {
+    & $py -m pip install --quiet --target (Join-Path $mcp "_libs") -r (Join-Path $mcp "requisitos.txt") 2>$null
+    if (Test-Path (Join-Path $mcp "_libs\mcp")) { Ok "Servidores de Revit listos (agente\mcp\_libs)" }
+    else { Falta "No se instalaron las dependencias de los servidores de Revit; el agente lo reintenta al primer chat." }
+  }
 } else {
   Falta "Falta Python 3.11 o superior para Windows (python.org). El chat lo necesita para arrancar el agente."
 }

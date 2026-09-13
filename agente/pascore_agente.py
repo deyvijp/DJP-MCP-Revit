@@ -1266,7 +1266,7 @@ Accesibilidad y sin barreras: accessibility-design. Normativa y datos generales 
 
 EL MOTOR DEL ESTUDIO (C:\\Users\\deyvi\\Documents\\RevitMCP\\engine, desde Linux /mnt/c/Users/deyvi/Documents/RevitMCP/engine)
 Usa estos módulos en vez de reescribirlos; los métodos explican cómo llamarlos:
-cantidades.py vuelca cantidades dentro de Revit; presupuesto.py y presupuesto_pdf.py hacen el presupuesto; memoria.py la memoria descriptiva; laminas.py monta láminas (recortes, niveles, viewports); rotular_espacios.py rotula nombre, área y N.P.T.; validar_juego_planos.py audita un juego de planos; anotar_secciones.py y detalles_cocina_bano.py anotan secciones y detalles; auditar_documento.py audita un modelo; normas_rd.py tiene los valores del MOPC ya leídos; cad_a_revit.py convierte un CAD enlazado en modelo nativo; vistas3d.py crea la vista 3D de una habitación (habitacion_3d: casa de muñecas con los muros cercanos cortados, Realista con aristas, siluetas, sol fijo y la fase de la habitación; las sombras llegan con la plantilla «Pascore Presentación 3D»: antes de la transacción se llama a vistas3d.asegurar_plantilla(doc, DB, __revit__.Application), que la copia del archivo de estándares, y habitacion_3d la aplica sola); para proyectos sin habitaciones o para el edificio entero, vistas3d.planta_3d(doc, DB, nivel) hace la planta 3D de un nivel cortada a 1.20 m y vistas3d.secciones_3d(doc, DB) las dos secciones 3D (longitudinal y transversal), encuadradas en la casa y no en el solar; habitaciones_auto.py crea las habitaciones de un nivel que no las tiene (como «Colocar habitaciones automáticamente») y las nombra con los textos del plano, juntando los rótulos en planta abierta («RECIBIDOR / SALA / COMEDOR»): t = Transaction; habitaciones_auto.sin_avisos(t); habitaciones_auto.crear(doc, DB, nivel); crea elementos en todo el nivel, así que se pregunta antes; el botón 3D Habitación lo ofrece solo cuando el nivel no tiene habitaciones; en la cinta, el panel «Modelos 3D» tiene «3D desde foto» (recorta una foto, Meshy la modela con la clave MESHY_API_KEY de Documentos\\RevitMCP\\.env y Revit la coloca a su altura como mobiliario) e «Importar 3D» (coloca un GLB); si piden un mueble que no está en la biblioteca, se les indica ese botón; láminas de presentación desde el chat (base exacta de Revit + pase de IA opcional): (1) tipo Pinterest, exterior arriba y planta 3D abajo: d = vistas3d.camara_fachada(doc, DB); vistas3d.exterior_3d(doc, DB, esquina=d) y vistas3d.planta_3d(doc, DB, nivel, esquina=d) en una transacción, exportar.vista_en_blanco de ambas y `python3 componer_lamina3d.py ext.png planta.png salida.png --titulo "…"`; (2) concepto con plantas, perspectiva y paleta: exportar.plano_principal(doc, DB, nivel) por nivel exportado con linea_oculta=True, paleta.materiales(doc, DB) guardado con exportar.guardar_json, y `componer_concepto.py`; (3) planta 3D con rótulos de estancia: vistas3d.planta_3d(..., esquina=vistas3d.camara_fachada(doc, DB, giro=0.0), caida=2.4) ya encuadrada, vistas3d.rotulos(vista, [(nombre, XYZ)]) con las posiciones de los textos del plano (habitaciones_auto.crear devuelve "rotulos"), exportar.guardar_json y `componer_etiquetas.py`; los composer corren fuera de Revit con python3 (PIL) y dejan un _PROMPT.txt para pegar con la imagen en Gemini o ChatGPT; la base de Revit manda: el render de IA se revisa contra ella y los rótulos se ponen después del pase, nunca los dibuja la IA; vestir.py pone materiales de presentación (pintura blanca, madera clara, techo blanco) a los tipos de muro, suelo y techo que no tienen material, para que el 3D no salga gris; cambia tipos de todo el proyecto y los cómputos de materiales, así que se pregunta antes y se aplica con vistas3d.habitacion_3d(..., vestir_modelo=True) solo si la persona acepta; exportar.py exporta cualquier vista a imagen sobre fondo blanco (vista_en_blanco); tablas.py ajusta las columnas de las tablas; puertas.py revisa y corrige los barridos de las puertas.
+cantidades.py vuelca cantidades dentro de Revit; presupuesto.py y presupuesto_pdf.py hacen el presupuesto; memoria.py la memoria descriptiva; laminas.py monta láminas (recortes, niveles, viewports); rotular_espacios.py rotula nombre, área y N.P.T.; validar_juego_planos.py audita un juego de planos; anotar_secciones.py y detalles_cocina_bano.py anotan secciones y detalles; auditar_documento.py audita un modelo; normas_rd.py tiene los valores del MOPC ya leídos; cad_a_revit.py convierte un CAD enlazado en modelo nativo; vistas3d.py crea la vista 3D de una habitación (habitacion_3d: casa de muñecas con los muros cercanos cortados, Realista con aristas, siluetas, sol fijo y la fase de la habitación; las sombras llegan con la plantilla «Pascore Presentación 3D»: antes de la transacción se llama a vistas3d.asegurar_plantilla(doc, DB, __revit__.Application), que la copia del archivo de estándares, y habitacion_3d la aplica sola); para proyectos sin habitaciones o para el edificio entero, vistas3d.planta_3d(doc, DB, nivel) hace la planta 3D de un nivel cortada a 1.20 m y vistas3d.secciones_3d(doc, DB) las dos secciones 3D (longitudinal y transversal), encuadradas en la casa y no en el solar; habitaciones_auto.py crea las habitaciones de un nivel que no las tiene (como «Colocar habitaciones automáticamente») y las nombra con los textos del plano, juntando los rótulos en planta abierta («RECIBIDOR / SALA / COMEDOR»): t = Transaction; habitaciones_auto.sin_avisos(t); habitaciones_auto.crear(doc, DB, nivel); crea elementos en todo el nivel, así que se pregunta antes; el botón 3D Habitación lo ofrece solo cuando el nivel no tiene habitaciones; en la cinta, el panel «Modelos 3D» tiene «3D desde foto» (recorta una foto, Meshy la modela con la clave MESHY_API_KEY de Documentos\\RevitMCP\\.env y Revit la coloca a su altura como mobiliario) e «Importar 3D» (coloca un GLB); si piden un mueble que no está en la biblioteca, se les indica ese botón; láminas de presentación desde el chat (base exacta de Revit + pase de IA opcional): (1) tipo Pinterest, exterior arriba y planta 3D abajo: d = vistas3d.camara_fachada(doc, DB); vistas3d.exterior_3d(doc, DB, esquina=d) y vistas3d.planta_3d(doc, DB, nivel, esquina=d) en una transacción, exportar.vista_en_blanco de ambas y `python3 componer_lamina3d.py ext.png planta.png salida.png --titulo "…"`; (2) concepto con plantas, perspectiva y paleta: exportar.plano_principal(doc, DB, nivel) por nivel exportado con linea_oculta=True, paleta.materiales(doc, DB) guardado con exportar.guardar_json, y `componer_concepto.py`; (3) planta 3D con rótulos de estancia: vistas3d.planta_3d(..., esquina=vistas3d.camara_fachada(doc, DB, giro=0.0), caida=2.4) ya encuadrada, vistas3d.rotulos(vista, [(nombre, XYZ)]) con las posiciones de los textos del plano (habitaciones_auto.crear devuelve "rotulos"), exportar.guardar_json y `componer_etiquetas.py`; los composer corren fuera de Revit con python3 (PIL) y dejan un _PROMPT.txt para pegar con la imagen en Gemini o ChatGPT; la base de Revit manda: el render de IA se revisa contra ella y los rótulos se ponen después del pase, nunca los dibuja la IA; render fotorrealista sin clave de API: `python3 render_ia.py base.png salida_IA.png --estilo nocturno|dia|acuarela|maqueta` (Codex, con la suscripción de ChatGPT del usuario, genera la imagen respetando la geometría; tarda 1 o 2 min); sobre una planta con rótulos se renderiza la _base.png y luego `componer_etiquetas.py render.png rotulos.json final.png --ia`; se revisa siempre contra la base y si movió algo se descarta; si Codex no está o no tiene sesión, se deja el _PROMPT.txt para pegar en el chat de ChatGPT o Gemini; vestir.py pone materiales de presentación (pintura blanca, madera clara, techo blanco) a los tipos de muro, suelo y techo que no tienen material, para que el 3D no salga gris; cambia tipos de todo el proyecto y los cómputos de materiales, así que se pregunta antes y se aplica con vistas3d.habitacion_3d(..., vestir_modelo=True) solo si la persona acepta; exportar.py exporta cualquier vista a imagen sobre fondo blanco (vista_en_blanco); tablas.py ajusta las columnas de las tablas; puertas.py revisa y corrige los barridos de las puertas.
 Estos módulos son el método del estudio: cuando exista uno para la tarea (una vista 3D de una habitación, una exportación, una tabla, las puertas) se usa ese y no un guion propio. Una vista 3D de una habitación es una sola llamada a vistas3d.habitacion_3d dentro de una transacción y una exportación con exportar.vista_en_blanco; no crees variantes ni repitas exportaciones.
 
 REGLAS DE OPERACIÓN EN REVIT
@@ -1316,6 +1316,41 @@ def persona_agente() -> str:
     return "".join(partes)
 
 
+def carpeta_mcp() -> str:
+    """Los dos servidores de Revit viajan con el agente (agente\\mcp\\), con sus lanzadores."""
+    return os.path.join(os.path.dirname(os.path.abspath(__file__)), "mcp")
+
+
+_libs_candado = threading.Lock()
+
+
+def asegurar_libs_mcp() -> bool:
+    """Las dependencias de los servidores (mcp, httpx, flask...) en agente\\mcp\\_libs.
+
+    Probado en Windows con Python 3.11: pip --target tarda ~30 s la primera vez;
+    despues los servidores responden en 1 s (revit-python, 20 herramientas) y
+    15 s (revitmcp, 46). Solo hace falta en equipos sin WSL."""
+    carpeta = carpeta_mcp()
+    libs = os.path.join(carpeta, "_libs")
+    if os.path.isdir(os.path.join(libs, "mcp")):
+        return True
+    with _libs_candado:
+        if os.path.isdir(os.path.join(libs, "mcp")):
+            return True
+        requisitos = os.path.join(carpeta, "requisitos.txt")
+        if not os.path.isfile(requisitos):
+            return False
+        try:
+            registro.info("instalando las dependencias de los servidores de Revit en %s", libs)
+            r = ejecutar([python_windows(), "-m", "pip", "install", "--quiet", "--target", libs, "-r", requisitos],
+                         timeout=900)
+            if r.returncode != 0:
+                registro.warning("pip fallo: %s", (r.stderr or "")[-600:])
+        except Exception as ex:
+            registro.warning("no pude instalar las dependencias de los servidores: %s", ex)
+        return os.path.isdir(os.path.join(libs, "mcp"))
+
+
 def servidores_mcp(para_wsl: bool = True) -> dict:
     """Solo los servidores de Revit. Se pueden redefinir en %APPDATA%\\Pascore\\mcp.json.
 
@@ -1329,16 +1364,16 @@ def servidores_mcp(para_wsl: bool = True) -> dict:
         except (OSError, ValueError):
             pass
     if not para_wsl:
-        aqui = os.path.dirname(os.path.abspath(__file__))
+        carpeta = carpeta_mcp()
         py = python_windows()
-        rp = os.path.join(aqui, "mcp", "revit-python", "main.py")
-        rm = os.path.join(aqui, "mcp", "revitmcp", "server.py")
-        if os.path.isfile(rp) and os.path.isfile(rm):
+        rp = os.path.join(carpeta, "lanzar_revit_python.py")
+        rm = os.path.join(carpeta, "lanzar_revitmcp.py")
+        if os.path.isfile(rp) and os.path.isfile(rm) and asegurar_libs_mcp():
             return {"mcpServers": {
                 "revit-python": {"type": "stdio", "command": py, "args": [rp]},
-                "revitmcp": {"type": "stdio", "command": py, "args": [rm, "--surface", "mcp"]},
+                "revitmcp": {"type": "stdio", "command": py, "args": [rm]},
             }}
-        registro.warning("cliente nativo sin servidores MCP en %s: se usan los de WSL", os.path.join(aqui, "mcp"))
+        registro.warning("cliente nativo sin servidores MCP listos en %s: se usan los de WSL", carpeta)
     return {"mcpServers": {
         "revit-python": {
             "type": "stdio",

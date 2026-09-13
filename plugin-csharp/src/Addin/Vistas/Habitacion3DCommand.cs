@@ -167,7 +167,9 @@ public sealed class Habitacion3DCommand : IExternalCommand
         {
             Transform = Transform.Identity,
             Min = new XYZ(caja.Min.X - cerca, caja.Min.Y - cerca, suelo - 0.10 / Pie),
-            Max = new XYZ(caja.Max.X + margen, caja.Max.Y + margen, suelo + alto - 0.05 / Pie),
+            // La tapa se corta 25 cm por debajo del techo: con el techo entero, en
+            // isométrica solo se vería la losa.
+            Max = new XYZ(caja.Max.X + margen, caja.Max.Y + margen, suelo + alto - 0.25 / Pie),
         };
 
         var vista = View3D.CreateIsometric(doc, tipo3d);
