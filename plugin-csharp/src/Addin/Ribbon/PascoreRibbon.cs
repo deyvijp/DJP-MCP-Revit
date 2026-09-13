@@ -130,6 +130,19 @@ internal static class PascoreRibbon
                 "o para pasarla a un modelo de imagen.",
         });
 
+        vistas.AddItem(new PushButtonData(
+            "PascoreHabitaciones", "Habita-\nciones", ensamblado, typeof(HabitacionesCommand).FullName)
+        {
+            LargeImage = Iconos.Grande("habitaciones"),
+            Image = Iconos.Pequeno("habitaciones"),
+            ToolTip = "Crea las habitaciones de Revit en los espacios cerrados del nivel",
+            LongDescription =
+                "Para proyectos que llevan el nombre de cada espacio como texto suelto: crea una " +
+                "habitación por cada espacio cerrado por muros y la nombra con el texto que ya tiene " +
+                "el plano (SALA, COCINA…). Desde una planta, ese nivel; desde una vista 3D, todos.\n\n" +
+                "Con habitaciones ya se puede usar 3D Habitación, sacar áreas y tablas y poner acabados.",
+        });
+
         // Modelos 3D: piezas que no están en ninguna biblioteca, desde una foto o un archivo.
         var modelos = application.CreateRibbonPanel(Pestana, "Modelos 3D");
         modelos.AddItem(new PushButtonData(
