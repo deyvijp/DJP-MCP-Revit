@@ -261,7 +261,81 @@ public sealed class Habitacion3DCommand : IExternalCommand
         {
             vista.ViewTemplateId = plantilla;
         }
+        SoloLaHabitacion(doc, vista, habitacion);
         return vista;
+    }
+
+    /// <summary>Categorías que abarcan varias habitaciones y se dejan siempre (el corte las recorta).</summary>
+    private static readonly HashSet<BuiltInCategory> Extensas = new()
+    {
+        BuiltInCategory.OST_Floors, BuiltInCategory.OST_Ceilings, BuiltInCategory.OST_Roofs,
+        BuiltInCategory.OST_StructuralFraming, BuiltInCategory.OST_Stairs, BuiltInCategory.OST_Railings,
+    };
+
+    /// <summary>
+    ///   Oculta en la vista lo que no es de la habitación: el margen de la caja
+    ///   dejaba ver tocones de los muros vecinos sobre el corte. Se quedan los muros
+    ///   del contorno, sus puertas y ventanas, lo que esté dentro y las categorías
+    ///   extensas (suelos, techos). Solo afecta a esta vista.
+    /// </summary>
+    private static void SoloLaHabitacion(Document doc, View3D vista, Room habitacion)
+    {
+        try
+        {
+            doc.Regenerate();
+            var contorno = new HashSet<ElementId>();
+            foreach (var anillo in habitacion.GetBoundarySegments(new SpatialElementBoundaryOptions()))
+            {
+                foreach (var segmento in anillo)
+                {
+                    if (segmento.ElementId != ElementId.InvalidElementId)
+                    {
+                        contorno.Add(segmento.ElementId);
+                    }
+                }
+            }
+            var z = (habitacion.get_BoundingBox(null)?.Min.Z ?? 0) + 1.0;
+            var ocultar = new List<ElementId>();
+            foreach (var e in new FilteredElementCollector(doc, vista.Id).WhereElementIsNotElementType())
+            {
+                if (e.Category is null || contorno.Contains(e.Id))
+                {
+                    continue;
+                }
+                var bic = (BuiltInCategory)e.Category.Id.Value;
+                if (Extensas.Contains(bic) || bic == BuiltInCategory.OST_Rooms)
+                {
+                    continue;
+                }
+                // Puertas y ventanas: se quedan las de los muros del contorno.
+                if (e is FamilyInstance { Host: { } anfitrion } && contorno.Contains(anfitrion.Id))
+                {
+                    continue;
+                }
+                var caja = e.get_BoundingBox(vista);
+                if (caja is null)
+                {
+                    continue;
+                }
+                var centro = new XYZ((caja.Min.X + caja.Max.X) / 2, (caja.Min.Y + caja.Max.Y) / 2, z);
+                if (habitacion.IsPointInRoom(centro))
+                {
+                    continue;
+                }
+                if (e.CanBeHidden(vista))
+                {
+                    ocultar.Add(e.Id);
+                }
+            }
+            if (ocultar.Count > 0)
+            {
+                vista.HideElements(ocultar);
+            }
+        }
+        catch (Exception ex)
+        {
+            Logger.Warn($"3D habitación: no pude ocultar lo ajeno a la habitación: {ex.Message}");
+        }
     }
 
     /// <summary>
