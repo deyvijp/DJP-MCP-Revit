@@ -27,7 +27,7 @@ altura 3.00 m sobre aceras, 3.60 m sobre entradas de vehículos, 5.50 m sobre
 calles, punto de fijación ≥ 3.00 m (5.3). Soterrada: ≥ No. 6 Cu con las
 profundidades de la Tabla 5.1 (5.4, 5.6.6). Medidor visible y accesible para la
 distribuidora (5.9.4). Desconexión principal en ≤ 6 breakers; espacio de trabajo
-frente al panel 0.75 m (5.8.3, 5.8.8).
+frente al panel 0.75 m (5.8.3); no más de 6 interruptores de desconexión (5.8.1).
 
 CÁLCULO DE CARGA (R-003 cap. 4)
 Alumbrado general 30 W/m² sobre el área construida sin terrazas abiertas ni
@@ -36,7 +36,8 @@ a 100 000 W (Tabla 4.7). 150 VA por salida general (4.1.3). Utensilios pequeños
 al menos 1 circuito de 20 A a 1 500 W para cocina, comedor y sala (4.2.1, 4.3.6).
 Nevera en circuito independiente (4.2.1); lavadora en circuito propio (4.2.2);
 estufa y horno en circuitos separados con conductor ≥ 1.25 × la carga (2.5.1);
-cocinas Tabla 4.9, secadoras Tabla 4.8 (incompletas en el PDF).
+cocinas Tabla 4.9 (completa; solo faltan sus notas), secadoras Tabla 4.8. Lo que
+falta en el PDF son los folios 32 (texto 4.3.7–4.3.8) y 39–40 (4.3.14 y Tabla 4.12).
 
 CIRCUITOS RAMALES Y SALIDAS
 Ramales según Tabla 4.4: 15 A → No. 14; 20 A → No. 12; 30 A → No. 10; 40 A →
@@ -49,8 +50,8 @@ escalera y garaje (2.11); tomas de baño y exterior de 120 V 15/20 A con tierra
 vivienda): ningún punto de pared a más de 2.50 m de una toma, toma de lavadora a
 menos de 2.00 m (2.10.2). Sobre falla a tierra, exactamente lo que dice: la
 sección 2.4 «Protección del circuito contra fallas a tierra» solo exige que las
-tomas de baño y exterior sean «del tipo para aterrizar» (con tierra), y la 1.8
-PERMITE (no obliga) proteger los alimentadores de tomas de 15/20 A con un
+tomas de baño y exterior sean «del tipo para aterrizar» (con tierra), y la 3.8
+(folio 21) PERMITE (no obliga) proteger los alimentadores de tomas de 15/20 A con un
 interruptor contra fallas a tierra, recomendando uno por ramal. No hay exigencia
 de GFCI ni alturas de tomas e interruptores: eso es criterio del estudio, no norma.
 Caída de tensión: 3 % en el alimentador, 3 % en el ramal, 5 % total (3.1.4); el
@@ -70,8 +71,10 @@ Bomba: conductor ≥ 125 % de la corriente a plena carga (Tabla 3 de corrientes)
 protección por Tabla 7, desconexión ≥ 115 %, armazón a tierra en lugar mojado;
 ejemplo numérico de bomba de 1/2 CF a 230 V en el extracto. Aires de habitación
 (9.7): monofásicos ≤ 250 V con cordón, ≤ 50 % del ramal, cordón ≤ 10 pies a
-120 V y ≤ 6 pies a 208–240 V. Neveras y congeladores domésticos: el enchufe vale
-como desconexión si está a ≤ 1.80 m.
+120 V y ≤ 6 pies a 208–240 V. Neveras y congeladores domésticos con cordón: el
+enchufe vale como desconexión (9.2.2), con los controles del equipo a ≤ 1.80 m.
+El capítulo 9 del R-010 aplica a cualquier aire acondicionado con motor (9.1.2);
+solo la 9.7 es específica de unidades de habitación.
 
 CANALIZACIONES Y CAJAS (R-010 cap. 10)
 Profundidad de enterramiento (Tabla 10): cable directo 60 cm; tubería metálica
@@ -83,10 +86,10 @@ exteriores «a prueba de lluvia». Protecciones con 7 mm de aire en lugares
 húmedos, montaje vertical, valores normalizados 15…6 000 A (R-003 cap. 6).
 
 LO QUE LA NORMA NO TRATA (criterio del estudio, marcarlo como tal)
-GFCI, alturas de tomas e interruptores, fórmula de caída de tensión, ocupación
-máxima de tuberías, dimensiones de la varilla de tierra, simbología, aires tipo
-split, telefonía/TV/datos, transformadores, plantas de emergencia (eso último en
-el R-025). Cuando el estudio los fije, dice «criterio del estudio», no «norma».
+GFCI obligatorio, alturas de tomas e interruptores, fórmula de caída de tensión,
+ocupación máxima de tuberías, dimensiones de la varilla de tierra, simbología,
+telefonía/TV/datos, transformadores, plantas de emergencia (eso último en el
+R-025). Cuando el estudio los fije, dice «criterio del estudio», no «norma».
 
 LISTA DE REVISIÓN ANTES DE LEGALIZAR (eléctrica)
 - [ ] Cuadro de cargas con 30 W/m², 1 500 W por circuito de utensilios, nevera y

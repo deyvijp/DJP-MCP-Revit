@@ -33,19 +33,23 @@ Vigas de amarre 0.25 x 0.40 bajo todos los muros de planta baja y en las líneas
   de columnas → son obligatorias: R-033 Art. 371 exige vigas de arrostramiento
   amarrando todas las zapatas, dimensión menor ≥ l/20 (máximo exigible 50 cm)
   (Art. 374–377); con luces de 5 m, 25 cm cumple.
-Muros de bloque de 0.20 → cumple el mínimo del R-027 (20 cm; 15 cm solo si la
-  cuantía llega al 2 %). El R-027 solo contempla mampostería REFORZADA (barras
+Muros de bloque de 0.20 → cumple el mínimo del R-027 (2.2.1: 0.20 m; 15 cm solo
+  si la cuantía de muros en planta Qm —densidad de muros, no acero— llega al 2 %,
+  2.2.2). El R-027 solo contempla mampostería REFORZADA (barras
   en las cámaras); la «confinada» sin refuerzo interior no está reglamentada.
   R-009: varillas Ø3/8" a ≤ 80 cm en bloques, mortero 1:3 usado en 30 minutos.
-Losas macizas de 0.15 → cumple: dos direcciones h ≥ 12 cm si ln > 3 m (R-033
-  Art. 85); peraltes mínimos por Tabla 4 (l/14…l/28, voladizo l/7).
+Losas macizas de 0.15 → hay que COMPROBARLO paño a paño: R-033 Art. 85 pide
+  h ≥ 12 cm si ln > 3 m Y h ≥ ln/(30 + 3β) (fórmula 42, β = lado largo/corto).
+  Con ln = 5.00 m y β = 1 sale 0.152 m: 0.15 NO cumple; con ln = 4.70 m sale
+  0.142 y sí. Peraltes mínimos en una dirección por Tabla 4 (l/14…l/28,
+  voladizo l/7).
 f'c 210, fy 4200 → f'c ≥ 210 uso general (R-033 Tabla 3, Art. 43); fy ≤ 4200
   con f'c ≥ 210 (Art. 44–45). OJO: a menos de 100 m de la costa el R-033 exige
   f'c ≥ 280 (Art. 43 b): Cerromar y cualquier solar de primera línea de playa.
 q adm 1.5 kg/cm² → es un SUPUESTO. El R-024 obliga a estudio geotécnico en toda
   edificación nueva y no tiene tabla de capacidad presunta; en urbanizaciones de
   ≤ 2 niveles admite 1 sondeo cada 5 unidades (sec. 2.4.1). Mínimo 3 sondeos no
-  alineados, espaciamiento ≤ 20 m (sec. 2.3.1); asentamiento admisible 25 mm en
+  alineados bajo la estructura, espaciamiento ≤ 20 m (sec. 2.4.1); asentamiento admisible 25 mm en
   zapatas, 50 mm en plateas, diferencial 6 mm cada 3 m (Art. 3).
 Rellenos: capas ≤ 0.20 m compactadas al 90–95 % Proctor (R-009).
 
@@ -60,14 +64,17 @@ Barra máxima Ø1" (Art. 27).
 Columnas (Art. 266, 273–277): cuantía 1 % a 6 %; barra mínima Ø1/2" en bloques y
   Ø3/4" en pórticos; estribo ≥ Ø3/8" (Ø1/4" solo en bloques sin exigencia sísmica);
   zona de confinamiento en los extremos λo ≥ máx(h, ln/6, 50 cm) con separación
-  ≤ mín(b/4, 10 Øestribo, 10 cm); zona central s ≤ 15 cm.
-Vigas (Art. 97, 126–142): bw ≥ 25 cm y h < ln/4 en pórticos sísmicos; ≥ 2 barras
-  arriba y 2 abajo; cuantía < 0.025 en sísmico; confinamiento en 2h desde la cara
+  ≤ mín(b/4, 10 Øestribo, 10 cm); zona central (Art. 277): en columnas sísmicas
+  s ≤ mín(6 db de la barra longitudinal, b/2, 15 cm) —con Ø3/4" manda 11 cm—, y
+  en las que no forman parte del sistema sísmico s ≤ 15 Øestribo y ≤ 15 cm.
+Vigas (Art. 97, 121, 126–142): bw ≥ 25 cm y h < ln/4 en pórticos sísmicos; ≥ 2
+  barras arriba y 2 abajo en toda sección (Art. 121); cuantía < 0.025 en sísmico; confinamiento en 2h desde la cara
   del apoyo con s ≤ d/4 y ≤ 12 cm, primer estribo a ≤ 5 cm; Tabla 5 de peraltes
   mínimos (l/11 a l/21 según apoyo).
-Losas (Art. 85, 203, 207): separación de barras ≤ 3h y ≤ 30 cm; refuerzo de
-  retracción y temperatura 0.0020 (grado 40) o 0.0018 (grado 60); prohibido
-  empalmar el refuerzo negativo sobre el apoyo.
+Losas: separación del refuerzo principal ≤ 3h y ≤ 30 cm (Art. 190); refuerzo de
+  retracción y temperatura 0.0020 (grado 40) o 0.0018 (grado 60) (Art. 207) con
+  separación ≤ 4h y ≤ 35 cm (Art. 206); prohibido empalmar el refuerzo negativo
+  sobre el apoyo (Art. 203).
 Zapatas de muro (Art. 356): profundidad ≥ 25 cm, ancho ≥ 3 t, espesor ≥ 25 cm.
   Con sismo o viento la capacidad del suelo puede subir 1/3 (Art. 335).
 Muros de hormigón (Art. 291, 313–324): t ≥ 15 cm y ≥ lv/20; cuantías vertical y
@@ -77,26 +84,32 @@ Mampostería reforzada (R-027): f'j mortero ≥ 80, f'cm relleno ≥ 120 kg/cm²
   una y ≥ 0.0012 la suma; separación de barras ≤ 60 cm (80 cm absoluto); solape
   30 db ≥ 30 cm; columnas de amarre ≥ 400 cm² con 0.01 Ac o 3 Ø1/2" y estribos
   Ø1/4" @ 20 cm, a ≤ 2H y ≤ 5 m entre sí; vigas de amarre ≥ 300 cm² con 4 Ø3/8",
-  a ≤ 1.50 m; huecos con 2 Ø1/2" perimetrales prolongadas 30 cm (Art. 6 y tablas
-  2.2/2.3 en el extracto).
-Sismo (R-001): Puerto Plata = Zona I (Ss 1.55 g, S1 0.75 g); Santo Domingo =
-  Zona II (Ss 0.95 g, S1 0.55 g) (Tabla 2). Vivienda = Grupo IV, U = 1.00. En
-  Zona I solo se permite mampostería armada «especial»; la ordinaria no se
-  permite en ninguna zona (Tabla 8). Método simplificado hasta 4 pisos; deriva
-  ≤ 0.008 h (0.016 h con no estructurales desconectados); separación entre
+  a ≤ 1.50 m (elementos de amarre, Art. 6; la separación ≤ 2H y ≤ 5 m es
+  recomendación); huecos de puertas y ventanas con 2 Ø1/2" en todo el perímetro,
+  vertical y horizontal, prolongadas 30 cm a cada lado (Art. 12.1); f'm por las
+  Tablas 2.2/2.3 del extracto.
+Sismo (R-001): Puerto Plata = Zona I y Santo Domingo = Zona II (Tabla 2, lista
+  de provincias); Zona I Ss 1.55 g / S1 0.75 g, Zona II Ss 0.95 g / S1 0.55 g
+  (Tabla 1, Art. 9). Vivienda = Grupo IV, U = 1.00. En Zona I solo se permite
+  mampostería armada «especial»; la ordinaria no se permite en ninguna zona
+  (Tabla 8). Método simplificado hasta 4 pisos solo en edificios de muros con
+  cuantía de muros Qi > 5 %; deriva ≤ 0.008 h (Art. 72) (0.016 h con no estructurales desconectados); separación entre
   edificios ≥ 10 cm. Cargas vivas residenciales 200 kg/m² (400 en escaleras y
   zonas comunes), techos 100/70/50 según uso.
 Control de calidad (Art. 422, 452–460, Tablas 10, 13–15): f'cr = f'c + 100;
   2 cilindros 15x30 por ensayo, ≥ 1 al día y cada 40 m³ o 200 m² de losa/muro,
   columnas por piso; aceptación: promedio de 3 ≥ f'c y ninguno < f'c − 35;
-  curado 10 días vigas y losas, 7 días muros y columnas; desencofrado 10/3/2 días
-  o al 70 % de f'c.
+  curado 10 días vigas y losas, 7 días muros y columnas; desencofrado por días
+  (Tabla 14) o por resistencia (Tabla 15): vigas y losas al 70 % de f'c, muros
+  de ≤ 20 cm al 50 %, muros gruesos y columnas al 20 %.
 
 LO QUE LOS REGLAMENTOS NO RESUELVEN (decirlo, no inventarlo)
-Escaleras, muros de contención y cisternas no tienen dimensiones ni cuantías
-propias en el R-033; longitudes de desarrollo variables, deflexiones y cortante en
-losas remiten a ACI 318; mampostería confinada sin refuerzo interior no tiene R en
-el R-001; tabiques, dinteles y juntas no están en el R-027. Para esos casos el
+Escaleras y cisternas no tienen dimensiones ni cuantías propias en el R-033
+(las longitudes de anclaje sí las fija: 50 db / 25 db en el Art. 33 y dentro de
+nudos en el Art. 285); deflexiones y cortante en losas remiten a ACI 318; los
+muros de contención de bloques sí están en el R-027 Art. 11 (cámaras llenas);
+mampostería confinada sin refuerzo interior no tiene R en el R-001; tabiques,
+dinteles y juntas no están en el R-027. Para esos casos el
 estudio aplica su prediseño y lo marca para el ingeniero.
 
 COLOCACIÓN
@@ -123,6 +136,6 @@ LISTA DE REVISIÓN ANTES DE LEGALIZAR (estructura)
 - [ ] Zapatas ≥ 1.00 m y ≥ 30 cm de espesor, recubrimiento 7.5 cm, fondo ≥ 0.70 m.
 - [ ] Muros de bloque ≥ 20 cm con refuerzo vertical y horizontal ≥ 0.0006 y
       columnas/vigas de amarre en los límites del R-027.
-- [ ] Losas ≥ 12 cm (dos direcciones, ln > 3 m) o el peralte de la Tabla 4.
+- [ ] Losas ≥ 12 cm y ≥ ln/(30 + 3β) en dos direcciones (Art. 85), o el peralte de la Tabla 4 en una dirección.
 - [ ] Zona sísmica y tipo de suelo declarados en la memoria; deriva comprobada.
 - [ ] Rótulo PREDISEÑO y firma del ingeniero estructural.

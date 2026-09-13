@@ -120,7 +120,8 @@ LO QUE DICE EL R-008 (para revisar un juego, con el artículo)
 - Acometida Ø mínimo 3/4", PEAD o equivalente; tubería sobre cama de arena a
   0.60 m mínimo bajo el pavimento terminado (Cap. II).
 - Art. 21: separación agua/alcantarillado 1 m horizontal, o menos solo si la de
-  agua va 0.25 m por encima; en cruces, 25 cm por encima del borde superior.
+  agua va 0.25 m por encima; en cruces, la de agua potable 25 cm por encima del
+  borde superior de la residual (Art. 129 i).
 - Dotación vivienda 250–300 l/hab/día (Tabla 2); Art. 54: cisterna obligatoria
   con más de 2 pisos o 7.00 m, o si la red no es permanente ni da presión;
   Art. 55: volumen ≥ 2 días de consumo medio; Art. 56: entrada 0.10 m sobre el
@@ -139,9 +140,12 @@ LO QUE DICE EL R-008 (para revisar un juego, con el artículo)
   Art. 134: de bloques, herméticas, mínimo 0.50 x 0.50 interior.
 - Art. 135: trampa de grasa mínimo 1.00 x 0.80 interior y 1.00 de profundidad,
   a no más de 5.00 m del fregadero, antes de la colectora.
-- Pluvial: Ø mínimo 3" (Art. 119); tormenta de diseño 4 pulg/h; Tabla de área
-  de techo por bajante horizontal al 1 %: 3" 305 m², 4" 699 m² (columna de
-  4 pulg/h); rejillas con área libre 1.5 veces la del bajante (Art. 112).
+- Pluvial: Ø mínimo 3" (Art. 119); tormenta de diseño de 25 años de retorno y
+  1 hora de duración (Art. 114), y la nota de la Tabla 15 manda usar la columna
+  de 4 pulg/h (100 mm/h). Con esa columna: colector horizontal al 1 % (Tabla 16)
+  3" → 76 m² de techo, 4" → 167 m²; bajantes (Tabla 15) 3" → 204 m², 4" → 427 m².
+  (Los 305/699 m² de la misma fila son la columna de 25 mm/h: no usarlos.)
+  Rejillas con área libre 1.5 veces la del bajante (Art. 112).
 - Art. 158: ducha mínimo 0.64 m² e inscribir 0.80 m; puertas abren hacia fuera.
   Art. 161: lavamanos a 0.75 m mínimo del piso.
 Las notas del estudio cumplen todo esto salvo la altura de la ventilación sobre
