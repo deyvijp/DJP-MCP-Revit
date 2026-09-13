@@ -9,22 +9,24 @@ using Autodesk.Revit.UI;
 namespace DJPMCP.Plugin.Addin.Produccion;
 
 /// <summary>
-///   Auto zócalo: el rodapié de cada habitación como barridos de muro del tipo
-///   «Pascore Zócalo», uno por cara de muro que da a la habitación.
+///   Auto zócalo: el rodapié de cada habitación como una pieza continua por
+///   anillo de contorno («Pascore Zócalo», categoría Muros), con las esquinas
+///   ingletadas y los huecos de las puertas descontados.
 ///
-///   Es lo que Revit tiene para un rodapié: un perfil que recorre la base del
-///   muro, se recorta solo en puertas y huecos, se mide como longitud y se
-///   cambia de perfil desde el tipo. Se probó primero como barandilla (lo que
-///   hacen otras herramientas): salía de 1,10 m con balaustres y la API no
-///   deja quitarlos ni cambiar la estructura de barandal, así que se descartó.
+///   Se probaron antes las dos vías nativas: la barandilla (sale de 1,10 m con
+///   balaustres y la API no deja cambiar el tipo) y el barrido de muro (uno por
+///   cara, pero en las esquinas entre muros de distinto grosor quedan huecos y
+///   la API no permite alargarlos). La banda extruida del contorno de acabado,
+///   desplazado 15 mm hacia dentro y de 89 mm de alto, cierra siempre.
 /// </summary>
 [Transaction(TransactionMode.Manual)]
 public sealed class AutoZocaloCommand : IExternalCommand
 {
-    internal const string TipoNombre = "Pascore Zócalo";
+    internal const string Nombre = "Pascore Zócalo";
 
-    /// <summary>Perfiles de rodapié por preferencia: una imposta plana de 19 x 89 mm es un zócalo de verdad.</summary>
-    private static readonly string[] Perfiles = { "19 x 89", "19 x 140", "Imposta", "Fascia", "Zócalo", "Rodapié", "Skirting" };
+    /// <summary>Espesor y altura del rodapié, en metros.</summary>
+    private const double EspesorM = 0.015;
+    private const double AltoM = 0.089;
 
     public Result Execute(ExternalCommandData commandData, ref string message, ElementSet elements)
     {
@@ -42,32 +44,28 @@ public sealed class AutoZocaloCommand : IExternalCommand
             return Result.Cancelled;
         }
 
+        var puertas = Recintos.Puertas(doc);
         var creados = new List<ElementId>();
         var fallidas = new List<string>();
         using (var tx = new Transaction(doc, "Pascore: auto zócalo"))
         {
             tx.Start();
             Recintos.SinAvisos(tx);
-            var tipo = AsegurarTipo(doc);
-            if (tipo is null)
-            {
-                tx.RollBack();
-                TaskDialog.Show("Pascore · Auto zócalo",
-                    "El proyecto no tiene ningún tipo de barrido de muro del que partir (Barrido de muro › Cornisa o Cubrejuntas).");
-                return Result.Failed;
-            }
-            // Una cara de muro que da a dos habitaciones (un pasillo, una sala en L) lleva un solo zócalo.
-            var hechas = Existentes(doc, tipo);
+            var material = Material(doc);
+            var categoria = Categoria(doc);
             foreach (var habitacion in habitaciones)
             {
                 try
                 {
-                    var tramos = Crear(doc, habitacion, tipo, hechas);
-                    if (tramos.Count == 0 && !hechas.Any())
+                    var pieza = Crear(doc, habitacion, puertas, categoria, material);
+                    if (pieza is null)
                     {
                         fallidas.Add(Recintos.Nombre(habitacion));
                     }
-                    creados.AddRange(tramos);
+                    else
+                    {
+                        creados.Add(pieza.Id);
+                    }
                 }
                 catch (Exception ex)
                 {
@@ -85,160 +83,162 @@ public sealed class AutoZocaloCommand : IExternalCommand
         if (fallidas.Count > 0)
         {
             TaskDialog.Show("Pascore · Auto zócalo",
-                $"Zócalos creados: {creados.Count}. Sin zócalo (sin muros que la cierren): " + string.Join(", ", fallidas) + ".");
+                $"Zócalos creados: {creados.Count}. Sin zócalo (contorno abierto): " + string.Join(", ", fallidas) + ".");
         }
-        Logger.Info($"Auto zócalo: {creados.Count} barridos, {fallidas.Count} habitaciones sin zócalo.");
+        Logger.Info($"Auto zócalo: {creados.Count} piezas, {fallidas.Count} habitaciones sin zócalo.");
         return Result.Succeeded;
     }
 
-    /// <summary>Un barrido por cara de muro del contorno que mira a la habitación.</summary>
-    private static List<ElementId> Crear(Document doc, Room habitacion, ElementId tipo, HashSet<string> hechas)
+    /// <summary>La banda de rodapié de una habitación (todos sus anillos), sin las puertas.</summary>
+    private static DirectShape? Crear(Document doc, Room habitacion, List<FamilyInstance> puertas, ElementId categoria, ElementId material)
     {
-        var salida = new List<ElementId>();
-        if (habitacion.Location is not LocationPoint centroHab)
+        var nivel = habitacion.Level;
+        if (nivel is null)
         {
-            return salida;
+            return null;
         }
-        var centro = centroHab.Point;
-        // El zócalo arranca en el pavimento acabado: el número del texto «Acabado del suelo», si lo hay.
-        var base_ = Recintos.NumeroEnTexto(habitacion.get_Parameter(BuiltInParameter.ROOM_FINISH_FLOOR)) ?? 0.0;
+        var z = nivel.ProjectElevation + (Recintos.NumeroEnTexto(habitacion.get_Parameter(BuiltInParameter.ROOM_FINISH_FLOOR)) ?? 0.0) / Recintos.Pie;
+        var espesor = EspesorM / Recintos.Pie;
+        var alto = AltoM / Recintos.Pie;
+        var solidos = new List<GeometryObject>();
 
         foreach (var anillo in habitacion.GetBoundarySegments(Recintos.OpcionesAcabado()))
         {
+            var lazo = new CurveLoop();
             foreach (var segmento in anillo)
             {
-                if (doc.GetElement(segmento.ElementId) is not Wall muro || muro.Location is not LocationCurve eje)
+                var curva = Recintos.Aplanar(segmento.GetCurve(), z);
+                if (curva is not null && curva.Length > 1e-4)
                 {
-                    continue;
-                }
-                var medio = eje.Curve.Evaluate(0.5, true);
-                var hacia = new XYZ(centro.X - medio.X, centro.Y - medio.Y, 0);
-                // Orientation apunta al lado exterior del muro: si la habitación está ahí, el zócalo va en esa cara.
-                var lado = hacia.DotProduct(muro.Orientation) > 0 ? WallSide.Exterior : WallSide.Interior;
-                var clave = $"{muro.Id.Value}:{lado}";
-                if (!hechas.Add(clave))
-                {
-                    continue;
-                }
-                try
-                {
-                    salida.Add(CrearApoyado(doc, muro, tipo, lado, habitacion.Level.ProjectElevation + base_ / Recintos.Pie).Id);
-                }
-                catch (Exception ex)
-                {
-                    // Un muro cortina o uno sin caras no admite barridos: se sigue con el resto.
-                    Logger.Warn($"Auto zócalo: muro {muro.Id.Value} sin barrido: {ex.Message}");
+                    lazo.Append(curva);
                 }
             }
-        }
-        return salida;
-    }
-
-    /// <summary>
-    ///   El barrido con su base en la cota del pavimento. «Distance» mide hasta el
-    ///   origen del perfil, y ese origen depende del perfil (medido: el de cornisa
-    ///   cuelga 18 cm por debajo del punto). Se crea, se mide dónde quedó y se
-    ///   vuelve a crear corregido si no apoya en el suelo.
-    /// </summary>
-    private static WallSweep CrearApoyado(Document doc, Wall muro, ElementId tipo, WallSide lado, double zSuelo)
-    {
-        var distancia = zSuelo - (muro.get_BoundingBox(null)?.Min.Z ?? zSuelo);
-        var barrido = WallSweep.Create(muro, tipo, Info(lado, distancia));
-        doc.Regenerate();
-        var caja = barrido.get_BoundingBox(null);
-        if (caja is not null && Math.Abs(caja.Min.Z - zSuelo) > 0.002 / Recintos.Pie)
-        {
-            var corregida = distancia + (zSuelo - caja.Min.Z);
-            doc.Delete(barrido.Id);
-            barrido = WallSweep.Create(muro, tipo, Info(lado, corregida));
-        }
-        return barrido;
-    }
-
-    private static WallSweepInfo Info(WallSide lado, double distancia) => new(WallSweepType.Sweep, false)
-    {
-        WallSide = lado,
-        Distance = distancia,
-        DistanceMeasuredFrom = DistanceMeasuredFrom.Base,
-    };
-
-    /// <summary>Caras de muro que ya tienen un zócalo de Pascore, para no duplicarlo.</summary>
-    private static HashSet<string> Existentes(Document doc, ElementId tipo)
-    {
-        var claves = new HashSet<string>();
-        foreach (var barrido in new FilteredElementCollector(doc).OfClass(typeof(WallSweep)).Cast<WallSweep>())
-        {
-            if (barrido.GetTypeId() != tipo)
+            if (lazo.NumberOfCurves() < 3)
             {
                 continue;
             }
+            Solid banda;
             try
             {
-                var info = barrido.GetWallSweepInfo();
-                foreach (var idMuro in barrido.GetHostIds())
+                // Hacia dentro de la habitación: el sentido del lazo dice de qué lado queda.
+                var signo = lazo.IsCounterclockwise(XYZ.BasisZ) ? -1.0 : 1.0;
+                var interior = CurveLoop.CreateViaOffset(lazo, signo * espesor, XYZ.BasisZ);
+                banda = GeometryCreationUtilities.CreateExtrusionGeometry(new List<CurveLoop> { lazo, interior }, XYZ.BasisZ, alto);
+            }
+            catch (Exception ex)
+            {
+                Logger.Warn($"Auto zócalo: anillo de {Recintos.Nombre(habitacion)} descartado: {ex.Message}");
+                continue;
+            }
+            banda = SinPuertas(banda, habitacion, puertas, z, alto);
+            solidos.Add(banda);
+        }
+        if (solidos.Count == 0)
+        {
+            return null;
+        }
+
+        var pieza = DirectShape.CreateElement(doc, categoria);
+        pieza.ApplicationId = "Pascore";
+        pieza.ApplicationDataId = habitacion.UniqueId;
+        pieza.SetShape(solidos);
+        pieza.SetName(Nombre + " · " + Recintos.Nombre(habitacion));
+        if (material != ElementId.InvalidElementId)
+        {
+            // Las formas directas no tienen material propio: se pinta cada cara.
+            foreach (var solido in solidos.OfType<Solid>())
+            {
+                foreach (Face cara in solido.Faces)
                 {
-                    claves.Add($"{idMuro.Value}:{info.WallSide}");
+                    try
+                    {
+                        doc.Paint(pieza.Id, cara, material);
+                    }
+                    catch (Exception)
+                    {
+                        // Alguna cara no admite pintura: se queda con el color de la categoría.
+                    }
                 }
             }
-            catch (Exception)
-            {
-                // Barrido sin anfitrión (huérfano): no cuenta.
-            }
         }
-        return claves;
+        return pieza;
     }
 
-    /// <summary>El tipo «Pascore Zócalo»: un barrido de muro con perfil de imposta plana.</summary>
-    private static ElementId? AsegurarTipo(Document doc)
+    /// <summary>Resta un prisma por puerta que da a la habitación, un poco más ancho que la hoja.</summary>
+    private static Solid SinPuertas(Solid banda, Room habitacion, List<FamilyInstance> puertas, double z, double alto)
     {
-        var tipos = new FilteredElementCollector(doc).OfClass(typeof(ElementType))
-            .OfCategory(BuiltInCategory.OST_Cornices).Cast<ElementType>().ToList();
-        var existente = tipos.FirstOrDefault(t => Recintos.NombreTipo(t) == TipoNombre);
+        var zSonda = z + 1.0;
+        foreach (var puerta in puertas)
+        {
+            if (puerta.Location is not LocationPoint posicion)
+            {
+                continue;
+            }
+            var c = posicion.Point;
+            var frente = new XYZ(puerta.FacingOrientation.X, puerta.FacingOrientation.Y, 0).Normalize();
+            var mano = new XYZ(puerta.HandOrientation.X, puerta.HandOrientation.Y, 0).Normalize();
+            var sonda = 0.8;
+            var daALaHabitacion = habitacion.IsPointInRoom(new XYZ(c.X + frente.X * sonda, c.Y + frente.Y * sonda, zSonda))
+                                  || habitacion.IsPointInRoom(new XYZ(c.X - frente.X * sonda, c.Y - frente.Y * sonda, zSonda));
+            if (!daALaHabitacion)
+            {
+                continue;
+            }
+            var medio = Recintos.AnchoPuerta(puerta) / 2.0 + 0.02 / Recintos.Pie;
+            var fondo = 0.6 / Recintos.Pie;
+            var esquinas = new[]
+            {
+                c + mano * medio + frente * fondo, c - mano * medio + frente * fondo,
+                c - mano * medio - frente * fondo, c + mano * medio - frente * fondo,
+            };
+            var lazo = new CurveLoop();
+            for (var i = 0; i < 4; i++)
+            {
+                var p0 = new XYZ(esquinas[i].X, esquinas[i].Y, z - 0.1);
+                var p1 = new XYZ(esquinas[(i + 1) % 4].X, esquinas[(i + 1) % 4].Y, z - 0.1);
+                lazo.Append(Line.CreateBound(p0, p1));
+            }
+            try
+            {
+                var prisma = GeometryCreationUtilities.CreateExtrusionGeometry(new List<CurveLoop> { lazo }, XYZ.BasisZ, alto + 0.5);
+                banda = BooleanOperationsUtils.ExecuteBooleanOperation(banda, prisma, BooleanOperationsType.Difference);
+            }
+            catch (Exception ex)
+            {
+                Logger.Warn($"Auto zócalo: hueco de puerta {puerta.Id.Value} no restado: {ex.Message}");
+            }
+        }
+        return banda;
+    }
+
+    /// <summary>Muros si el proyecto lo admite para formas directas; si no, modelo genérico.</summary>
+    private static ElementId Categoria(Document doc)
+    {
+        var muros = new ElementId(BuiltInCategory.OST_Walls);
+        return DirectShape.IsValidCategoryId(muros, doc) ? muros : new ElementId(BuiltInCategory.OST_GenericModel);
+    }
+
+    /// <summary>Material «Pascore Zócalo» (madera clara), creado la primera vez.</summary>
+    private static ElementId Material(Document doc)
+    {
+        var existente = new FilteredElementCollector(doc).OfClass(typeof(Autodesk.Revit.DB.Material))
+            .Cast<Autodesk.Revit.DB.Material>().FirstOrDefault(m => m.Name == Nombre);
         if (existente is not null)
         {
             return existente.Id;
         }
-        var base_ = tipos.FirstOrDefault(t => t.FamilyName.IndexOf("arrido", StringComparison.OrdinalIgnoreCase) >= 0
-                                              || t.FamilyName.IndexOf("Sweep", StringComparison.OrdinalIgnoreCase) >= 0)
-                    ?? tipos.FirstOrDefault();
-        if (base_ is null)
-        {
-            return null;
-        }
         try
         {
-            var nuevo = base_.Duplicate(TipoNombre);
-            var perfil = Perfil(doc);
-            var parametro = nuevo.get_Parameter(BuiltInParameter.WALL_SWEEP_PROFILE_PARAM);
-            if (perfil is not null && parametro is { IsReadOnly: false })
-            {
-                parametro.Set(perfil.Id);
-            }
-            Logger.Info($"Auto zócalo: tipo «{TipoNombre}» creado a partir de «{Recintos.NombreTipo(base_)}» con perfil " +
-                        $"«{(perfil is null ? "el del original" : Recintos.NombreTipo(perfil))}».");
-            return nuevo.Id;
+            var id = Autodesk.Revit.DB.Material.Create(doc, Nombre);
+            var material = (Autodesk.Revit.DB.Material)doc.GetElement(id);
+            material.Color = new Color(214, 196, 168);
+            material.UseRenderAppearanceForShading = false;
+            return id;
         }
         catch (Exception ex)
         {
-            Logger.Warn($"Auto zócalo: no se pudo duplicar el tipo de barrido: {ex.Message}");
-            return base_.Id;
+            Logger.Warn($"Auto zócalo: sin material propio: {ex.Message}");
+            return ElementId.InvalidElementId;
         }
-    }
-
-    private static FamilySymbol? Perfil(Document doc)
-    {
-        var perfiles = new FilteredElementCollector(doc).OfClass(typeof(FamilySymbol))
-            .OfCategory(BuiltInCategory.OST_ProfileFamilies).Cast<FamilySymbol>().ToList();
-        foreach (var clave in Perfiles)
-        {
-            var hallado = perfiles.FirstOrDefault(p =>
-                Recintos.NombreTipo(p).IndexOf(clave, StringComparison.OrdinalIgnoreCase) >= 0 ||
-                p.FamilyName.IndexOf(clave, StringComparison.OrdinalIgnoreCase) >= 0);
-            if (hallado is not null)
-            {
-                return hallado;
-            }
-        }
-        return null;
     }
 }
