@@ -47,8 +47,12 @@ Salidas obligatorias: ≥ 2 tomacorrientes en cocina, comedor, dormitorio y sala
 escalera y garaje (2.11); tomas de baño y exterior de 120 V 15/20 A con tierra
 (2.4.1); tomas de equipos fijos con tierra (2.3.1). Recomendado (opcional en
 vivienda): ningún punto de pared a más de 2.50 m de una toma, toma de lavadora a
-menos de 2.00 m (2.10.2). El R-003 NO exige GFCI ni fija alturas de tomas e
-interruptores: son criterio del estudio, no norma.
+menos de 2.00 m (2.10.2). Sobre falla a tierra, exactamente lo que dice: la
+sección 2.4 «Protección del circuito contra fallas a tierra» solo exige que las
+tomas de baño y exterior sean «del tipo para aterrizar» (con tierra), y la 1.8
+PERMITE (no obliga) proteger los alimentadores de tomas de 15/20 A con un
+interruptor contra fallas a tierra, recomendando uno por ramal. No hay exigencia
+de GFCI ni alturas de tomas e interruptores: eso es criterio del estudio, no norma.
 Caída de tensión: 3 % en el alimentador, 3 % en el ramal, 5 % total (3.1.4); el
 reglamento no da la fórmula.
 Ampacidad de conductores de cobre: Tablas 4.5 y 4.6 transcritas en el extracto;
