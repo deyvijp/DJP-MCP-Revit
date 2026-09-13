@@ -4,6 +4,7 @@ using Autodesk.Revit.UI;
 using DJPMCP.Plugin.Addin.Chat;
 using DJPMCP.Plugin.Addin.Cotas;
 using DJPMCP.Plugin.Addin.Modelo3D;
+using DJPMCP.Plugin.Addin.Produccion;
 using DJPMCP.Plugin.Addin.Vistas;
 
 namespace DJPMCP.Plugin.Addin.Ribbon;
@@ -154,6 +155,122 @@ internal static class PascoreRibbon
                 "vista 3D, con un material por color y a la altura que indiques. La malla se simplifica " +
                 "para que Revit la mueva con soltura.",
         });
+
+        // Producción: lo repetitivo del día a día del delineante, en un clic.
+        var produccion = application.CreateRibbonPanel(Pestana, "Producción");
+        produccion.AddStackedItems(
+            new PushButtonData("PascoreAutoSuelo", "Auto suelo", ensamblado, typeof(AutoSueloCommand).FullName)
+            {
+                Image = Iconos.Pequeno("auto_suelo"),
+                LargeImage = Iconos.Grande("auto_suelo"),
+                ToolTip = "Un suelo por habitación, con el pavimento metido bajo las puertas",
+                LongDescription =
+                    "Crea un suelo del tipo por defecto del proyecto con el contorno de acabado de cada " +
+                    "habitación seleccionada (o de las que toques al pulsar). Bajo cada puerta el suelo llega " +
+                    "hasta el eje del muro, para que dos habitaciones vecinas se encuentren en el umbral.\n\n" +
+                    "Si el acabado de suelo de la habitación es un número, se usa como desfase en metros.",
+            },
+            new PushButtonData("PascoreAutoTecho", "Auto techo", ensamblado, typeof(AutoTechoCommand).FullName)
+            {
+                Image = Iconos.Pequeno("auto_techo"),
+                LargeImage = Iconos.Grande("auto_techo"),
+                ToolTip = "Un techo por habitación a la altura que diga la habitación",
+                LongDescription =
+                    "Crea un techo con el contorno de acabado de cada habitación. La altura sale del acabado " +
+                    "de techo si es un número, si no del desfase superior de la habitación, y si no queda a 2,70 m.",
+            },
+            new PushButtonData("PascoreAutoZocalo", "Auto zócalo", ensamblado, typeof(AutoZocaloCommand).FullName)
+            {
+                Image = Iconos.Pequeno("auto_zocalo"),
+                LargeImage = Iconos.Grande("auto_zocalo"),
+                ToolTip = "Rodapié por paño de muro, cortado en las puertas",
+                LongDescription =
+                    "Dibuja el zócalo de cada habitación como barandillas del tipo «Pascore Zócalo», un tramo " +
+                    "por paño y sin pasar por las puertas. Se mide en metros lineales desde una tabla de " +
+                    "barandillas y el perfil se cambia en el tipo.",
+            });
+
+        produccion.AddSeparator();
+
+        produccion.AddStackedItems(
+            new PushButtonData("PascoreRangoVista", "Rango de vista", ensamblado, typeof(RangoVistaCommand).FullName)
+            {
+                Image = Iconos.Pequeno("rango_vista"),
+                LargeImage = Iconos.Grande("rango_vista"),
+                ToolTip = "El rango de la planta en cotas absolutas, en metros",
+                LongDescription =
+                    "Muestra los planos superior, de corte, inferior y de profundidad de la planta activa como " +
+                    "cotas reales del proyecto (nivel + desfase) y los cambia desde ahí, sin calcular desfases.",
+            },
+            new PushButtonData("PascoreNumerarPlanos", "Numerar planos", ensamblado, typeof(NumerarPlanosCommand).FullName)
+            {
+                Image = Iconos.Pequeno("numerar_planos"),
+                LargeImage = Iconos.Grande("numerar_planos"),
+                ToolTip = "Renumera los planos seguidos con prefijo y sufijo",
+                LongDescription =
+                    "Pone a los planos seleccionados (o a todos) números correlativos como A-01, A-02… en el orden " +
+                    "de su número actual. Los cambios pasan por un número provisional para que no choquen entre sí.",
+            },
+            new PushButtonData("PascoreMostrarOcultos", "Mostrar ocultos", ensamblado, typeof(MostrarOcultosCommand).FullName)
+            {
+                Image = Iconos.Pequeno("mostrar_ocultos"),
+                LargeImage = Iconos.Grande("mostrar_ocultos"),
+                ToolTip = "Lista lo oculto en la vista activa y muestra solo lo que marques",
+                LongDescription =
+                    "Una ventana con los elementos ocultos por elemento en la vista, agrupados por categoría. " +
+                    "Marca los que quieres recuperar y pulsa Mostrar; el resto sigue oculto.",
+            });
+
+        // Alinear anotaciones: un desplegable con las seis direcciones.
+        var alinear = produccion.AddItem(new PulldownButtonData("PascoreAlinear", "Alinear")
+        {
+            LargeImage = Iconos.Grande("alinear"),
+            Image = Iconos.Pequeno("alinear"),
+            ToolTip = "Alinea etiquetas, textos y anotaciones seleccionadas",
+            LongDescription =
+                "Con dos o más etiquetas, textos o anotaciones genéricas seleccionadas, lleva el borde elegido " +
+                "de todas a la más extrema del grupo; centrar las reparte sobre el promedio.",
+        }) as PulldownButton;
+        if (alinear is not null)
+        {
+            alinear.AddPushButton(new PushButtonData("PascoreAlinearIzquierda", "Izquierda", ensamblado, typeof(AlinearIzquierdaCommand).FullName)
+            {
+                Image = Iconos.Pequeno("alinear_izquierda"),
+                LargeImage = Iconos.Grande("alinear_izquierda"),
+                ToolTip = "Bordes izquierdos a la más a la izquierda",
+            });
+            alinear.AddPushButton(new PushButtonData("PascoreAlinearDerecha", "Derecha", ensamblado, typeof(AlinearDerechaCommand).FullName)
+            {
+                Image = Iconos.Pequeno("alinear_derecha"),
+                LargeImage = Iconos.Grande("alinear_derecha"),
+                ToolTip = "Bordes derechos a la más a la derecha",
+            });
+            alinear.AddPushButton(new PushButtonData("PascoreAlinearArriba", "Arriba", ensamblado, typeof(AlinearArribaCommand).FullName)
+            {
+                Image = Iconos.Pequeno("alinear_arriba"),
+                LargeImage = Iconos.Grande("alinear_arriba"),
+                ToolTip = "Bordes superiores a la más alta",
+            });
+            alinear.AddPushButton(new PushButtonData("PascoreAlinearAbajo", "Abajo", ensamblado, typeof(AlinearAbajoCommand).FullName)
+            {
+                Image = Iconos.Pequeno("alinear_abajo"),
+                LargeImage = Iconos.Grande("alinear_abajo"),
+                ToolTip = "Bordes inferiores a la más baja",
+            });
+            alinear.AddSeparator();
+            alinear.AddPushButton(new PushButtonData("PascoreAlinearCentroH", "Centrar en horizontal", ensamblado, typeof(AlinearCentroHorizontalCommand).FullName)
+            {
+                Image = Iconos.Pequeno("alinear_centro_h"),
+                LargeImage = Iconos.Grande("alinear_centro_h"),
+                ToolTip = "Centros sobre una misma vertical",
+            });
+            alinear.AddPushButton(new PushButtonData("PascoreAlinearCentroV", "Centrar en vertical", ensamblado, typeof(AlinearCentroVerticalCommand).FullName)
+            {
+                Image = Iconos.Pequeno("alinear_centro_v"),
+                LargeImage = Iconos.Grande("alinear_centro_v"),
+                ToolTip = "Centros sobre una misma horizontal",
+            });
+        }
 
         // El asistente va en su propio panel: no es una herramienta de cotas,
         // es la puerta a todo lo demás.
