@@ -196,8 +196,11 @@ public sealed class Habitacion3DCommand : IExternalCommand
             Logger.Warn($"3D habitación: no se pudo heredar la fase: {ex.Message}");
         }
 
-        vista.DisplayStyle = DisplayStyle.RealisticWithEdges;
+        // Sombreado con aristas: es donde se ven las sobrescrituras de color de la
+        // paleta; en Realista mandan los materiales del modelo (a menudo grises).
+        vista.DisplayStyle = DisplayStyle.ShadingWithEdges;
         vista.DetailLevel = ViewDetailLevel.Fine;
+        PaletaDeCorte(doc, vista);
         try
         {
             vista.get_Parameter(BuiltInParameter.GRAPHIC_DISPLAY_OPTIONS_SHADOWS)?.Set(1);
@@ -263,6 +266,90 @@ public sealed class Habitacion3DCommand : IExternalCommand
         }
         SoloLaHabitacion(doc, vista, habitacion);
         return vista;
+    }
+
+    /// <summary>
+    ///   Paleta de presentación de los cortes 3D (petición del usuario, 2026-09-13):
+    ///   paredes crema, suelo de madera con veta, corte de muro oscuro y carpintería
+    ///   gris: un dibujo limpio del que Codex o Gemini sacan el render. Son
+    ///   sobrescrituras de esa vista por categoría, no materiales del modelo.
+    /// </summary>
+    private sealed class Tono
+    {
+        public Tono(BuiltInCategory categoria, (byte, byte, byte) superficie, (byte, byte, byte)? corte = null,
+            (byte, byte, byte)? linea = null, string[]? patron = null, (byte, byte, byte)? patronColor = null)
+        {
+            Categoria = categoria;
+            Superficie = superficie;
+            Corte = corte;
+            Linea = linea;
+            Patron = patron;
+            PatronColor = patronColor;
+        }
+
+        public BuiltInCategory Categoria { get; }
+        public (byte, byte, byte) Superficie { get; }
+        public (byte, byte, byte)? Corte { get; }
+        public (byte, byte, byte)? Linea { get; }
+        public string[]? Patron { get; }
+        public (byte, byte, byte)? PatronColor { get; }
+    }
+
+    private static readonly Tono[] Paleta =
+    {
+        new(BuiltInCategory.OST_Walls, (232, 220, 196), (74, 52, 44), (60, 50, 45)),
+        new(BuiltInCategory.OST_Floors, (205, 168, 112), (120, 90, 60), null, new[] { "madera", "wood", "parquet" }, (150, 110, 65)),
+        new(BuiltInCategory.OST_Ceilings, (245, 244, 240), (160, 160, 160)),
+        new(BuiltInCategory.OST_Roofs, (200, 196, 190), (110, 100, 95)),
+        new(BuiltInCategory.OST_Doors, (190, 190, 192), null, (70, 70, 72)),
+        new(BuiltInCategory.OST_Windows, (120, 122, 126), null, (40, 40, 42)),
+        new(BuiltInCategory.OST_StructuralColumns, (220, 214, 200), (74, 52, 44)),
+        new(BuiltInCategory.OST_Columns, (220, 214, 200), (74, 52, 44)),
+    };
+
+    internal static void PaletaDeCorte(Document doc, View vista)
+    {
+        var patrones = new FilteredElementCollector(doc).OfClass(typeof(FillPatternElement)).Cast<FillPatternElement>().ToList();
+        var solido = patrones.FirstOrDefault(p => p.GetFillPattern().IsSolidFill)?.Id;
+        if (solido is null)
+        {
+            return;
+        }
+        foreach (var tono in Paleta)
+        {
+            try
+            {
+                var o = new OverrideGraphicSettings();
+                var (r, g, b) = tono.Superficie;
+                o.SetSurfaceForegroundPatternId(solido);
+                o.SetSurfaceForegroundPatternColor(new Color(r, g, b));
+                // Las sobrescrituras de superficie solo admiten patrones de dibujo.
+                var veta = tono.Patron is null ? null : patrones.FirstOrDefault(p =>
+                    p.GetFillPattern().Target == FillPatternTarget.Drafting &&
+                    tono.Patron.Any(k => p.Name.IndexOf(k, StringComparison.OrdinalIgnoreCase) >= 0));
+                if (veta is not null && tono.PatronColor is { } pc)
+                {
+                    o.SetSurfaceBackgroundPatternId(solido);
+                    o.SetSurfaceBackgroundPatternColor(new Color(r, g, b));
+                    o.SetSurfaceForegroundPatternId(veta.Id);
+                    o.SetSurfaceForegroundPatternColor(new Color(pc.Item1, pc.Item2, pc.Item3));
+                }
+                if (tono.Corte is { } c)
+                {
+                    o.SetCutForegroundPatternId(solido);
+                    o.SetCutForegroundPatternColor(new Color(c.Item1, c.Item2, c.Item3));
+                }
+                if (tono.Linea is { } l)
+                {
+                    o.SetProjectionLineColor(new Color(l.Item1, l.Item2, l.Item3));
+                }
+                vista.SetCategoryOverrides(new ElementId(tono.Categoria), o);
+            }
+            catch (Exception ex)
+            {
+                Logger.Warn($"3D habitación: paleta en {tono.Categoria}: {ex.Message}");
+            }
+        }
     }
 
     /// <summary>Categorías que abarcan varias habitaciones y se dejan siempre (el corte las recorta).</summary>
