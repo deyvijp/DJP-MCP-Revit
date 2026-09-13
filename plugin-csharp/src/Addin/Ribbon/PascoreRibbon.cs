@@ -272,6 +272,80 @@ internal static class PascoreRibbon
             });
         }
 
+        produccion.AddSeparator();
+
+        produccion.AddStackedItems(
+            new PushButtonData("PascoreAcotarLineas", "Acotar líneas", ensamblado, typeof(AcotarLineasCommand).FullName)
+            {
+                Image = Iconos.Pequeno("acotar_lineas"),
+                LargeImage = Iconos.Grande("acotar_lineas"),
+                ToolTip = "Una cota por cada línea seleccionada",
+                LongDescription =
+                    "Acota entre los extremos de cada línea de detalle o separador de habitación seleccionado, " +
+                    "40 cm a un lado. En los separadores la cota va hacia dentro de la habitación e incluye las " +
+                    "jambas de los huecos que caen sobre la línea; los tramos cortos llevan el texto apartado.",
+            },
+            new PushButtonData("PascoreFiltro", "Filtro", ensamblado, typeof(FiltroCommand).FullName)
+            {
+                Image = Iconos.Pequeno("filtro"),
+                LargeImage = Iconos.Grande("filtro"),
+                ToolTip = "Afina la selección por categoría, tipo o valor de un parámetro",
+                LongDescription =
+                    "Una ventana con lo seleccionado (o con todo lo de la vista activa) en un árbol " +
+                    "Categoría → Familia: Tipo → elemento con casillas, o un parámetro y un texto que debe " +
+                    "aparecer en su valor. Seleccionar deja en Revit solo lo que marques.",
+            },
+            new PushButtonData("PascoreDuplicarEnPlano", "Duplicar en plano", ensamblado, typeof(DuplicarEnPlanoCommand).FullName)
+            {
+                Image = Iconos.Pequeno("duplicar_plano"),
+                LargeImage = Iconos.Grande("duplicar_plano"),
+                ToolTip = "Copia dentro del plano las vistas, tablas y textos seleccionados",
+                LongDescription =
+                    "En un plano, con ventanas de vista, tablas, textos o imágenes seleccionados, marca dos " +
+                    "puntos y coloca la copia desplazada. Cada vista se duplica con detalle y recibe un número " +
+                    "de detalle libre; las tablas se duplican también.",
+            });
+
+        // Favoritos: seis familias a un clic, y la ventana para definirlas.
+        var favoritos = produccion.AddItem(new PulldownButtonData("PascoreFavoritos", "Favoritos")
+        {
+            LargeImage = Iconos.Grande("favoritos"),
+            Image = Iconos.Pequeno("favoritos"),
+            ToolTip = "Coloca una de tus seis familias favoritas",
+            LongDescription =
+                "Cada favorito es un archivo .rfa: al pulsarlo se carga si el proyecto no lo tiene, se activa " +
+                "el tipo elegido y Revit te pide dónde colocarlo. Se definen en «Definir favoritos» y se " +
+                "guardan por usuario, no por proyecto.",
+        }) as PulldownButton;
+        if (favoritos is not null)
+        {
+            var guardados = Favoritos.Cargar();
+            var comandos = new[]
+            {
+                typeof(Favorito1Command), typeof(Favorito2Command), typeof(Favorito3Command),
+                typeof(Favorito4Command), typeof(Favorito5Command), typeof(Favorito6Command),
+            };
+            for (var n = 1; n <= Favoritos.Huecos; n++)
+            {
+                var boton = favoritos.AddPushButton(new PushButtonData(
+                    $"PascoreFavorito{n}", Favoritos.Rotulo(n, guardados[n]), ensamblado, comandos[n - 1].FullName)
+                {
+                    Image = Iconos.Pequeno("favorito"),
+                    LargeImage = Iconos.Grande("favorito"),
+                    ToolTip = $"Coloca la familia del favorito {n}",
+                });
+                Favoritos.RegistrarBoton(n, boton);
+            }
+            favoritos.AddSeparator();
+            favoritos.AddPushButton(new PushButtonData(
+                "PascoreDefinirFavoritos", "Definir favoritos", ensamblado, typeof(DefinirFavoritosCommand).FullName)
+            {
+                Image = Iconos.Pequeno("definir_favoritos"),
+                LargeImage = Iconos.Grande("definir_favoritos"),
+                ToolTip = "Elige el .rfa y el tipo de cada favorito",
+            });
+        }
+
         // El asistente va en su propio panel: no es una herramienta de cotas,
         // es la puerta a todo lo demás.
         var asistente = application.CreateRibbonPanel(Pestana, "Asistente");
