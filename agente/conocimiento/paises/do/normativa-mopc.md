@@ -75,3 +75,12 @@ Grosores a 1:50 / 1:100: cortado 0.7 / 0.5 mm; aristas vistas 0.35 / 0.25; cotas
 rótulos 0.25 / 0.18; ocultos 0.35 / 0.25; planos de corte 0.7 / 0.5; ejes 0.35 / 0.25.
 Acotación (7.2): en plantas, elevaciones y secciones; en plantas dejando libre la
 superficie central de los espacios.
+
+EXTRACTOS COMPLETOS POR REGLAMENTO (léelos con Read cuando haga falta el artículo exacto)
+- r033-hormigon-armado.md: R-033 hormigón armado, todas las tablas transcritas.
+- r027-mamposteria-r001-sismico.md: R-027 mampostería estructural y R-001 sísmico (zonas, Ss/S1, R, derivas, cargas).
+- r024-geotecnia.md: R-024 estudios geotécnicos (sondeos, desplante, asentamientos, F.S.).
+- r003-electrico-parte1.md y r010-electrico-parte2.md: R-003 y R-010 eléctricos (resumen operativo en instalaciones-electricas.md).
+- r009-especificaciones-construccion.md: R-009 pliego de especificaciones de obra y unidades de pago.
+- r008 está resumido en instalaciones-sanitarias.md (agua potable, residual, pluvial, gas).
+Regla: si el valor no está en estos archivos ni en el PDF, no se afirma.
