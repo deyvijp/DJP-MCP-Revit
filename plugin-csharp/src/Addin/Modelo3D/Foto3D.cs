@@ -42,7 +42,9 @@ internal static class Foto3D
         {
             try
             {
-                aviso.Poner("Enviando la foto a la IA…", 0);
+                aviso.Poner(Meshy.EsPrueba(clave)
+                    ? "Modo de prueba de Meshy: llegará un modelo de MUESTRA, no el de tu foto."
+                    : "Enviando la foto a la IA…", 0);
                 var trabajo = await Meshy.Encargar(clave, png, ImportarMalla.MaxTriangulos, cancelar.Token).ConfigureAwait(false);
                 Logger.Info($"3D desde foto: trabajo {trabajo} para «{nombre}».");
                 var limite = DateTime.UtcNow.AddMinutes(20);
@@ -55,7 +57,9 @@ internal static class Foto3D
                     {
                         throw new InvalidOperationException(error);
                     }
-                    aviso.Poner($"La IA está modelando la pieza… {progreso} %", progreso);
+                    aviso.Poner(Meshy.EsPrueba(clave)
+                        ? $"Modo de prueba: modelo de muestra… {progreso} %"
+                        : $"La IA está modelando la pieza… {progreso} %", progreso);
                     if (terminado)
                     {
                         url = glb;

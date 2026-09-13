@@ -23,6 +23,14 @@ internal static class Meshy
     private const string Url = "https://api.meshy.ai/openapi/v1/image-to-3d";
     public const string Variable = "MESHY_API_KEY";
 
+    /// <summary>
+    ///   Clave pública del modo de prueba de Meshy: no gasta créditos y devuelve
+    ///   siempre un modelo de muestra, no el de la foto.
+    /// </summary>
+    public const string ClavePrueba = "msy_dummy_api_key_for_test_mode_12345678";
+
+    public static bool EsPrueba(string clave) => clave.StartsWith("msy_dummy", StringComparison.Ordinal);
+
     private static readonly HttpClient Http = new() { Timeout = TimeSpan.FromMinutes(3) };
 
     public static string? Clave()
