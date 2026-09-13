@@ -56,13 +56,19 @@ internal static class FamiliaMalla
                 var vista = new FilteredElementCollector(familia).OfClass(typeof(View)).Cast<View>()
                     .FirstOrDefault(v => !v.IsTemplate && v.ViewType == ViewType.ThreeD)
                     ?? new FilteredElementCollector(familia).OfClass(typeof(View)).Cast<View>().First(v => !v.IsTemplate);
-                var opciones = new OBJImportOptions
+                // Revit no lee el OBJ en metros aunque se le diga (medido: con Meter o
+                // Default la pieza sale 100 veces más pequeña; con Custom, CustomScale
+                // multiplica lo escrito por 1/1000 m). Se importa con la escala medida y,
+                // por si otra versión cambia la regla, se comprueba la altura y se repite
+                // con la corrección exacta.
+                var idImportado = Importar(familia, rutaObj, vista, EscalaObj);
+                var alto = AltoZ(familia, idImportado);
+                if (alturaM > 0 && alto > 1e-9 && Math.Abs(alto - alturaM) / alturaM > 0.02)
                 {
-                    Placement = ImportPlacement.Origin,
-                    Unit = ImportUnit.Meter,
-                    ColorMode = ImportColorMode.Preserved,
-                };
-                var idImportado = familia.Import(rutaObj, opciones, vista);
+                    Logger.Warn($"Familia de malla: la pieza salió de {alto:0.###} m en vez de {alturaM:0.###}; se reimporta corregida.");
+                    familia.Delete(idImportado);
+                    idImportado = Importar(familia, rutaObj, vista, EscalaObj * alturaM / alto);
+                }
                 if (familia.GetElement(idImportado) is { Pinned: true } importado)
                 {
                     importado.Pinned = false;
@@ -141,6 +147,28 @@ internal static class FamiliaMalla
         }
         tx.Commit();
         return pieza;
+    }
+
+    /// <summary>CustomScale con la que un OBJ escrito en metros llega a Revit a tamaño real (medido en 2025).</summary>
+    private const double EscalaObj = 1000.0;
+
+    private static ElementId Importar(Document familia, string rutaObj, View vista, double escala)
+    {
+        var opciones = new OBJImportOptions
+        {
+            Placement = ImportPlacement.Origin,
+            Unit = ImportUnit.Custom,
+            CustomScale = escala,
+            ColorMode = ImportColorMode.Preserved,
+        };
+        return familia.Import(rutaObj, opciones, vista);
+    }
+
+    private static double AltoZ(Document familia, ElementId id)
+    {
+        familia.Regenerate();
+        var caja = familia.GetElement(id)?.get_BoundingBox(null);
+        return caja is null ? 0 : (caja.Max.Z - caja.Min.Z) * Pie;
     }
 
     private static string? Plantilla(Application app)
