@@ -159,20 +159,17 @@ public sealed class Habitacion3DCommand : IExternalCommand
         // La habitación puede tener un desfase inferior respecto al nivel.
         var suelo = caja.Min.Z;
         var alto = habitacion.UnboundedHeight > 0.5 / Pie ? habitacion.UnboundedHeight : 3.0 / Pie;
-        var margen = MargenM / Pie;
-        // La esquina se elige por habitación: se conservan las paredes con el cabecero,
-        // el sofá o la encimera y las ventanas, y se cortan (3 cm por dentro) las de
-        // las puertas, que son las del lado de la cámara.
-        var (fx, fy) = MejorEsquina(doc, habitacion, caja);
-        var cerca = -CorteCercanoM / Pie;
-
+        // Caja de sección como la de las herramientas de producción que el estudio
+        // toma de referencia (petición del usuario, 2026-09-13: «hazlo idéntico»):
+        // 1 ft de margen en planta, 0.4 ft por debajo del suelo y la tapa 0.8 ft
+        // por debajo del techo, sin cortar paredes y con la isométrica por defecto
+        // de Revit. La variante que elige la esquina y corta las paredes cercanas
+        // (MejorEsquina) sigue disponible desde el chat con vistas3d.habitacion_3d.
         var recorte = new BoundingBoxXYZ
         {
             Transform = Transform.Identity,
-            Min = new XYZ(caja.Min.X - (fx > 0 ? cerca : margen), caja.Min.Y - (fy > 0 ? cerca : margen), suelo - 0.10 / Pie),
-            // La tapa se corta 25 cm por debajo del techo: con el techo entero, en
-            // isométrica solo se vería la losa.
-            Max = new XYZ(caja.Max.X + (fx < 0 ? cerca : margen), caja.Max.Y + (fy < 0 ? cerca : margen), suelo + alto - 0.25 / Pie),
+            Min = new XYZ(caja.Min.X - 1.0, caja.Min.Y - 1.0, suelo - 0.4),
+            Max = new XYZ(caja.Max.X + 1.0, caja.Max.Y + 1.0, suelo + alto - 0.8),
         };
 
         var vista = View3D.CreateIsometric(doc, tipo3d);
@@ -180,11 +177,8 @@ public sealed class Habitacion3DCommand : IExternalCommand
         vista.SetSectionBox(recorte);
         vista.IsSectionBoxActive = true;
 
-        // Desde la esquina elegida y desde arriba, como en las presentaciones.
-        var centro = (recorte.Min + recorte.Max) / 2.0;
-        var frente = new XYZ(fx, fy, -1).Normalize();
-        var arriba = new XYZ(fx, fy, 2).Normalize();
-        vista.SetOrientation(new ViewOrientation3D(centro - frente * (25.0 / Pie), arriba, frente));
+        // Sin SetOrientation: la isométrica por defecto de Revit (desde el sureste),
+        // que el usuario gira con el cubo de vistas si la habitación lo pide.
 
         // La vista nace con la fase por defecto de su tipo; si la habitación es
         // de una fase posterior, la vista sale vacía (visto: solo la línea del
