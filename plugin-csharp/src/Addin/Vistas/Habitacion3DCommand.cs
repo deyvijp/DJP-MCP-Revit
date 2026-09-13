@@ -160,16 +160,19 @@ public sealed class Habitacion3DCommand : IExternalCommand
         var suelo = caja.Min.Z;
         var alto = habitacion.UnboundedHeight > 0.5 / Pie ? habitacion.UnboundedHeight : 3.0 / Pie;
         var margen = MargenM / Pie;
-        // La cámara mira desde el suroeste (-X, -Y): esos dos lados se cortan por dentro.
+        // La esquina se elige por habitación: se conservan las paredes con el cabecero,
+        // el sofá o la encimera y las ventanas, y se cortan (3 cm por dentro) las de
+        // las puertas, que son las del lado de la cámara.
+        var (fx, fy) = MejorEsquina(doc, habitacion, caja);
         var cerca = -CorteCercanoM / Pie;
 
         var recorte = new BoundingBoxXYZ
         {
             Transform = Transform.Identity,
-            Min = new XYZ(caja.Min.X - cerca, caja.Min.Y - cerca, suelo - 0.10 / Pie),
+            Min = new XYZ(caja.Min.X - (fx > 0 ? cerca : margen), caja.Min.Y - (fy > 0 ? cerca : margen), suelo - 0.10 / Pie),
             // La tapa se corta 25 cm por debajo del techo: con el techo entero, en
             // isométrica solo se vería la losa.
-            Max = new XYZ(caja.Max.X + margen, caja.Max.Y + margen, suelo + alto - 0.25 / Pie),
+            Max = new XYZ(caja.Max.X + (fx < 0 ? cerca : margen), caja.Max.Y + (fy < 0 ? cerca : margen), suelo + alto - 0.25 / Pie),
         };
 
         var vista = View3D.CreateIsometric(doc, tipo3d);
@@ -177,10 +180,10 @@ public sealed class Habitacion3DCommand : IExternalCommand
         vista.SetSectionBox(recorte);
         vista.IsSectionBoxActive = true;
 
-        // Mirando desde el suroeste y desde arriba, como en las presentaciones.
+        // Desde la esquina elegida y desde arriba, como en las presentaciones.
         var centro = (recorte.Min + recorte.Max) / 2.0;
-        var frente = new XYZ(1, 1, -1).Normalize();
-        var arriba = new XYZ(1, 1, 2).Normalize();
+        var frente = new XYZ(fx, fy, -1).Normalize();
+        var arriba = new XYZ(fx, fy, 2).Normalize();
         vista.SetOrientation(new ViewOrientation3D(centro - frente * (25.0 / Pie), arriba, frente));
 
         // La vista nace con la fase por defecto de su tipo; si la habitación es
@@ -301,6 +304,100 @@ public sealed class Habitacion3DCommand : IExternalCommand
             TaskDialog.Show("Pascore · 3D Habitación", "No se pudieron crear las habitaciones: " + ex.Message);
         }
         return false;
+    }
+
+    /// <summary>Categorías que «se apoyan» en una pared: la cámara debe mirar hacia esa pared.</summary>
+    private static readonly BuiltInCategory[] Apoyo =
+    {
+        BuiltInCategory.OST_Furniture, BuiltInCategory.OST_Casework, BuiltInCategory.OST_PlumbingFixtures,
+        BuiltInCategory.OST_FurnitureSystems,
+    };
+
+    /// <summary>
+    ///   Desde qué esquina mirar: (fx, fy) con ±1. Se conservan las dos paredes del
+    ///   fondo con lo que se apoya en ellas (cabecero, sofá, encimera: una cama de
+    ///   4 m² en 12 m² vale 10 puntos) y las ventanas (1 punto), y se cortan las dos
+    ///   cercanas, que deberían ser las de las puertas (2 puntos cada una).
+    /// </summary>
+    internal static (int, int) MejorEsquina(Document doc, Room habitacion, BoundingBoxXYZ caja)
+    {
+        var mn = caja.Min;
+        var mx = caja.Max;
+        var z = mn.Z + 1.0;
+        var tol = 0.7 / Pie;
+        var apoyo = new Dictionary<char, double> { ['W'] = 0, ['E'] = 0, ['S'] = 0, ['N'] = 0 };
+        var puertas = new Dictionary<char, int> { ['W'] = 0, ['E'] = 0, ['S'] = 0, ['N'] = 0 };
+        var ventanas = new Dictionary<char, int> { ['W'] = 0, ['E'] = 0, ['S'] = 0, ['N'] = 0 };
+
+        char? LadoDe(BoundingBoxXYZ b)
+        {
+            var d = new (char Lado, double Dist)[]
+            {
+                // En valor absoluto: un mueble que asoma en el muro daba distancia negativa
+                // y ganaba la pared equivocada.
+                ('W', Math.Abs(b.Min.X - mn.X)), ('E', Math.Abs(mx.X - b.Max.X)),
+                ('S', Math.Abs(b.Min.Y - mn.Y)), ('N', Math.Abs(mx.Y - b.Max.Y)),
+            };
+            var menor = d.OrderBy(x => x.Dist).First();
+            return menor.Dist < tol ? menor.Lado : null;
+        }
+
+        bool EnCaja(XYZ c) => c.X >= mn.X - tol && c.X <= mx.X + tol && c.Y >= mn.Y - tol && c.Y <= mx.Y + tol;
+
+        foreach (var categoria in Apoyo)
+        {
+            foreach (var e in new FilteredElementCollector(doc).OfCategory(categoria).WhereElementIsNotElementType())
+            {
+                var b = e.get_BoundingBox(null);
+                if (b is null)
+                {
+                    continue;
+                }
+                var c = new XYZ((b.Min.X + b.Max.X) / 2, (b.Min.Y + b.Max.Y) / 2, z);
+                if (!EnCaja(c) || !habitacion.IsPointInRoom(c))
+                {
+                    continue;
+                }
+                if (LadoDe(b) is { } lado)
+                {
+                    apoyo[lado] += (b.Max.X - b.Min.X) * (b.Max.Y - b.Min.Y);
+                }
+            }
+        }
+        foreach (var (categoria, cuenta) in new[] { (BuiltInCategory.OST_Windows, ventanas), (BuiltInCategory.OST_Doors, puertas) })
+        {
+            foreach (var e in new FilteredElementCollector(doc).OfCategory(categoria).WhereElementIsNotElementType())
+            {
+                var b = e.get_BoundingBox(null);
+                if (b is null)
+                {
+                    continue;
+                }
+                var c = new XYZ((b.Min.X + b.Max.X) / 2, (b.Min.Y + b.Max.Y) / 2, z);
+                if (EnCaja(c) && LadoDe(b) is { } lado)
+                {
+                    cuenta[lado]++;
+                }
+            }
+        }
+
+        var area = Math.Max((mx.X - mn.X) * (mx.Y - mn.Y), 1.0);
+        var mejor = (1, 1);
+        double? puntos = null;
+        foreach (var (fx, fy) in new[] { (1, 1), (-1, 1), (-1, -1), (1, -1) })
+        {
+            var fondo = new[] { fx > 0 ? 'E' : 'W', fy > 0 ? 'N' : 'S' };
+            var cerca = new[] { fx > 0 ? 'W' : 'E', fy > 0 ? 'S' : 'N' };
+            var p = fondo.Sum(k => apoyo[k]) / area * 30 + fondo.Sum(k => ventanas[k]) * 1.0
+                    + cerca.Sum(k => puertas[k]) * 2.0 - fondo.Sum(k => puertas[k]) * 1.0
+                    - cerca.Sum(k => apoyo[k]) / area * 30;
+            if (puntos is null || p > puntos)
+            {
+                mejor = (fx, fy);
+                puntos = p;
+            }
+        }
+        return mejor;
     }
 
     internal static View3D? PlantillaEn(Document doc) =>
