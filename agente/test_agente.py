@@ -76,6 +76,61 @@ class Ordenes(Base):
         self.assertEqual(self.A.orden_de_chat("/cancelar"), "No hay nada que cancelar.")
 
 
+class ClientesPorSuscripcion(Base):
+    """Claude Code, Codex y Antigravity: alias del chat, eventos de Codex y resumenes."""
+
+    def test_alias_y_ordenes(self):
+        A = self.A
+        self.assertEqual(A.ALIAS_CLI["codex"], "codexcli")
+        self.assertEqual(A.ALIAS_CLI["google"], "agycli")
+        self.assertEqual(A.ALIAS_CLI["chatgpt"], "codexcli")
+        self.assertEqual(A._corto("agycli"), "google")
+        self.assertTrue(A.es_cli("codexcli") and A.es_cli("agycli") and A.es_cli("claudecode"))
+        self.assertFalse(A.es_cli("openai"))
+        self.assertFalse(A.necesita_clave("codexcli"))
+        self.assertTrue(A.necesita_clave("openai"))
+        self.assertIn("Dime cuál", A.orden_de_chat("/instalar"))
+        self.assertIn("No conozco ese cliente", A.orden_de_chat("/login foo"))
+        for p in ("codexcli", "agycli", "claudecode"):
+            self.assertIn(p, A.PROVEEDORES)
+            self.assertEqual(A.PROVEEDORES[p]["formato"], "cli")
+            self.assertIn("instalar_ps", A.CLIS[p])
+
+    def test_eventos_de_codex(self):
+        A = self.A
+        respuesta = []
+        A._evento_codex("s1", '{"type":"item.started","item":{"id":"i","type":"mcp_tool_call","tool":"execute_revit_code","arguments":{}}}', respuesta)
+        A._evento_codex("s1", 'no es json', respuesta)
+        A._evento_codex("s1", '{"type":"item.completed","item":{"id":"i2","type":"agent_message","text":"hola"}}', respuesta)
+        self.assertEqual(respuesta, ["hola"])
+        with A._progreso_candado:
+            pr = dict(A._progreso.get("s1") or {})
+        self.assertEqual(pr.get("pasos"), 1)
+        self.assertIn("hola", pr.get("texto") or "")
+
+    def test_resumen_sin_instalar(self):
+        A = self.A
+        A._clis.clear()
+        A.CLIS["codexcli"]["ejecutables"] = ("no-existe-codex-xyz",)
+        A.CLIS["codexcli"]["carpetas_windows"] = ()
+        A.CLIS["codexcli"]["wsl"] = "/no/existe/codex"
+        e = A.estado_cli("codexcli")
+        self.assertFalse(e["instalado"])
+        self.assertIn("no está instalado", e["resumen"])
+        self.assertIn("/instalar codex", A.orden_de_chat("/login codex"))
+        self.assertIn("instálalo a mano", A.instalar_cli("codexcli")) if os.name != "nt" else None
+
+    def test_hilos_por_conversacion(self):
+        A = self.A
+        A.guardar_sesion_cli("conv", "codexcli", "abc-123")
+        self.assertEqual(A.hilo_cli("conv", "codexcli"), "abc-123")
+        self.assertIsNone(A.hilo_cli("conv", "agycli"))
+        self.assertIn("mcp_servers.revit-python.command=", " ".join(A._mcp_como_config_codex()))
+        primero = A._primer_turno("codexcli", "hola", True)
+        self.assertTrue(primero.startswith("INSTRUCCIONES DEL ESTUDIO"))
+        self.assertEqual(A._primer_turno("codexcli", "hola", False), "hola")
+
+
 class Progreso(Base):
     def test_etiquetas_en_lenguaje_de_obra(self):
         p = self.A.paso_legible

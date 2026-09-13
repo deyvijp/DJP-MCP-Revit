@@ -35,7 +35,7 @@ import urllib.error
 import urllib.request
 from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 
-VERSION = "PascoreAgente/1.12"
+VERSION = "PascoreAgente/1.13"
 PUERTO = int(os.environ.get("PASCORE_PUERTO", "8765"))
 
 # Catalogo que ve el usuario en el desplegable de Revit. El campo "modelos" es
@@ -62,6 +62,30 @@ PROVEEDORES = {
                  "oficial de Anthropic. Hace falta tenerlo instalado y con sesión iniciada "
                  "en este equipo. No consume claves de API."),
     },
+    # --- tu suscripcion de ChatGPT, a traves de Codex (cliente oficial de OpenAI) ---
+    "codexcli": {
+        "titulo": "Codex (tu suscripción de ChatGPT)",
+        "formato": "cli",
+        "url": "",
+        "variable": "",
+        "credencial": "",
+        "modelos": ["por defecto", "gpt-5.5", "gpt-5.5-codex", "gpt-5.4-mini"],
+        "nota": ("Usa tu suscripción de ChatGPT (Plus, Pro o Team) a través de Codex, el cliente "
+                 "oficial de OpenAI. Se instala con un clic y se entra con un código de un solo "
+                 "uso en el navegador. No consume claves de API."),
+    },
+    # --- tu suscripcion de Google (AI Pro / Ultra), a traves de Antigravity ---
+    "agycli": {
+        "titulo": "Antigravity (tu suscripción de Google)",
+        "formato": "cli",
+        "url": "",
+        "variable": "",
+        "credencial": "",
+        "modelos": ["por defecto", "gemini-3.1-pro-high", "gemini-3.8-flash-high", "claude-sonnet-4-6"],
+        "nota": ("Usa tu suscripción de Google AI Pro o Ultra a través de Antigravity CLI, el cliente "
+                 "oficial de Google. Se instala con un clic y se entra con tu cuenta de Google en el "
+                 "navegador. No consume claves de API."),
+    },
     # --- clave propia del estudio: funciona hoy, paga al proveedor ---
     "anthropic": {
         "titulo": "Claude (Anthropic)",
@@ -84,7 +108,7 @@ PROVEEDORES = {
         "variable": "OPENAI_API_KEY",
         "credencial": "Clave de API de OpenAI",
         "modelos": ["gpt-4o", "gpt-4o-mini", "o3"],
-        "nota": "Clave de platform.openai.com. No sirve la suscripción de ChatGPT Plus.",
+        "nota": "Clave de platform.openai.com. Para usar la suscripción de ChatGPT elige «Codex».",
     },
     "gemini": {
         "titulo": "Gemini (Google)",
@@ -93,7 +117,7 @@ PROVEEDORES = {
         "variable": "GEMINI_API_KEY",
         "credencial": "Clave de API de Google AI Studio",
         "modelos": ["gemini-2.5-pro", "gemini-2.5-flash"],
-        "nota": "Clave de aistudio.google.com. Tiene capa gratuita con límites.",
+        "nota": "Clave de aistudio.google.com. Para usar la suscripción de Google elige «Antigravity».",
     },
     "deepseek": {
         "titulo": "DeepSeek",
@@ -423,24 +447,72 @@ def cargar_env_del_usuario() -> None:
             os.environ.setdefault(k.strip(), v.strip().strip('"').strip("'"))
 
 
+def es_cli(proveedor: str | None) -> bool:
+    """Proveedores por suscripcion: un cliente oficial (Claude Code, Codex, Antigravity)."""
+    return bool(proveedor) and PROVEEDORES.get(proveedor, {}).get("formato") == "cli"
+
+
 def necesita_clave(proveedor: str | None) -> bool:
-    """Ollama corre aqui mismo y Claude Code trae su propia sesion iniciada."""
-    return bool(proveedor) and proveedor not in ("ollama", "claudecode")
+    """Ollama corre aqui mismo y los clientes oficiales traen su propia sesion iniciada."""
+    return bool(proveedor) and proveedor != "ollama" and not es_cli(proveedor)
 
 
-_cli_claude: list[str] | None = None
+# --------------------------------------------------------------------------
+# Los tres clientes oficiales por suscripcion. Cada uno se busca primero en
+# Windows (donde estan los clientes de Pascore, sin WSL) y despues dentro de
+# WSL (el equipo de desarrollo). Instalar = el comando oficial de cada uno.
+# --------------------------------------------------------------------------
+
+CLIS = {
+    "claudecode": {
+        "nombre": "Claude Code", "cuenta": "Claude",
+        "ejecutables": ("claude.exe", "claude.cmd", "claude"),
+        "carpetas_windows": ("%USERPROFILE%\\.local\\bin", "%APPDATA%\\npm", "%LOCALAPPDATA%\\Programs\\claude"),
+        "wsl": "$HOME/.local/bin/claude /usr/local/bin/claude /usr/bin/claude",
+        "version_contiene": "Claude Code",
+        "instalar_ps": "irm https://claude.ai/install.ps1 | iex",
+        "web": "https://claude.ai",
+    },
+    "codexcli": {
+        "nombre": "Codex", "cuenta": "ChatGPT",
+        "ejecutables": ("codex.exe", "codex.cmd", "codex"),
+        "carpetas_windows": ("%USERPROFILE%\\.codex\\bin", "%LOCALAPPDATA%\\Programs\\codex", "%APPDATA%\\npm",
+                             "%LOCALAPPDATA%\\codex\\bin"),
+        "wsl": "$HOME/.local/bin/codex /usr/local/bin/codex $HOME/.nvm/versions/node/*/bin/codex",
+        "version_contiene": "codex",
+        "instalar_ps": "irm https://chatgpt.com/codex/install.ps1 | iex",
+        "web": "https://chatgpt.com",
+    },
+    "agycli": {
+        "nombre": "Antigravity", "cuenta": "Google",
+        "ejecutables": ("agy.exe", "agy.cmd", "agy"),
+        "carpetas_windows": ("%LOCALAPPDATA%\\agy\\bin", "%LOCALAPPDATA%\\Antigravity", "%USERPROFILE%\\.local\\bin"),
+        "wsl": "$HOME/.local/bin/agy /usr/local/bin/agy",
+        "version_contiene": "",
+        "instalar_ps": "irm https://antigravity.google/cli/install.ps1 | iex",
+        "web": "https://antigravity.google",
+    },
+}
+
+# Como los nombra la gente en el chat: /login codex, /proveedor google...
+ALIAS_CLI = {
+    "claude": "claudecode", "claudecode": "claudecode", "anthropic": "claudecode",
+    "codex": "codexcli", "codexcli": "codexcli", "chatgpt": "codexcli", "openai": "codexcli",
+    "google": "agycli", "agy": "agycli", "agycli": "agycli", "gemini": "agycli", "antigravity": "agycli",
+}
+
+_clis: dict[str, list[str]] = {}
 
 
-def buscar_en_wsl() -> str | None:
-    """Ruta de Claude Code dentro de WSL, o None si no esta."""
-    import subprocess
+def es_wsl(prefijo: list[str] | None) -> bool:
+    return bool(prefijo) and prefijo[0].lower().startswith("wsl")
 
+
+def buscar_en_wsl(proveedor: str = "claudecode") -> str | None:
+    """Ruta del cliente dentro de WSL, o None si no esta."""
     # Un simple ls sobre las rutas habituales: el bucle con [ -x ] no sobrevive
     # al paso por wsl.exe y devolvia vacio.
-    rastreo = (
-        "ls -1 $HOME/.local/bin/claude /usr/local/bin/claude /usr/bin/claude "
-        "2>/dev/null | head -1"
-    )
+    rastreo = "ls -1 %s 2>/dev/null | head -1" % CLIS[proveedor]["wsl"]
     try:
         r = ejecutar(["wsl.exe", "--", "sh", "-c", rastreo], timeout=30)
     except Exception:
@@ -450,55 +522,110 @@ def buscar_en_wsl() -> str | None:
     return salida.splitlines()[0].strip() if salida else None
 
 
-def comando_claude() -> list[str] | None:
-    """Como invocar Claude Code desde aqui.
+def _candidatos_windows(proveedor: str) -> list[list[str]]:
+    """El cliente en Windows: por el PATH y por sus carpetas de instalacion.
 
-    Se busca primero en Windows y despues dentro de WSL, que es donde suele
-    estar instalado cuando se trabaja con Linux por debajo. El resultado se
-    recuerda para no sondear en cada mensaje.
-    """
-    global _cli_claude
-    # Solo se recuerda el acierto. Un fallo puede ser pasajero (WSL tardando en
-    # despertar, el equipo ocupado) y recordarlo dejaba el chat diciendo "no
-    # encuentro Claude Code" para siempre, con Claude Code instalado.
-    if _cli_claude:
-        return _cli_claude
-
+    Las carpetas cuentan porque el PATH del agente es el de cuando arranco: un
+    cliente recien instalado no aparece en el hasta reiniciar el agente."""
     import shutil
 
-    candidatos: list[list[str]] = []
-    explicito = os.environ.get("PASCORE_CLAUDE_CLI")
-    if explicito:
-        candidatos.append(explicito.split())
-    for nombre in ("claude.cmd", "claude.exe", "claude"):
+    datos = CLIS[proveedor]
+    salida: list[list[str]] = []
+    for nombre in datos["ejecutables"]:
         ruta = shutil.which(nombre)
         if ruta:
-            candidatos.append([ruta])
+            salida.append([ruta])
     if os.name == "nt":
-        # Instalado dentro de WSL, que es lo habitual cuando se trabaja con
-        # Linux por debajo. Un WSL no interactivo no lee el .profile, asi que
-        # ~/.local/bin no esta en el PATH: hay que dar con la ruta a mano.
-        candidatos.append(["wsl.exe", "--", "claude"])
-        ruta_wsl = buscar_en_wsl()
+        for carpeta in datos["carpetas_windows"]:
+            carpeta = os.path.expandvars(carpeta)
+            for nombre in datos["ejecutables"]:
+                ruta = os.path.join(carpeta, nombre)
+                if os.path.isfile(ruta) and [ruta] not in salida:
+                    salida.append([ruta])
+    return salida
+
+
+def comando_cli(proveedor: str) -> list[str] | None:
+    """Como invocar un cliente desde aqui. Solo se recuerda el acierto: un fallo
+    puede ser pasajero (WSL despertando, el equipo ocupado) y recordarlo dejaba
+    el chat diciendo "no encuentro Claude Code" con Claude Code instalado."""
+    if proveedor in _clis:
+        return _clis[proveedor]
+    if proveedor not in CLIS:
+        return None
+
+    candidatos: list[list[str]] = []
+    explicito = os.environ.get("PASCORE_%s_CLI" % CLIS[proveedor]["nombre"].split()[0].upper())
+    if explicito:
+        candidatos.append(explicito.split())
+    candidatos += _candidatos_windows(proveedor)
+    if os.name == "nt":
+        # Instalado dentro de WSL (equipo de desarrollo). Un WSL no interactivo
+        # no lee el .profile, asi que ~/.local/bin no esta en el PATH.
+        ruta_wsl = buscar_en_wsl(proveedor)
         if ruta_wsl:
-            perfil = os.environ.get("PASCORE_CLAUDE_CONFIG_DIR", "").strip()
+            perfil = os.environ.get("PASCORE_CLAUDE_CONFIG_DIR", "").strip() if proveedor == "claudecode" else ""
             if perfil:
                 # Otro perfil de Claude: sirve para probar el inicio de sesion sin
                 # tocar la cuenta real, o para separar cuentas.
-                candidatos.insert(0, ["wsl.exe", "--exec", "env", "CLAUDE_CONFIG_DIR=" + perfil, ruta_wsl])
+                candidatos.append(["wsl.exe", "--exec", "env", "CLAUDE_CONFIG_DIR=" + perfil, ruta_wsl])
             else:
-                candidatos.insert(0, ["wsl.exe", "--", ruta_wsl])
+                candidatos.append(["wsl.exe", "--", ruta_wsl])
 
+    contiene = CLIS[proveedor]["version_contiene"].lower()
     for cand in candidatos:
         try:
             r = ejecutar(cand + ["--version"], timeout=30)
-            if r.returncode == 0 and "Claude Code" in (r.stdout or ""):
-                _cli_claude = cand
+            salida = (r.stdout or "") + (r.stderr or "")
+            if r.returncode == 0 and (contiene in salida.lower()) and salida.strip():
+                _clis[proveedor] = cand
                 return cand
         except Exception:
             continue
-
     return None
+
+
+def comando_claude() -> list[str] | None:
+    return comando_cli("claudecode")
+
+
+def olvidar_clis() -> None:
+    """Tras instalar o desinstalar un cliente."""
+    _clis.clear()
+
+
+def prefijo_cli(proveedor: str) -> list[str] | None:
+    """Como lanzar un cliente desde la carpeta de trabajo del estudio."""
+    base = comando_cli(proveedor)
+    if base is None:
+        return None
+    if es_wsl(base):
+        # En WSL: carpeta de trabajo y un PATH con uv, que el shell no
+        # interactivo no carga y sin el cual el servidor de Revit no arranca.
+        # --exec y no "--": con "--" wsl.exe pasa la orden por bash -c, que rompe
+        # cualquier argumento con comillas, saltos de linea, parentesis o
+        # asteriscos (las instrucciones y los vetos llevan de todo).
+        resto = base[2:]
+        if resto and resto[0] == "env":
+            resto = resto[1:]
+        return ["wsl.exe", "--cd", CARPETA_TRABAJO, "--exec", "env", "PATH=" + PATH_WSL] + resto
+    return base
+
+
+def ruta_para(proveedor: str, ruta: str) -> str:
+    """Una ruta de Windows tal como la ve ese cliente: en WSL, /mnt/c/...; nativo, igual."""
+    return a_wsl(ruta) if os.name == "nt" and es_wsl(comando_cli(proveedor)) else ruta
+
+
+def python_windows() -> str:
+    """El python.exe del agente (pythonw no sirve para un gancho: no tiene salida)."""
+    exe = sys.executable or "python"
+    base = os.path.basename(exe).lower()
+    if base.startswith("pythonw"):
+        cand = os.path.join(os.path.dirname(exe), base.replace("pythonw", "python", 1))
+        if os.path.isfile(cand):
+            return cand
+    return exe
 
 
 # Claude Code puede usar herramientas y entonces se queda esperando permiso,
@@ -1189,8 +1316,11 @@ def persona_agente() -> str:
     return "".join(partes)
 
 
-def servidores_mcp() -> dict:
-    """Solo los servidores de Revit. Se pueden redefinir en %APPDATA%\\Pascore\\mcp.json."""
+def servidores_mcp(para_wsl: bool = True) -> dict:
+    """Solo los servidores de Revit. Se pueden redefinir en %APPDATA%\\Pascore\\mcp.json.
+
+    Con un cliente nativo de Windows (los equipos de los clientes, sin WSL) los
+    servidores viajan con el agente en agente\\mcp\\ y corren con el Python de Windows."""
     ruta = os.path.join(carpeta_config(), "mcp.json")
     if os.path.isfile(ruta):
         try:
@@ -1198,6 +1328,17 @@ def servidores_mcp() -> dict:
                 return json.load(f)
         except (OSError, ValueError):
             pass
+    if not para_wsl:
+        aqui = os.path.dirname(os.path.abspath(__file__))
+        py = python_windows()
+        rp = os.path.join(aqui, "mcp", "revit-python", "main.py")
+        rm = os.path.join(aqui, "mcp", "revitmcp", "server.py")
+        if os.path.isfile(rp) and os.path.isfile(rm):
+            return {"mcpServers": {
+                "revit-python": {"type": "stdio", "command": py, "args": [rp]},
+                "revitmcp": {"type": "stdio", "command": py, "args": [rm, "--surface", "mcp"]},
+            }}
+        registro.warning("cliente nativo sin servidores MCP en %s: se usan los de WSL", os.path.join(aqui, "mcp"))
     return {"mcpServers": {
         "revit-python": {
             "type": "stdio",
@@ -1386,10 +1527,8 @@ def preparar_archivos_agente() -> tuple[str, str]:
     with open(persona, "w", encoding="utf-8") as f:
         f.write(persona_agente())
     with open(mcp, "w", encoding="utf-8") as f:
-        json.dump(servidores_mcp(), f)
-    if os.name == "nt":
-        return a_wsl(persona), a_wsl(mcp)
-    return persona, mcp
+        json.dump(servidores_mcp(es_wsl(comando_cli("claudecode"))), f)
+    return ruta_para("claudecode", persona), ruta_para("claudecode", mcp)
 
 
 # La guardia que revisa el codigo antes de que llegue a Revit. Revit 2025 se
@@ -1492,8 +1631,10 @@ def preparar_guardia() -> str:
     ajustes = os.path.join(carpeta, "agente_ajustes.json")
     with open(script, "w", encoding="utf-8") as f:
         f.write(GUARDIA_REVIT_PY)
-    if os.name == "nt":
+    if os.name == "nt" and es_wsl(comando_cli("claudecode")):
         orden = "/usr/bin/python3 '%s'" % a_wsl(script)
+    elif os.name == "nt":
+        orden = '"%s" "%s"' % (python_windows(), script)
     else:
         orden = "'%s' '%s'" % (sys.executable, script)
     with open(ajustes, "w", encoding="utf-8") as f:
@@ -1501,35 +1642,22 @@ def preparar_guardia() -> str:
             "matcher": "mcp__revit-python__execute_revit_code",
             "hooks": [{"type": "command", "command": orden, "timeout": 10}],
         }]}}, f)
-    return a_wsl(ajustes) if os.name == "nt" else ajustes
+    return ruta_para("claudecode", ajustes)
 
 
 def prefijo_agente() -> list[str] | None:
     """Como lanzar Claude Code desde la carpeta de trabajo del estudio."""
-    base = comando_claude()
-    if base is None:
-        return None
-    if base[0].lower().startswith("wsl"):
-        # En WSL: carpeta de trabajo y un PATH con uv, que el shell no
-        # interactivo no carga y sin el cual el servidor de Revit no arranca.
-        # --exec y no "--": con "--" wsl.exe pasa la orden por bash -c, que rompe
-        # cualquier argumento con comillas, saltos de linea, parentesis o
-        # asteriscos (las instrucciones y los vetos llevan de todo).
-        # base puede ser [wsl.exe, --, ruta] o [wsl.exe, --exec, env, VAR=..., ruta]:
-        # se conserva todo lo que va detras del separador, sin el env repetido.
-        resto = base[2:]
-        if resto and resto[0] == "env":
-            resto = resto[1:]
-        return ["wsl.exe", "--cd", CARPETA_TRABAJO, "--exec", "env", "PATH=" + PATH_WSL] + resto
-    return base
+    return prefijo_cli("claudecode")
 
 
 AYUDA_ORDENES = (
     "Órdenes del chat:\n"
-    "/login  inicia sesión con tu cuenta de Claude, aquí mismo\n"
+    "/login [claude|codex|google]  inicia sesión con tu suscripción, aquí mismo\n"
+    "/proveedor claude|codex|google  cambia con qué cuenta trabajo\n"
+    "/instalar claude|codex|google  instala ese cliente oficial (Windows)\n"
     "/cancelar  deja a medias un inicio de sesión\n"
     "/estado  con qué cuenta y qué modelo estoy trabajando\n"
-    "/logout  cierra la sesión de Claude en este equipo\n"
+    "/logout [claude|codex|google]  cierra esa sesión en este equipo\n"
     "/ayuda  esta lista\n"
     "\n"
     "En el panel:\n"
@@ -1540,6 +1668,19 @@ AYUDA_ORDENES = (
 )
 
 
+def _cli_de_orden(texto: str) -> str | None:
+    """El cliente que nombra la orden, o el proveedor actual si es un cliente, o Claude."""
+    partes = texto.split()
+    if len(partes) > 1:
+        return ALIAS_CLI.get(partes[1].lower())
+    proveedor, _, _ = configuracion()
+    return proveedor if es_cli(proveedor) else "claudecode"
+
+
+def _corto(proveedor: str) -> str:
+    return {"claudecode": "claude", "codexcli": "codex", "agycli": "google"}.get(proveedor, proveedor)
+
+
 def orden_de_chat(mensaje: str) -> str | None:
     """Respuesta a una orden que empieza por /, o None si no es una orden."""
     texto = (mensaje or "").strip()
@@ -1548,19 +1689,44 @@ def orden_de_chat(mensaje: str) -> str | None:
     orden = texto.split()[0].lower()
 
     if orden in ("/login", "/iniciar", "/entrar"):
-        estado = estado_claude()
+        prov = _cli_de_orden(texto)
+        if prov is None:
+            return "No conozco ese cliente. Escribe /login claude, /login codex o /login google."
+        estado = estado_cli(prov)
+        if not estado.get("instalado"):
+            return ("%s no está instalado en este equipo. Escribe /instalar %s y lo instalo yo "
+                    "(tarda un minuto); después, /login %s." % (CLIS[prov]["nombre"], _corto(prov), _corto(prov)))
         if estado.get("conectado"):
-            via = "con tu suscripción" if estado.get("suscripcion") else "facturando por uso de API"
-            return ("Ya hay una sesión iniciada como %s %s. Si quieres usar otra cuenta, "
-                    "escribe /logout y después /login." % (estado.get("correo") or "?", via))
-        r = empezar_acceso_claude()
+            quien = estado.get("correo") or ("tu cuenta de " + CLIS[prov]["cuenta"])
+            return ("Ya hay una sesión de %s iniciada (%s). Si quieres usar otra cuenta, "
+                    "escribe /logout %s y después /login %s." % (CLIS[prov]["nombre"], quien, _corto(prov), _corto(prov)))
+        r = empezar_acceso_cli(prov)
         if not r.get("ok"):
             return "No pude iniciar sesión: %s" % r.get("detalle", "")
-        return ("Abrí tu navegador para que entres con tu cuenta de Claude.\n\n"
-                "1. Autoriza el acceso en esa página.\n"
-                "2. claude.ai te mostrará un código: cópialo y pégalo aquí, en el chat.\n\n"
-                "Si el navegador no se abrió, entra desde aquí:\n%s\n\n"
-                "Escribe /cancelar si prefieres dejarlo para luego." % r["url"])
+        return r["instrucciones"]
+
+    if orden in ("/instalar", "/install"):
+        prov = ALIAS_CLI.get(texto.split()[1].lower()) if len(texto.split()) > 1 else None
+        if prov is None:
+            return "Dime cuál: /instalar claude, /instalar codex o /instalar google."
+        return instalar_cli(prov)
+
+    if orden in ("/proveedor", "/usar"):
+        prov = ALIAS_CLI.get(texto.split()[1].lower()) if len(texto.split()) > 1 else None
+        if prov is None:
+            return "Dime cuál: /proveedor claude, /proveedor codex o /proveedor google."
+        try:
+            guardar_config(prov, "por defecto", None)
+        except OSError as ex:
+            return explicar_fallo("config", str(ex))
+        with _candado:
+            _sesiones.clear()
+        e = estado_cli(prov)
+        if not e.get("instalado"):
+            return "Ahora trabajo con %s, pero no está instalado: escribe /instalar %s." % (CLIS[prov]["nombre"], _corto(prov))
+        if e.get("seguro") and not e.get("conectado"):
+            return "Ahora trabajo con %s. Falta la sesión: escribe /login %s." % (CLIS[prov]["nombre"], _corto(prov))
+        return "Ahora trabajo con %s%s." % (CLIS[prov]["nombre"], (" como " + e["correo"]) if e.get("correo") else "")
 
     if orden in ("/cancelar", "/cancel"):
         if acceso_pendiente():
@@ -1569,30 +1735,20 @@ def orden_de_chat(mensaje: str) -> str | None:
         return "No hay nada que cancelar."
 
     if orden in ("/logout", "/salir"):
-        prefijo = comando_claude()
-        if prefijo is None:
-            return "No encuentro Claude Code en este equipo."
-        try:
-            ejecutar(prefijo + ["auth", "logout"], timeout=45)
-        except Exception as ex:
-            return explicar_fallo("logout", str(ex))
-        return "Sesión cerrada. Escribe /login para entrar con otra cuenta."
+        prov = _cli_de_orden(texto)
+        if prov is None:
+            return "No conozco ese cliente. Escribe /logout claude, /logout codex o /logout google."
+        return cerrar_sesion_cli(prov)
 
     if orden in ("/estado", "/status"):
         proveedor, modelo, _ = configuracion()
         lineas = ["Proveedor: %s" % (PROVEEDORES[proveedor]["titulo"] if proveedor else "ninguno"),
                   "Modelo: %s" % (modelo or "-")]
-        if proveedor == "claudecode":
-            e = estado_claude()
-            if not e.get("instalado"):
-                lineas.append("Claude Code: no lo encuentro en este equipo.")
-            elif not e.get("seguro"):
-                lineas.append("Claude Code: instalado; no pude comprobar la sesión ahora mismo.")
-            elif not e.get("conectado"):
-                lineas.append("Claude Code: instalado, sin sesión. Escribe /login.")
-            else:
-                lineas.append("Cuenta: %s (%s)" % (e.get("correo") or "?",
-                              "suscripción" if e.get("suscripcion") else "uso de API"))
+        if es_cli(proveedor):
+            lineas.append(estado_cli(proveedor).get("resumen") or "")
+        otros = [c for c in CLIS if c != proveedor]
+        lineas.append("")
+        lineas.append("Otras cuentas: " + " ".join(estado_cli(c).get("resumen") or c for c in otros))
         return "\n".join(lineas)
 
     if orden in ("/ayuda", "/help", "/?"):
@@ -1836,6 +1992,11 @@ FALLOS = {
     "arranque": "No pude arrancar el asistente. Escribe /estado para ver si Claude Code está "
                 "conectado, o revisa Pascore › Configurar.",
     "logout": "No pude cerrar la sesión. Vuelve a intentarlo en un momento.",
+    "instalar": "No pude lanzar la instalación de {titulo}. Revisa que PowerShell esté disponible y "
+                "vuelve a intentarlo.",
+    "config": "No pude guardar la configuración. Revisa que la carpeta de Pascore sea escribible.",
+    "cli_vacio": "{titulo} terminó sin responder. Vuelve a enviar el mensaje; si se repite, escribe "
+                 "/estado para comprobar la sesión.",
     # Proveedores con clave propia (ChatGPT, Gemini, Claude por API...).
     "clave": "{titulo} no acepta la clave guardada: no es válida o caducó. Cámbiala en "
              "Pascore › Configurar.",
@@ -2125,32 +2286,55 @@ def cancelar_acceso() -> None:
             pass
 
 
-def empezar_acceso_claude() -> dict:
-    """Arranca el inicio de sesion y devuelve el enlace de autorizacion."""
+def _sin_ansi(texto: str) -> str:
+    import re
+    return re.sub(r"\x1b\[[0-9;]*[A-Za-z]", "", texto)
+
+
+def empezar_acceso_cli(proveedor: str) -> dict:
+    """Arranca el inicio de sesion de ese cliente y devuelve el enlace (y el codigo, si lo hay).
+
+    Claude: enlace; el usuario pega en el chat el codigo que le da claude.ai.
+    Codex: enlace + codigo de un solo uso que el usuario teclea en el navegador.
+    Antigravity: enlace de Google; la espera de Google es de un minuto, y si se
+    pasa, se repite /login google.
+    """
     import re
     import subprocess
     import time
 
     cancelar_acceso()
-    base = comando_claude()
+    base = comando_cli(proveedor)
     if base is None:
-        return {"ok": False, "detalle": "Claude Code no está instalado en este equipo."}
+        return {"ok": False, "detalle": "%s no está instalado en este equipo." % CLIS[proveedor]["nombre"]}
 
-    if base[0].lower().startswith("wsl"):
+    if proveedor == "claudecode":
+        cola = ["auth", "login", "--claudeai"]
+        patron_url = r"https://\S+/oauth/authorize\S+"
+    elif proveedor == "codexcli":
+        cola = ["login", "--device-auth"]
+        patron_url = r"https://auth\.openai\.com/codex/device\S*"
+    else:
+        cola = ["-p", "ok", "--output-format", "json", "--disable-slash-commands", "--print-timeout", "3m"]
+        patron_url = r"https://accounts\.google\.com/o/oauth2/auth\S+"
+
+    if es_wsl(base):
         resto = base[2:]
         if resto and resto[0] == "env":
             resto = resto[1:]
         # BROWSER=true: que no intente abrir un navegador de Linux; lo abrimos
         # nosotros en Windows, que es donde esta el usuario.
-        args = ["wsl.exe", "--exec", "env", "BROWSER=true"] + resto + ["auth", "login", "--claudeai"]
-        abrir_nosotros = True
+        args = ["wsl.exe", "--exec", "env", "BROWSER=true"] + resto + cola
     else:
-        args = base + ["auth", "login", "--claudeai"]
-        abrir_nosotros = False
+        args = base + cola
 
+    # Antigravity solo arranca su inicio de sesion si la entrada NO es una tuberia
+    # (con tuberia responde "Run 'agy' to log in" y sale); Google completa el acceso
+    # solo, sin codigo que pegar, asi que no necesita la entrada.
+    entrada = subprocess.DEVNULL if proveedor == "agycli" else subprocess.PIPE
     try:
         proc = subprocess.Popen(
-            args, stdin=subprocess.PIPE, stdout=subprocess.PIPE, stderr=subprocess.STDOUT,
+            args, stdin=entrada, stdout=subprocess.PIPE, stderr=subprocess.STDOUT,
             text=True, encoding="utf-8", errors="replace", bufsize=1, shell=False,
             creationflags=SIN_VENTANA,
         )
@@ -2161,17 +2345,23 @@ def empezar_acceso_claude() -> dict:
 
     def leer() -> None:
         for linea in proc.stdout:
-            lineas.append(linea.rstrip("\n"))
+            lineas.append(_sin_ansi(linea.rstrip("\n")))
 
     threading.Thread(target=leer, daemon=True).start()
 
-    url = None
+    url = codigo = None
     limite = time.time() + 25
     while time.time() < limite:
-        m = re.search(r"https://\S+/oauth/authorize\S+", "\n".join(lineas))
+        todo = "\n".join(lineas)
+        m = re.search(patron_url, todo)
         if m:
-            url = m.group(0)
-            break
+            url = m.group(0).rstrip(".,)")
+            if proveedor != "codexcli":
+                break
+            c = re.search(r"\b[A-Z0-9]{4}-[A-Z0-9]{5}\b", todo)
+            if c:
+                codigo = c.group(0)
+                break
         if proc.poll() is not None:
             break
         time.sleep(0.3)
@@ -2181,17 +2371,73 @@ def empezar_acceso_claude() -> dict:
             proc.kill()
         except Exception:
             pass
-        return {"ok": False, "detalle": "Claude no devolvió el enlace de inicio de sesión."}
+        detalle = "\n".join(lineas[-3:]).strip()
+        return {"ok": False, "detalle": "%s no devolvió el enlace de inicio de sesión. %s" % (CLIS[proveedor]["nombre"], detalle[:200])}
 
-    if abrir_nosotros and os.name == "nt" and not os.environ.get("PASCORE_NO_ABRIR_NAVEGADOR"):
+    if os.name == "nt" and not os.environ.get("PASCORE_NO_ABRIR_NAVEGADOR"):
         try:
             os.startfile(url)
         except Exception:
             pass
 
     with _acceso_candado:
-        _acceso.update({"proc": proc, "lineas": lineas, "url": url, "desde": time.time()})
-    return {"ok": True, "url": url, "detalle": "Se abrió el navegador para iniciar sesión."}
+        _acceso.update({"proc": proc, "lineas": lineas, "url": url, "codigo": codigo,
+                        "proveedor": proveedor, "desde": time.time()})
+
+    nombre = CLIS[proveedor]["nombre"]
+    if proveedor == "claudecode":
+        instrucciones = ("Abrí tu navegador para que entres con tu cuenta de Claude.\n\n"
+                         "1. Autoriza el acceso en esa página.\n"
+                         "2. claude.ai te mostrará un código: cópialo y pégalo aquí, en el chat.\n\n"
+                         "Si el navegador no se abrió, entra desde aquí:\n%s\n\n"
+                         "Escribe /cancelar si prefieres dejarlo para luego." % url)
+    elif proveedor == "codexcli":
+        instrucciones = ("Abrí tu navegador para que entres con tu cuenta de ChatGPT.\n\n"
+                         "1. Inicia sesión en esa página.\n"
+                         "2. Cuando te pida el código, escribe:  %s\n\n"
+                         "En cuanto termines, escríbeme cualquier cosa y compruebo la sesión.\n"
+                         "Si el navegador no se abrió, entra desde aquí:\n%s" % (codigo, url))
+    else:
+        instrucciones = ("Abrí tu navegador para que entres con tu cuenta de Google.\n\n"
+                         "1. Elige la cuenta y pulsa Permitir (Google da un minuto para hacerlo).\n"
+                         "2. Cuando la página diga que puedes cerrarla, escríbeme cualquier cosa y "
+                         "compruebo la sesión.\n\n"
+                         "Si el navegador no se abrió, entra desde aquí:\n%s" % url)
+    return {"ok": True, "url": url, "codigo": codigo, "proveedor": proveedor, "instrucciones": instrucciones,
+            "detalle": "Se abrió el navegador para iniciar sesión con %s." % nombre}
+
+
+def empezar_acceso_claude() -> dict:
+    return empezar_acceso_cli("claudecode")
+
+
+def acceso_proveedor() -> str:
+    with _acceso_candado:
+        return _acceso.get("proveedor") or "claudecode"
+
+
+def acceso_listo() -> dict | None:
+    """Si hay un inicio de sesion en marcha y el cliente ya esta conectado, lo cierra y lo dice."""
+    if not acceso_pendiente():
+        return None
+    prov = acceso_proveedor()
+    e = estado_cli(prov)
+    if e.get("conectado"):
+        cancelar_acceso()
+        _cerrar_vivas_claude()
+        return e
+    return None
+
+
+def _cerrar_vivas_claude() -> None:
+    """Las sesiones vivas y la reserva seguian con la cuenta anterior."""
+    global _reserva
+    with _vivas_candado:
+        todas = list(_vivas.values())
+        _vivas.clear()
+        reserva, _reserva = _reserva, None
+    for v in todas + ([reserva] if reserva is not None else []):
+        v.cerrar()
 
 
 def parece_codigo(texto: str) -> bool:
@@ -2239,28 +2485,360 @@ def entregar_codigo(codigo: str) -> dict:
             break
         time.sleep(0.5)
 
+    prov = acceso_proveedor()
     cancelar_acceso()
-    e = estado_claude()
+    e = estado_cli(prov)
     if e.get("conectado"):
-        # Las sesiones vivas y la reserva seguian con la cuenta anterior.
-        global _reserva
-        with _vivas_candado:
-            todas = list(_vivas.values())
-            _vivas.clear()
-            reserva, _reserva = _reserva, None
-        for v in todas + ([reserva] if reserva is not None else []):
-            v.cerrar()
-        return {"ok": True, "correo": e.get("correo") or "", "suscripcion": e.get("suscripcion")}
+        _cerrar_vivas_claude()
+        return {"ok": True, "correo": e.get("correo") or "", "suscripcion": e.get("suscripcion"),
+                "resumen": e.get("resumen")}
     return {"ok": False, "motivo": "sin_confirmar"}
 
 
-def iniciar_login_claude() -> dict:
+def iniciar_login_claude(proveedor: str = "claudecode") -> dict:
     """Desde la ventana de Configurar: mismo inicio de sesion, sin consola."""
-    r = empezar_acceso_claude()
+    r = empezar_acceso_cli(proveedor)
     if r.get("ok"):
-        r["detalle"] = ("Se abrió el navegador. Autoriza con tu cuenta de Claude y pega el "
-                        "código que te den en el chat de Pascore.")
+        r["detalle"] = r["instrucciones"]
     return r
+
+
+# --------------------------------------------------------------------------
+# Estado de sesion, cierre, instalacion y turnos de Codex y Antigravity
+# --------------------------------------------------------------------------
+
+
+def estado_cli(proveedor: str) -> dict:
+    """{instalado, conectado, seguro, correo, suscripcion, nombre, resumen}."""
+    if proveedor not in CLIS:
+        return {"instalado": False, "conectado": False, "seguro": True, "nombre": proveedor,
+                "resumen": "Proveedor desconocido."}
+    nombre = CLIS[proveedor]["nombre"]
+    e = estado_claude() if proveedor == "claudecode" else _estado_otro_cli(proveedor)
+    e["nombre"] = nombre
+    if not e.get("instalado"):
+        e["resumen"] = "%s no está instalado en este equipo." % nombre
+    elif not e.get("seguro", True):
+        e["resumen"] = "%s: instalado; no pude comprobar la sesión ahora mismo." % nombre
+    elif not e.get("conectado"):
+        e["resumen"] = "%s: instalado, sin sesión iniciada." % nombre
+    else:
+        quien = e.get("correo") or ("tu cuenta de " + CLIS[proveedor]["cuenta"])
+        via = "con tu suscripción" if e.get("suscripcion", True) else "facturando por uso de API"
+        e["resumen"] = "%s: conectado como %s %s." % (nombre, quien, via)
+    return e
+
+
+def _estado_otro_cli(proveedor: str) -> dict:
+    base = comando_cli(proveedor)
+    if base is None:
+        return {"instalado": False, "conectado": False, "seguro": True}
+    if proveedor == "codexcli":
+        try:
+            r = ejecutar(base + ["login", "status"], timeout=45)
+        except Exception as ex:
+            return {"instalado": True, "conectado": False, "seguro": False, "detalle": str(ex)[:200]}
+        salida = ((r.stdout or "") + (r.stderr or "")).lower()
+        conectado = "logged in" in salida and "not logged" not in salida
+        return {"instalado": True, "conectado": conectado, "seguro": True,
+                "suscripcion": "chatgpt" in salida, "correo": ""}
+    # Antigravity no tiene "auth status": la sesion es su archivo de token.
+    ficha = ".gemini/antigravity-cli/antigravity-oauth-token"
+    try:
+        if es_wsl(base):
+            r = ejecutar(["wsl.exe", "--", "sh", "-c", "test -s $HOME/%s && echo si" % ficha], timeout=30)
+            hay = "si" in (r.stdout or "").replace("\x00", "")
+        else:
+            ruta = os.path.join(os.path.expanduser("~"), *ficha.split("/"))
+            hay = os.path.isfile(ruta) and os.path.getsize(ruta) > 0
+    except Exception as ex:
+        return {"instalado": True, "conectado": False, "seguro": False, "detalle": str(ex)[:200]}
+    return {"instalado": True, "conectado": hay, "seguro": True, "suscripcion": True, "correo": ""}
+
+
+def cerrar_sesion_cli(proveedor: str) -> str:
+    base = comando_cli(proveedor)
+    nombre = CLIS[proveedor]["nombre"]
+    if base is None:
+        return "No encuentro %s en este equipo." % nombre
+    try:
+        if proveedor == "claudecode":
+            ejecutar(base + ["auth", "logout"], timeout=45)
+        elif proveedor == "codexcli":
+            ejecutar(base + ["logout"], timeout=45)
+        else:
+            ficha = ".gemini/antigravity-cli/antigravity-oauth-token"
+            if es_wsl(base):
+                ejecutar(["wsl.exe", "--", "sh", "-c", "rm -f $HOME/%s" % ficha], timeout=30)
+            else:
+                ruta = os.path.join(os.path.expanduser("~"), *ficha.split("/"))
+                if os.path.isfile(ruta):
+                    os.remove(ruta)
+    except Exception as ex:
+        return explicar_fallo("logout", str(ex))
+    if proveedor == "claudecode":
+        _cerrar_vivas_claude()
+    return "Sesión de %s cerrada. Escribe /login %s para entrar con otra cuenta." % (nombre, _corto(proveedor))
+
+
+def instalar_cli(proveedor: str) -> str:
+    """Instala el cliente oficial con su comando oficial (solo Windows), sin consola."""
+    nombre = CLIS[proveedor]["nombre"]
+    if comando_cli(proveedor) is not None:
+        return "%s ya está instalado. Escribe /login %s." % (nombre, _corto(proveedor))
+    if os.name != "nt":
+        return "En este sistema instálalo a mano; en Windows el comando es:\n%s" % CLIS[proveedor]["instalar_ps"]
+    try:
+        r = ejecutar(["powershell.exe", "-NoProfile", "-ExecutionPolicy", "Bypass", "-Command",
+                      CLIS[proveedor]["instalar_ps"]], timeout=600)
+    except Exception as ex:
+        return explicar_fallo("instalar", str(ex), titulo=nombre)
+    olvidar_clis()
+    if comando_cli(proveedor) is None:
+        registro.warning("instalacion de %s sin exito: %s", nombre, ((r.stdout or "") + (r.stderr or ""))[-800:])
+        return ("No conseguí instalar %s. Puedes hacerlo tú en PowerShell con:\n%s\n\nY después "
+                "escribe /login %s." % (nombre, CLIS[proveedor]["instalar_ps"], _corto(proveedor)))
+    return "%s instalado. Ahora escribe /login %s para entrar con tu cuenta." % (nombre, _corto(proveedor))
+
+
+_sesiones_cli: dict[str, str] = {}
+
+
+def _ruta_sesiones_cli() -> str:
+    return os.path.join(carpeta_config(), "sesiones_cli.json")
+
+
+def cargar_sesiones_cli() -> None:
+    try:
+        with open(_ruta_sesiones_cli(), encoding="utf-8") as f:
+            datos = json.load(f) or {}
+        if isinstance(datos, dict):
+            _sesiones_cli.update({k: v for k, v in datos.items() if isinstance(v, str)})
+    except (OSError, ValueError):
+        pass
+
+
+def guardar_sesion_cli(sesion: str, proveedor: str, id_hilo: str) -> None:
+    _sesiones_cli[sesion] = proveedor + ":" + id_hilo
+    try:
+        with open(_ruta_sesiones_cli(), "w", encoding="utf-8") as f:
+            json.dump(_sesiones_cli, f)
+    except OSError:
+        pass
+
+
+def hilo_cli(sesion: str, proveedor: str) -> str | None:
+    v = _sesiones_cli.get(sesion) or ""
+    return v.split(":", 1)[1] if v.startswith(proveedor + ":") else None
+
+
+def _mcp_como_config_codex() -> list[str]:
+    """Los servidores de Revit como -c de Codex (TOML), con la configuracion del usuario ignorada."""
+    para_wsl = es_wsl(comando_cli("codexcli"))
+    salida: list[str] = []
+    for nombre, srv in servidores_mcp(para_wsl).get("mcpServers", {}).items():
+        salida += ["-c", "mcp_servers.%s.command=%s" % (nombre, json.dumps(srv.get("command", "")))]
+        salida += ["-c", "mcp_servers.%s.args=%s" % (nombre, json.dumps(list(srv.get("args", []))))]
+    return salida
+
+
+_mcp_agy_listo = False
+
+
+def asegurar_mcp_agy() -> None:
+    """Antigravity solo lee sus servidores de la configuracion del usuario: se
+    registran los de Revit si faltan (una vez por arranque del agente)."""
+    global _mcp_agy_listo
+    if _mcp_agy_listo:
+        return
+    base = comando_cli("agycli")
+    if base is None:
+        return
+    try:
+        r = ejecutar(base + ["mcp", "list"], timeout=60)
+        tiene = ((r.stdout or "") + (r.stderr or "")).replace("\x00", "")
+        for nombre, srv in servidores_mcp(es_wsl(base)).get("mcpServers", {}).items():
+            if nombre in tiene:
+                continue
+            ejecutar(base + ["mcp", "add", nombre, "--", srv.get("command", "")] + list(srv.get("args", [])), timeout=60)
+            registro.info("Antigravity: registrado el servidor %s", nombre)
+        _mcp_agy_listo = True
+    except Exception as ex:
+        registro.warning("Antigravity: no pude comprobar los servidores MCP: %s", ex)
+
+
+def _primer_turno(proveedor: str, mensaje: str, nuevo: bool) -> str:
+    """Codex y Antigravity no tienen instrucciones de sistema por parametro: el
+    metodo del estudio va delante del primer mensaje de cada conversacion."""
+    if not nuevo:
+        return mensaje
+    persona = persona_agente()
+    # Nativo en Windows, Antigravity recibe el texto por la linea de ordenes (limite ~32k).
+    if proveedor == "agycli" and not es_wsl(comando_cli(proveedor)) and len(persona) + len(mensaje) > 28000:
+        persona = persona[:28000 - len(mensaje) - 200] + "\n[...]"
+    return ("INSTRUCCIONES DEL ESTUDIO (síguelas durante toda la conversación):\n" + persona +
+            "\n\n----\n" + mensaje)
+
+
+def trabajar_con_cli(proveedor: str, sesion: str, mensaje: str, modelo: str) -> tuple[str | None, str | None]:
+    """Un turno con Codex o Antigravity: un proceso por mensaje, retomando el hilo."""
+    import subprocess
+    import time
+
+    prefijo = prefijo_cli(proveedor)
+    nombre = CLIS[proveedor]["nombre"]
+    if prefijo is None:
+        return None, "No encuentro %s en este equipo. Escribe /instalar %s." % (nombre, _corto(proveedor))
+
+    _marcar(sesion, activo=True, paso="Esperando a que termine la tarea anterior", pasos=0, desde=time.time(), texto="")
+    with _trabajo:
+        _marcar(sesion, paso="Pensando", desde=time.time(), texto="")
+        try:
+            datos = leer_modelo(timeout=10)
+            if datos:
+                texto = contexto_en_texto(datos) + "\n\nPETICIÓN:\n" + mensaje
+            else:
+                aviso = AVISOS_REVIT.get(estado_revit())
+                texto = (aviso + "\n\nPETICIÓN:\n" + mensaje) if aviso else mensaje
+            hilo = hilo_cli(sesion, proveedor)
+            texto = _primer_turno(proveedor, texto, hilo is None)
+            nativo = not es_wsl(prefijo)
+            cwd = CARPETA_TRABAJO if nativo and os.path.isdir(CARPETA_TRABAJO) else None
+
+            if proveedor == "codexcli":
+                comunes = ["--json", "--skip-git-repo-check", "--ignore-user-config",
+                           "-c", 'approval_policy="never"', "-c", 'sandbox_mode="workspace-write"']
+                if modelo and modelo != "por defecto":
+                    comunes += ["-m", modelo]
+                comunes += _mcp_como_config_codex()
+                if hilo:
+                    args = prefijo + ["exec", "resume", hilo] + comunes + ["-"]
+                else:
+                    args = prefijo + ["exec"] + comunes + (["-C", CARPETA_TRABAJO] if nativo else []) + ["-"]
+                entrada = texto
+            else:
+                asegurar_mcp_agy()
+                args = prefijo + ["-p", texto, "--output-format", "json", "--disable-slash-commands",
+                                  "--dangerously-skip-permissions", "--print-timeout", "%dm" % max(1, TOPE_TRABAJO_S // 60)]
+                if nativo and cwd:
+                    args += ["--add-dir", CARPETA_TRABAJO]
+                if hilo:
+                    args += ["--conversation", hilo]
+                if modelo and modelo != "por defecto":
+                    args += ["--model", modelo]
+                entrada = ""
+
+            try:
+                proc = subprocess.Popen(args, stdin=subprocess.PIPE, stdout=subprocess.PIPE, stderr=subprocess.PIPE,
+                                        text=True, encoding="utf-8", errors="replace", bufsize=1, shell=False,
+                                        creationflags=SIN_VENTANA, cwd=cwd)
+            except Exception as ex:
+                return None, explicar_fallo("arranque", str(ex))
+            with _progreso_candado:
+                _progreso.setdefault(sesion, {})["proc_cli"] = proc
+
+            lineas: list[str] = []
+            respuesta: list[str] = []
+            err_lineas: list[str] = []
+
+            def leer() -> None:
+                try:
+                    for linea in proc.stdout:
+                        linea = linea.rstrip("\n")
+                        lineas.append(linea)
+                        if proveedor == "codexcli":
+                            _evento_codex(sesion, linea, respuesta)
+                except Exception:
+                    pass
+
+            def leer_err() -> None:
+                try:
+                    for linea in proc.stderr:
+                        err_lineas.append(linea.rstrip("\n"))
+                except Exception:
+                    pass
+
+            hilo_lector = threading.Thread(target=leer, daemon=True)
+            hilo_lector.start()
+            threading.Thread(target=leer_err, daemon=True).start()
+            try:
+                proc.stdin.write(entrada)
+                proc.stdin.close()
+            except Exception:
+                pass
+            limite = time.time() + TOPE_TRABAJO_S
+            while proc.poll() is None and time.time() < limite:
+                time.sleep(0.4)
+            if proc.poll() is None:
+                try:
+                    proc.kill()
+                except Exception:
+                    pass
+                return None, explicar_fallo("tope", "", titulo=nombre)
+            hilo_lector.join(timeout=5)
+            err = "\n".join(err_lineas)[-1500:]
+
+            if proveedor == "codexcli":
+                for linea in lineas:
+                    try:
+                        ev = json.loads(linea)
+                    except ValueError:
+                        continue
+                    if ev.get("type") == "thread.started" and ev.get("thread_id"):
+                        guardar_sesion_cli(sesion, proveedor, ev["thread_id"])
+                    if ev.get("type") == "error":
+                        err = (ev.get("message") or json.dumps(ev))[:800]
+                final = respuesta[-1] if respuesta else None
+            else:
+                final = None
+                for linea in reversed(lineas):
+                    if linea.startswith("{"):
+                        try:
+                            d = json.loads(linea)
+                        except ValueError:
+                            continue
+                        if d.get("conversation_id"):
+                            guardar_sesion_cli(sesion, proveedor, d["conversation_id"])
+                        final = (d.get("response") or "").strip() or None
+                        if d.get("status") == "ERROR" and d.get("error"):
+                            err = d["error"][:800]
+                        break
+            if final:
+                registro.info("%s: turno ok (%d chars)", nombre, len(final))
+                return final, None
+            registro.warning("%s: sin respuesta. stderr: %s | salida: %s", nombre, err, "\n".join(lineas[-5:])[-800:])
+            return None, explicar_fallo("cli_vacio", err, titulo=nombre)
+        finally:
+            with _progreso_candado:
+                _progreso.get(sesion, {}).pop("proc_cli", None)
+            _marcar(sesion, activo=False)
+
+
+def _evento_codex(sesion: str, linea: str, respuesta: list[str]) -> None:
+    """Progreso a partir de los eventos JSONL de codex exec."""
+    if not linea.startswith("{"):
+        return
+    try:
+        ev = json.loads(linea)
+    except ValueError:
+        return
+    tipo = ev.get("type", "")
+    item = ev.get("item") or {}
+    with _progreso_candado:
+        pr = _progreso.setdefault(sesion, {})
+        if tipo == "item.completed" and item.get("type") == "agent_message":
+            respuesta.append(item.get("text") or "")
+            pr["texto"] = (item.get("text") or "")[-4000:]
+        elif tipo in ("item.started", "item.completed"):
+            clase = item.get("type", "")
+            if clase == "mcp_tool_call":
+                pr["paso"] = paso_legible(item.get("tool") or "herramienta", item.get("arguments") or {})
+            elif clase == "command_execution":
+                pr["paso"] = "Ejecutando: " + (item.get("command") or "")[:80]
+            elif clase == "reasoning":
+                pr["paso"] = "Pensando"
+            if tipo == "item.started":
+                pr["pasos"] = pr.get("pasos", 0) + 1
 
 
 # --------------------------------------------------------------------------
@@ -2434,7 +3012,11 @@ class Manejador(BaseHTTPRequestHandler):
             sesion = (parse_qs(urlparse(self.path).query).get("session") or [""])[0]
             self._responder(200, progreso_de(sesion))
         elif ruta == "/claude/estado":
-            self._responder(200, estado_claude())
+            self._responder(200, estado_cli("claudecode"))
+        elif ruta.startswith("/cli/estado"):
+            from urllib.parse import parse_qs, urlparse
+            prov = (parse_qs(urlparse(self.path).query).get("proveedor") or ["claudecode"])[0]
+            self._responder(200, estado_cli(prov if prov in CLIS else "claudecode"))
         elif ruta == "/login/estado":
             with _login_candado:
                 self._responder(200, dict(_login))
@@ -2447,6 +3029,7 @@ class Manejador(BaseHTTPRequestHandler):
                         "modelos": v["modelos"],
                         "credencial": v.get("credencial", ""),
                         "nota": v.get("nota", ""),
+                        "formato": v.get("formato", ""),
                     }
                     for k, v in PROVEEDORES.items()
                 ]
@@ -2470,6 +3053,22 @@ class Manejador(BaseHTTPRequestHandler):
             self._responder(200, {"ok": True})
         elif ruta == "/claude/login":
             self._responder(200, iniciar_login_claude())
+        elif ruta == "/cli/login":
+            prov = (entrada.get("proveedor") or "claudecode")
+            self._responder(200, iniciar_login_claude(prov if prov in CLIS else "claudecode"))
+        elif ruta == "/cli/instalar":
+            prov = (entrada.get("proveedor") or "")
+            if prov not in CLIS:
+                self._responder(400, {"error": "cliente desconocido"})
+            else:
+                texto = instalar_cli(prov)
+                self._responder(200, {"ok": comando_cli(prov) is not None, "detalle": texto})
+        elif ruta == "/cli/logout":
+            prov = (entrada.get("proveedor") or "")
+            if prov not in CLIS:
+                self._responder(400, {"error": "cliente desconocido"})
+            else:
+                self._responder(200, {"ok": True, "detalle": cerrar_sesion_cli(prov)})
         elif ruta == "/login/iniciar":
             self._responder(200, iniciar_login())
         elif ruta == "/config":
@@ -2561,20 +3160,30 @@ class Manejador(BaseHTTPRequestHandler):
         # Con un inicio de sesion en marcha, lo que se pegue es el codigo de
         # acceso: se entrega al proceso y no pasa por el historial ni por el modelo.
         if acceso_pendiente() and not mensaje.strip().startswith("/"):
+            prov = acceso_proveedor()
+            listo = acceso_listo()
+            if listo is not None:
+                self._responder(200, {"reply": "Listo: %s Ya puedes pedirme lo que necesites." % listo.get("resumen")})
+                return
             if not parece_codigo(mensaje):
-                self._responder(200, {"reply": "Estoy esperando el código que te dio claude.ai al "
-                                               "autorizar. Pégalo aquí, o escribe /cancelar."})
+                if prov == "claudecode":
+                    aviso = "Estoy esperando el código que te dio claude.ai al autorizar. Pégalo aquí, o escribe /cancelar."
+                elif prov == "codexcli":
+                    aviso = ("Todavía no veo la sesión de ChatGPT. Termina en el navegador (el código es %s) y "
+                             "vuelve a escribirme, o escribe /cancelar." % (_acceso.get("codigo") or "?"))
+                else:
+                    aviso = ("Todavía no veo la sesión de Google. Termina en el navegador y vuelve a "
+                             "escribirme; si pasó más de un minuto, escribe /login google otra vez.")
+                self._responder(200, {"reply": aviso})
                 return
             r = entregar_codigo(mensaje)
             if r.get("ok"):
-                via = "con tu suscripción" if r.get("suscripcion") else "facturando por uso de API"
-                texto = "Listo: sesión iniciada como %s %s. Ya puedes pedirme lo que necesites." % (
-                    r.get("correo") or "?", via)
+                texto = "Listo: %s Ya puedes pedirme lo que necesites." % (r.get("resumen") or "sesión iniciada.")
             elif r.get("motivo") == "invalido":
-                texto = ("Ese código no es válido o ya caducó. Escribe /login para empezar de nuevo "
-                         "y copia el código completo que te muestre claude.ai.")
+                texto = ("Ese código no es válido o ya caducó. Escribe /login %s para empezar de nuevo "
+                         "y copia el código completo." % _corto(prov))
             else:
-                texto = "No pude confirmar el inicio de sesión. Escribe /login para intentarlo de nuevo."
+                texto = "No pude confirmar el inicio de sesión. Escribe /login %s para intentarlo de nuevo." % _corto(prov)
             self._responder(200, {"reply": texto, "ocultar": True})
             return
 
@@ -2588,15 +3197,22 @@ class Manejador(BaseHTTPRequestHandler):
             self._responder(200, {"reply": sin_configurar(proveedor)})
             return
 
-        if proveedor == "claudecode":
-            sesion_claude = estado_claude()
-            if (sesion_claude.get("instalado") and sesion_claude.get("seguro")
-                    and not sesion_claude.get("conectado")):
-                self._responder(200, {"reply": "No hay ninguna sesión de Claude iniciada en este "
-                                               "equipo. Escribe /login para entrar con tu cuenta."})
+        if es_cli(proveedor):
+            e = estado_cli(proveedor)
+            if not e.get("instalado"):
+                self._responder(200, {"reply": "%s no está instalado en este equipo. Escribe /instalar %s "
+                                               "y lo instalo yo." % (e.get("nombre"), _corto(proveedor))})
+                return
+            if e.get("seguro") and not e.get("conectado"):
+                self._responder(200, {"reply": "No hay ninguna sesión de %s iniciada en este equipo. "
+                                               "Escribe /login %s para entrar con tu cuenta."
+                                               % (e.get("nombre"), _corto(proveedor))})
                 return
             peticion = mensaje + ("\n\n" + texto_adjuntos(adjuntos) if adjuntos else "")
-            respuesta, error = trabajar_con_claude(sesion, peticion, modelo)
+            if proveedor == "claudecode":
+                respuesta, error = trabajar_con_claude(sesion, peticion, modelo)
+            else:
+                respuesta, error = trabajar_con_cli(proveedor, sesion, peticion, modelo)
             if error and not respuesta:
                 self._responder(200, {"error": error + no_abiertos})
                 return
@@ -2711,6 +3327,7 @@ def main() -> None:
         registro.info("ya hay un agente en el puerto %d; este se cierra (%s)", PUERTO, ex)
         return
     cargar_sesiones()
+    cargar_sesiones_cli()
     cargar_env_del_usuario()
     proveedor, modelo, clave = configuracion()
     estado = f"{proveedor}/{modelo}" if clave else f"sin clave ({proveedor or 'sin proveedor'})"

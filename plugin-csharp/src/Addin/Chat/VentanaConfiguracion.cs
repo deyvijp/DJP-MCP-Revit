@@ -43,6 +43,7 @@ internal sealed class VentanaConfiguracion : Window
     private readonly Button _probar;
     private readonly Button _guardar;
     private readonly Button _sesion;
+    private readonly Button _instalar;
 
     private Proveedor[] _catalogo = Array.Empty<Proveedor>();
     private EstadoAgente? _estado;
@@ -104,7 +105,18 @@ internal sealed class VentanaConfiguracion : Window
         _sesion.HorizontalAlignment = HorizontalAlignment.Left;
         _sesion.Visibility = System.Windows.Visibility.Collapsed;
         _sesion.Click += (_, _) => _ = IniciarSesionAsync();
-        pila.Children.Add(_sesion);
+
+        // Un cliente por suscripción que no esté en el equipo se instala desde aquí
+        // con su instalador oficial; sin consola, sin buscar nada en internet.
+        _instalar = Boton("Instalar", secundario: true);
+        _instalar.Width = 130;
+        _instalar.Margin = new Thickness(8, 0, 0, 4);
+        _instalar.Visibility = System.Windows.Visibility.Collapsed;
+        _instalar.Click += (_, _) => _ = InstalarAsync();
+        var filaSesion = new StackPanel { Orientation = Orientation.Horizontal };
+        filaSesion.Children.Add(_sesion);
+        filaSesion.Children.Add(_instalar);
+        pila.Children.Add(filaSesion);
 
         _resultado.TextWrapping = TextWrapping.Wrap;
         _resultado.FontSize = 11;
@@ -223,16 +235,17 @@ internal sealed class VentanaConfiguracion : Window
         // La cuenta de Pascore no se teclea: se inicia sesión en el navegador y
         // el agente recoge el token, como hace cualquier CLI moderno.
         bool esCuenta = p.Id == "pascore";
-        bool esClaudeCode = p.Id == "claudecode";
+        bool esClaudeCode = p.EsCli;
         _sesion.Visibility = esCuenta || esClaudeCode
             ? System.Windows.Visibility.Visible
             : System.Windows.Visibility.Collapsed;
-        _sesion.Content = esClaudeCode ? "Conectar Claude" : "Iniciar sesión";
+        _instalar.Visibility = System.Windows.Visibility.Collapsed;
+        _sesion.Content = esClaudeCode ? "Conectar " + Cuenta(p.Id) : "Iniciar sesión";
 
         bool pide = !string.IsNullOrEmpty(p.Credencial) && !esCuenta && !esClaudeCode;
         _credencialTitulo.Text = esCuenta
             ? "Sesión de Pascore"
-            : esClaudeCode ? "Sesión de Claude"
+            : esClaudeCode ? "Sesión de " + Cuenta(p.Id)
             : pide ? p.Credencial : "Este proveedor no necesita credencial";
 
         if (esClaudeCode)
@@ -311,20 +324,66 @@ internal sealed class VentanaConfiguracion : Window
     ///   código y espera a que el agente recoja el token. El usuario no teclea
     ///   ninguna credencial aquí.
     /// </summary>
-    /// <summary>Pinta quién está conectado en Claude Code, si es que hay alguien.</summary>
+    /// <summary>La cuenta detrás de cada cliente, como la nombra la gente.</summary>
+    private static string Cuenta(string id) => id switch
+    {
+        "codexcli" => "ChatGPT",
+        "agycli" => "Google",
+        _ => "Claude",
+    };
+
+    private string ProveedorCli() => (_proveedores.SelectedItem as Proveedor)?.Id ?? "claudecode";
+
+    /// <summary>Pinta quién está conectado en el cliente elegido, si es que hay alguien.</summary>
     private async System.Threading.Tasks.Task MostrarSesionClaudeAsync()
     {
+        var id = ProveedorCli();
         _resultado.Foreground = Paleta.TextoTenue;
-        _resultado.Text = "Consultando la sesión de Claude…";
-        var sesion = await _agente.SesionClaudeAsync().ConfigureAwait(true);
+        _resultado.Text = "Consultando la sesión de " + Cuenta(id) + "…";
+        var sesion = await _agente.SesionCliAsync(id).ConfigureAwait(true);
+        if (ProveedorCli() != id)
+        {
+            return; // el usuario ya cambió de proveedor mientras se consultaba
+        }
         _resultado.Foreground = sesion.Conectado ? Paleta.TextoTenue : Paleta.Acento;
         _resultado.Text = sesion.Resumen();
+        _instalar.Visibility = sesion.Instalado
+            ? System.Windows.Visibility.Collapsed
+            : System.Windows.Visibility.Visible;
+        _sesion.IsEnabled = sesion.Instalado;
+    }
+
+    private async System.Threading.Tasks.Task InstalarAsync()
+    {
+        var id = ProveedorCli();
+        _instalar.IsEnabled = false;
+        _resultado.Foreground = Paleta.TextoTenue;
+        _resultado.Text = "Instalando " + Cuenta(id) + " con su instalador oficial… tarda un minuto.";
+        try
+        {
+            var r = await _agente.InstalarCliAsync(id).ConfigureAwait(true);
+            _resultado.Foreground = r.Ok ? Paleta.TextoTenue : Paleta.Acento;
+            _resultado.Text = r.Detalle ?? "";
+            if (r.Ok)
+            {
+                await MostrarSesionClaudeAsync().ConfigureAwait(true);
+            }
+        }
+        catch (Exception ex)
+        {
+            _resultado.Foreground = Paleta.Acento;
+            _resultado.Text = ex.Message;
+        }
+        finally
+        {
+            _instalar.IsEnabled = true;
+        }
     }
 
     private async System.Threading.Tasks.Task IniciarSesionAsync()
     {
-        // Claude Code trae su propio inicio de sesión; no hay que inventarse otro.
-        if (_proveedores.SelectedItem is Proveedor pc && pc.Id == "claudecode")
+        // Los clientes oficiales traen su propio inicio de sesión; no hay que inventarse otro.
+        if (_proveedores.SelectedItem is Proveedor pc && pc.EsCli)
         {
             await ConectarClaudeAsync().ConfigureAwait(true);
             return;
@@ -398,10 +457,11 @@ internal sealed class VentanaConfiguracion : Window
 
     private async System.Threading.Tasks.Task ConectarClaudeAsync()
     {
+        var id = ProveedorCli();
         _sesion.IsEnabled = false;
         try
         {
-            var r = await _agente.ConectarClaudeAsync().ConfigureAwait(true);
+            var r = await _agente.ConectarCliAsync(id).ConfigureAwait(true);
             _resultado.Foreground = r.Ok ? Paleta.TextoTenue : Paleta.Acento;
             _resultado.Text = r.Detalle ?? "";
 
@@ -411,7 +471,7 @@ internal sealed class VentanaConfiguracion : Window
                 for (int i = 0; i < 60; i++)
                 {
                     await System.Threading.Tasks.Task.Delay(3000).ConfigureAwait(true);
-                    var sesion = await _agente.SesionClaudeAsync().ConfigureAwait(true);
+                    var sesion = await _agente.SesionCliAsync(id).ConfigureAwait(true);
                     if (sesion.Conectado)
                     {
                         _resultado.Foreground = Paleta.TextoTenue;
@@ -421,7 +481,7 @@ internal sealed class VentanaConfiguracion : Window
                     }
                 }
                 _resultado.Foreground = Paleta.Acento;
-                _resultado.Text = "Se agotó la espera del inicio de sesión de Claude.";
+                _resultado.Text = "Se agotó la espera del inicio de sesión de " + Cuenta(id) + ".";
             }
         }
         catch (Exception ex)

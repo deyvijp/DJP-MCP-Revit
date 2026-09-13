@@ -27,6 +27,12 @@ internal sealed class Proveedor
     [JsonPropertyName("nota")]
     public string Nota { get; set; } = "";
 
+    /// <summary>«cli» = cliente oficial por suscripción (Claude Code, Codex, Antigravity).</summary>
+    [JsonPropertyName("formato")]
+    public string Formato { get; set; } = "";
+
+    public bool EsCli => Formato == "cli";
+
     public override string ToString() => Titulo;
 }
 
@@ -113,8 +119,20 @@ internal sealed class SesionClaude
     [JsonPropertyName("detalle")]
     public string? Detalle { get; set; }
 
+    /// <summary>Nombre del cliente («Claude Code», «Codex», «Antigravity»).</summary>
+    [JsonPropertyName("nombre")]
+    public string? Nombre { get; set; }
+
+    /// <summary>Frase hecha por el agente; si viene, manda sobre el resumen local.</summary>
+    [JsonPropertyName("resumen")]
+    public string? ResumenAgente { get; set; }
+
     public string Resumen()
     {
+        if (!string.IsNullOrWhiteSpace(ResumenAgente))
+        {
+            return ResumenAgente!;
+        }
         if (!Instalado)
         {
             return "Claude Code no está instalado en este equipo.";
@@ -397,6 +415,56 @@ internal sealed class AgenteCliente
         catch (Exception ex)
         {
             return new SesionClaude { Detalle = ex.Message };
+        }
+    }
+
+    /// <summary>Sesión de un cliente por suscripción (claudecode, codexcli, agycli).</summary>
+    public async Task<SesionClaude> SesionCliAsync(string proveedor, CancellationToken ct = default)
+    {
+        try
+        {
+            var r = await Enviar(HttpMethod.Get, $"{_base}/cli/estado?proveedor={Uri.EscapeDataString(proveedor)}", null, ct)
+                .ConfigureAwait(false);
+            var texto = await r.Content.ReadAsStringAsync().ConfigureAwait(false);
+            return JsonSerializer.Deserialize<SesionClaude>(texto) ?? new SesionClaude();
+        }
+        catch (Exception ex)
+        {
+            return new SesionClaude { Detalle = ex.Message };
+        }
+    }
+
+    /// <summary>Dispara el inicio de sesión de un cliente por suscripción.</summary>
+    public async Task<ResultadoPrueba> ConectarCliAsync(string proveedor, CancellationToken ct = default)
+    {
+        var cuerpo = JsonSerializer.Serialize(new { proveedor });
+        var r = await Enviar(HttpMethod.Post, $"{_base}/cli/login", cuerpo, ct).ConfigureAwait(false);
+        var texto = await r.Content.ReadAsStringAsync().ConfigureAwait(false);
+        try
+        {
+            return JsonSerializer.Deserialize<ResultadoPrueba>(texto) ?? new ResultadoPrueba();
+        }
+        catch (JsonException)
+        {
+            return new ResultadoPrueba { Ok = false, Detalle = Recorta(texto) };
+        }
+    }
+
+    /// <summary>Instala el cliente oficial con su instalador oficial (solo Windows). Tarda un minuto.</summary>
+    public async Task<ResultadoPrueba> InstalarCliAsync(string proveedor, CancellationToken ct = default)
+    {
+        var cuerpo = JsonSerializer.Serialize(new { proveedor });
+        using var cts = CancellationTokenSource.CreateLinkedTokenSource(ct);
+        cts.CancelAfter(TimeSpan.FromMinutes(12));
+        var r = await Enviar(HttpMethod.Post, $"{_base}/cli/instalar", cuerpo, cts.Token).ConfigureAwait(false);
+        var texto = await r.Content.ReadAsStringAsync().ConfigureAwait(false);
+        try
+        {
+            return JsonSerializer.Deserialize<ResultadoPrueba>(texto) ?? new ResultadoPrueba();
+        }
+        catch (JsonException)
+        {
+            return new ResultadoPrueba { Ok = false, Detalle = Recorta(texto) };
         }
     }
 
