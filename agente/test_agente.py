@@ -396,3 +396,23 @@ class ConocimientoPorPais(Base):
             self.A.orden_de_chat("/pais do")
         finally:
             del os.environ["PASCORE_CONOCIMIENTO"]
+
+
+class MotorDeDibujo(Base):
+    """El motor que dibuja los planos de instalaciones viaja con el complemento."""
+
+    def test_carpeta_engine_es_la_de_al_lado(self):
+        esperada = os.path.join(AQUI, "engine")
+        self.assertTrue(os.path.isdir(esperada), "falta agente/engine")
+        self.assertEqual(esperada, self.A.carpeta_engine())
+
+    def test_estan_los_modulos_que_usa_el_chat(self):
+        hay = set(os.listdir(os.path.join(AQUI, "engine")))
+        for m in ("ie_familias.py", "ie_reglas.py", "ie_planta.py", "ie_leyenda.py",
+                  "ie_lamina.py", "ie_cargas.py", "ie_tablas.py", "exportar.py", "habitaciones_auto.py"):
+            self.assertIn(m, hay)
+
+    def test_la_persona_dice_donde_esta_el_motor(self):
+        persona = self.A.persona_agente()
+        self.assertNotIn("%ENGINE%", persona)
+        self.assertIn(self.A.carpeta_engine(), persona)

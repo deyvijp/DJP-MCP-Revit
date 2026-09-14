@@ -91,6 +91,9 @@
       <!-- El conocimiento del estudio viaja con el agente: es lo que el cliente paga.
            La raíz es común; paises/<iso>/ lleva la normativa de cada país. -->
       <DjpConocimiento Include="$(MSBuildProjectDirectory)/../agente/conocimiento/**/*.md" />
+      <!-- El motor que dibuja los planos de instalaciones (IE, y luego IS y EST):
+           el chat lo llama desde Revit; sin el, el cliente no puede generar laminas. -->
+      <DjpEngine Include="$(MSBuildProjectDirectory)/../agente/engine/*.py" />
       <!-- Estándares de Revit (plantilla de presentación 3D con sombras): la API no
            enciende las sombras, así que viajan en un .rvt hecho a mano una vez. -->
       <DjpRecursos Include="$(MSBuildProjectDirectory)/recursos/*.rvt" />
@@ -103,6 +106,7 @@
     <Copy SourceFiles="@(DjpPackageFiles)" DestinationFolder="$(DjpDistDir)" SkipUnchangedFiles="true" />
     <Copy SourceFiles="@(DjpAgenteFiles)" DestinationFolder="$(DjpDistDir)/agente" SkipUnchangedFiles="false" />
     <Copy SourceFiles="@(DjpConocimiento)" DestinationFolder="$(DjpDistDir)/agente/conocimiento/%(RecursiveDir)" SkipUnchangedFiles="false" />
+    <Copy SourceFiles="@(DjpEngine)" DestinationFolder="$(DjpDistDir)/agente/engine" SkipUnchangedFiles="false" />
     <Copy SourceFiles="@(DjpRecursos)" DestinationFolder="$(DjpDistDir)/recursos" SkipUnchangedFiles="false" />
     <Copy SourceFiles="@(DjpMcp)" DestinationFolder="$(DjpDistDir)/agente/mcp/%(RecursiveDir)" SkipUnchangedFiles="true" />
     <Message Importance="high" Text="Pascore packaged to $(DjpDistDir)" />
@@ -119,6 +123,7 @@
       <DjpDeployFiles Include="$(DjpDistDir)/*" />
       <DjpDeployAgente Include="$(DjpDistDir)/agente/*" />
       <DjpDeployConocimiento Include="$(DjpDistDir)/agente/conocimiento/**/*.md" />
+      <DjpDeployEngine Include="$(DjpDistDir)/agente/engine/*.py" />
       <DjpDeployRecursos Include="$(DjpDistDir)/recursos/*" />
       <DjpDeployMcp Include="$(DjpDistDir)/agente/mcp/**/*" />
     </ItemGroup>
@@ -126,6 +131,7 @@
     <Copy SourceFiles="@(DjpDeployFiles)" DestinationFolder="$(DjpUserAddinsDir)" SkipUnchangedFiles="false" />
     <Copy SourceFiles="@(DjpDeployAgente)" DestinationFolder="$(DjpUserAddinsDir)\agente" SkipUnchangedFiles="false" />
     <Copy SourceFiles="@(DjpDeployConocimiento)" DestinationFolder="$(DjpUserAddinsDir)\agente\conocimiento\%(RecursiveDir)" SkipUnchangedFiles="false" />
+    <Copy SourceFiles="@(DjpDeployEngine)" DestinationFolder="$(DjpUserAddinsDir)\agente\engine" SkipUnchangedFiles="false" />
     <Copy SourceFiles="@(DjpDeployRecursos)" DestinationFolder="$(DjpUserAddinsDir)\recursos" SkipUnchangedFiles="false" />
     <Copy SourceFiles="@(DjpDeployMcp)" DestinationFolder="$(DjpUserAddinsDir)\agente\mcp\%(RecursiveDir)" SkipUnchangedFiles="true" />
     <Message Importance="high" Text="Pascore deployed to $(DjpUserAddinsDir)" />
