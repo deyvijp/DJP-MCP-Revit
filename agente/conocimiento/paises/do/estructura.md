@@ -156,6 +156,14 @@ tiempos de desencofrado en la última hoja. OJO: ese juego asume q adm sin
 estudio y da Ss 1.42 frente a 1.55 del R-001: al copiar el formato, los valores
 salen del reglamento y del estudio de suelos, no de la plantilla.
 
+NOMBRES DE VISTAS Y HOJAS (acordados con el usuario, 2026-09-13)
+Vistas: «EST Cimientos», «EST Losa <nivel>», «EST Especificaciones».
+Hojas: EST-01 planta estructural de cimientos, EST-02 planta estructural de losa
+por nivel, EST-03 especificaciones y detalles.
+Títulos: «PLANTA ESTRUCTURAL DE CIMIENTOS» (ESC. 1:100), «PLANTA ESTRUCTURAL DE
+LOSA 2DO NIVEL», «ESPECIFICACIONES Y DETALLES». Cada lámina lleva el rótulo
+PREDISEÑO, VALIDAR ING. ESTRUCTURAL mientras no la firme el ingeniero.
+
 LISTA DE REVISIÓN ANTES DE LEGALIZAR (estructura)
 - [ ] Estudio geotécnico en el expediente (R-024 lo exige siempre).
 - [ ] f'c ≥ 210; ≥ 280 si el solar está a menos de 100 m de la costa.

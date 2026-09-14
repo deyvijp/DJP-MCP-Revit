@@ -127,6 +127,16 @@ título va bajo la planta en texto de 5 mm subrayado con «ESC. 1:50» debajo.
 Todo queda editable en Revit: la vista bajo Planos de planta y la hoja bajo
 Planos, lista para imprimir o exportar a PDF.
 
+NOMBRES DE VISTAS Y HOJAS (los que genera Pascore)
+Vistas: «IE Luminarias <nivel>», «IE Tomacorrientes <nivel>», «IE A-A <nivel>»,
+«IE Cuadro de cargas», «IE Diagrama unifilar», «IE Leyenda IE-0n».
+Hojas: IE-01 y IE-02 planta luminaria de cada nivel, IE-03 y IE-04 planta de
+tomacorrientes, IE-05 diagrama unifilar y cuadro de cargas, IE-06 planta de A/A.
+Títulos de dibujo: «PLANTA LUMINARIA 1ER NIVEL», «PLANTA TOMACORRIENTES 2DO
+NIVEL», «PLANTA A/A 1ER NIVEL», «DIAGRAMA UNIFILAR Y CUADRO DE CARGAS», con
+«ESC. 1:50» debajo. Con más niveles se sigue el mismo orden: primero todas las
+de luminarias, luego todas las de tomacorrientes, luego diagramas y A/A.
+
 LISTA DE REVISIÓN ANTES DE LEGALIZAR (eléctrica)
 - [ ] Cuadro de cargas con 30 W/m², 1 500 W por circuito de utensilios, nevera y
       lavadora en circuitos propios, factores de demanda de la Tabla 4.7.

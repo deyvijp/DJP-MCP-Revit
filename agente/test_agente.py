@@ -416,3 +416,27 @@ class MotorDeDibujo(Base):
         persona = self.A.persona_agente()
         self.assertNotIn("%ENGINE%", persona)
         self.assertIn(self.A.carpeta_engine(), persona)
+
+
+class GuardiaDeInstalaciones(Base):
+    """La guardia manda usar el motor también para los planos eléctricos."""
+
+    def _guardia(self):
+        ns = {"__name__": "guardia"}
+        exec(compile(self.A.GUARDIA_REVIT_PY, "guardia_revit.py", "exec"), ns)
+        return ns["metodo_saltado"]
+
+    def test_bloquea_el_plano_electrico_a_mano(self):
+        f = self._guardia()
+        aviso = f("DB.FilteredElementCollector(doc).OfCategory(DB.BuiltInCategory.OST_LightingFixtures)")
+        self.assertTrue(aviso and "ie_planta" in aviso)
+
+    def test_deja_pasar_cuando_usa_el_modulo(self):
+        f = self._guardia()
+        self.assertIsNone(f("import ie_planta\nie_planta.luminarias(doc, DB, app)"))
+
+    def test_la_persona_explica_el_juego_completo(self):
+        persona = self.A.persona_agente()
+        for clave in ("ie_planta.proyecto", "ie_lamina.diagramas", "IE-06", "is_reglas",
+                      "cajetín que ya usan las hojas del proyecto"):
+            self.assertIn(clave, persona, clave)

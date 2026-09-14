@@ -170,6 +170,16 @@ cuando no hay alcantarillado, áreas de aporte pluvial en m² por paño. Cajetí
 las cinco disciplinas y CODIA. Inconsistencias internas de ese juego (capacidad de
 cisterna 5 700 vs 7 700 gal) anotadas para que el validador las detecte.
 
+NOMBRES DE VISTAS Y HOJAS (acordados con el usuario, 2026-09-13)
+Vistas: «IS Agua potable <nivel>», «IS Agua residual <nivel>», «IS Pluvial
+<nivel>», «IS Desagüe de techo», «IS Isométrico AP», «IS Isométrico AR».
+Hojas: IS-01 agua potable, IS-02 agua residual, IS-03 desagüe pluvial, IS-04
+desagüe de techo, IS-05 isométricos y detalles.
+Títulos en vivienda: «DETALLE PLANTA SANITARIA AP 1ER NIVEL», «… AR 1ER NIVEL»,
+«DETALLE PLANTA DESAGUE PLUVIAL 1ER NIVEL», «DETALLE PLANTA DESAGUE DE TECHO».
+En edificio de apartamentos se usan los del otro juego: «SUMINISTRO DE AGUA &
+GAS 1ER NIVEL» y «DRENAJE SANITARIO & PLUVIAL 1ER NIVEL».
+
 CÓMO PRODUCIRLO EN REVIT
 Lo del estudio es dibujo 2D sobre la planta amueblada: líneas de detalle por
 tipo (AF, AC, AR, gas, pluvial) con rótulos de texto «ARØ4" S2%» y flechas,
