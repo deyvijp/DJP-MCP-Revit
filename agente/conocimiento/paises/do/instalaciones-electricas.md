@@ -114,6 +114,19 @@ Colores: fase A rojo, fase B negro, neutro blanco, tierra verde, retorno
 amarillo, conducto marrón. Ese juego NO trae cuadros de carga ni memoria de
 caída: el R-003 los exige (Art. 1.4), así que Pascore los añade siempre.
 
+CAJETÍN Y LÁMINAS GENERADAS (regla del usuario, 2026-09-13)
+La lámina que genera Pascore usa SIEMPRE el cajetín que ya usan las hojas del
+proyecto (el de la oficina: en Plantation, «MARCO PROMOTORA ELIAN 24 X 36»), no
+el genérico A1 de Autodesk, y el usuario no tiene que indicarlo. Si el proyecto
+no tiene hojas todavía, se toma cualquier cajetín cargado que no sea de los
+genéricos (A0..A4 métrico/vacío) y, si no hay ninguno, el que el estudio haya
+dejado en %APPDATA%\Pascore\cajetines; solo entonces se usa el genérico y se
+avisa. La planta va arriba a la izquierda de la zona útil (la hoja menos la
+franja del cajetín, detectada en su geometría) y la leyenda a su derecha; el
+título va bajo la planta en texto de 5 mm subrayado con «ESC. 1:50» debajo.
+Todo queda editable en Revit: la vista bajo Planos de planta y la hoja bajo
+Planos, lista para imprimir o exportar a PDF.
+
 LISTA DE REVISIÓN ANTES DE LEGALIZAR (eléctrica)
 - [ ] Cuadro de cargas con 30 W/m², 1 500 W por circuito de utensilios, nevera y
       lavadora en circuitos propios, factores de demanda de la Tabla 4.7.
