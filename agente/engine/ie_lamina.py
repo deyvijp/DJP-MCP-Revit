@@ -129,7 +129,13 @@ def _tipo_texto(doc, DB):
 PLANOS = {
     "luminarias": ("IE Luminarias ", "PLANTA LUMINARIA %s", "LUMINARIAS"),
     "tomacorrientes": ("IE Tomacorrientes ", "PLANTA TOMACORRIENTES %s", "TOMACORRIENTES"),
+    "aires": ("IE A-A ", "PLANTA A/A %s", "AIRES"),
 }
+
+
+def aires(doc, DB, nivel_nombre="Nivel 1", numero="IE-06"):
+    """Lamina de aire acondicionado."""
+    return _lamina(doc, DB, nivel_nombre, numero, "aires")
 
 
 def tomacorrientes(doc, DB, nivel_nombre="Nivel 1", numero="IE-02"):

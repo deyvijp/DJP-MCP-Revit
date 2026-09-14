@@ -515,3 +515,39 @@ def lista_tomas(habitaciones, polys, puertas, panel, desde=1, nivel=None, equipo
         par += 2
         salidas.append(s)
     return salidas
+
+
+# --------------------------------------------------------------------------
+# Aire acondicionado (planta de A/A del juego de referencia)
+# --------------------------------------------------------------------------
+
+CON_AIRE = ("dormitorio", "sala")      # CRITERIO DEL ESTUDIO: el juego pone A/A en dormitorios y sala
+BTU_M2 = 600.0                         # CRITERIO DEL ESTUDIO (el R-003 no dimensiona equipos)
+CAPACIDADES = (9000, 12000, 18000, 24000, 36000)
+
+
+def capacidad_btu(area_m2):
+    """Capacidad comercial mas cercana por encima de area x 600 BTU/m2."""
+    pedido = area_m2 * BTU_M2
+    for c in CAPACIDADES:
+        if c >= pedido:
+            return c
+    return CAPACIDADES[-1]
+
+
+def aires(habitaciones, nivel=None):
+    """Un equipo por habitacion con aire: evaporadora dentro, condensadora fuera y
+    su salida de 240 V a 2.50 m (leyenda: «SALIDA PARA UNIDAD A/A EXTERIOR
+    CAPACIDAD INDICADA», 2.5 m). La posicion final (que pared es exterior) la
+    decide ie_planta con la geometria; aqui van el centro y la capacidad."""
+    fuera = []
+    for h in habitaciones:
+        if nivel and h.get("nivel") != nivel:
+            continue
+        if tipo_de(h["nombre"]) not in CON_AIRE:
+            continue
+        x0, y0, x1, y1 = h["caja"]
+        fuera.append({"habitacion": h["nombre"], "area_m2": h["area_m2"],
+                      "cx": (x0 + x1) / 2.0, "cy": (y0 + y1) / 2.0,
+                      "btu": capacidad_btu(h["area_m2"])})
+    return fuera

@@ -20,6 +20,8 @@ M = 0.3048
 CORTE_M = 2.50      # plano de corte de la vista IE: por encima de luces (2.44) y bajo el techo
 PREFIJO_VISTA = "IE Luminarias "
 PREFIJO_TOMAS = "IE Tomacorrientes "
+PREFIJO_AIRES = "IE A-A "
+CORTE_AIRES_M = 2.50
 CORTE_TOMAS_M = 1.20    # las tomas van a 0.30: se ven con el corte normal de la planta
 
 
@@ -213,7 +215,7 @@ def _sitio_rotulo(tramo, ocupado, simbolos_xy, alto_linea, ancho_car, lineas=4, 
     return mejor[0], mejor[3]      # esquina superior izquierda = punto de insercion del texto
 
 
-FAMILIA = {"luz_techo": "IE Luz de techo", "abanico": "IE Abanico con luz", "luz_pared": "IE Luz de pared",
+FAMILIA = {"evaporadora": "IE Evaporadora", "condensadora": "IE Condensadora", "luz_techo": "IE Luz de techo", "abanico": "IE Abanico con luz", "luz_pared": "IE Luz de pared",
            "interruptor": "IE Interruptor", "panel": "IE Panel", "toma": "IE Tomacorriente 120V",
            "toma_meseta": "IE Tomacorriente 120V", "toma_gfci": "IE Tomacorriente 120V",
            "toma_nevera": "IE Tomacorriente 120V", "toma_wp": "IE Tomacorriente 120V",
@@ -506,6 +508,69 @@ def tomacorrientes(doc, DB, app, nivel_nombre="Nivel 1", panel="PA", exportar_pn
                     "Pascore: planta de tomacorrientes", panel_xy=ya)
 
 
+def _fuera_de_la_casa(x, y, habs, margen=0.05):
+    """True si el punto no cae dentro de ninguna habitacion del nivel: es exterior."""
+    for h in habs:
+        x0, y0, x1, y1 = h["caja"]
+        if x0 - margen <= x <= x1 + margen and y0 - margen <= y <= y1 + margen:
+            return False
+    return True
+
+
+def aires(doc, DB, app, nivel_nombre="Nivel 1", panel="PA", exportar_png=None, desde_par=2):
+    """Planta de A/A: evaporadora en el muro, condensadora fuera y su salida de
+    240 V a 2.50 m, con el ducto entre las dos (leyenda y detalle del juego de
+    referencia). Los circuitos van en numeros PARES, como los de 240 V."""
+    sys.path.append(os.path.dirname(os.path.abspath(__file__)))
+    import ie_reglas
+    reload(ie_reglas)
+    nivel = _nivel(doc, DB, nivel_nombre)
+    habs = _habitaciones(doc, DB, nivel)
+    equipos = ie_reglas.aires(habs, nivel.Name)
+    salidas = []
+    par = desde_par
+    for eq in equipos:
+        h = [x for x in habs if x["nombre"] == eq["habitacion"]][0]
+        poly = _poligono(h["elemento"], DB) or []
+        mejor = None
+        for i in range(len(poly)):
+            a, b = poly[i], poly[(i + 1) % len(poly)]
+            L = math.hypot(b[0] - a[0], b[1] - a[1])
+            if L < 1.2:
+                continue
+            ux, uy = (b[0] - a[0]) / L, (b[1] - a[1]) / L
+            nx, ny = -uy, ux
+            mx, my = (a[0] + b[0]) / 2.0, (a[1] + b[1]) / 2.0
+            for signo in (1, -1):
+                if _fuera_de_la_casa(mx + nx * signo * 0.9, my + ny * signo * 0.9, habs):
+                    if mejor is None or L > mejor[0]:
+                        mejor = (L, mx, my, nx * signo, ny * signo)
+        if mejor is None:      # habitacion interior: se deja el equipo en su pared mas larga
+            x0, y0, x1, y1 = h["caja"]
+            mejor = (x1 - x0, (x0 + x1) / 2.0, y0, 0.0, -1.0)
+        L, mx, my, nx, ny = mejor
+        giro = math.atan2(ny, nx) + math.pi / 2
+        ev = {"tipo": "evaporadora", "x": mx - nx * 0.22, "y": my - ny * 0.22, "giro": giro,
+              "habitacion": eq["habitacion"], "altura": 2.20, "circuito": par,
+              "prefijo": "%d BTU" % eq["btu"]}
+        co = {"tipo": "condensadora", "x": mx + nx * 0.85, "y": my + ny * 0.85, "giro": giro,
+              "habitacion": eq["habitacion"], "altura": 0.30, "circuito": par, "prefijo": ""}
+        # la toma va junto a la condensadora, corrida a lo largo del muro (u = perpendicular a n)
+        ux_m, uy_m = -ny, nx
+        to = {"tipo": "toma_240", "x": mx + nx * 0.85 + ux_m * 0.45,
+              "y": my + ny * 0.85 + uy_m * 0.45, "giro": giro,
+              "habitacion": eq["habitacion"], "altura": 2.50, "circuito": par,
+              "prefijo": "A/A", "clase": "aa"}
+        salidas += [ev, co, to]
+        par += 2
+    ya = _panel_existente(doc, DB, panel)
+    if ya is None:
+        lugar = ie_reglas.lugar_del_panel(habs, _puertas(doc, DB, nivel))
+        salidas.insert(0, dict(lugar, tipo="panel", altura=ie_reglas.ALTURA["panel"], circuito=0))
+    return _generar(doc, DB, app, nivel, panel, salidas, PREFIJO_AIRES, CORTE_AIRES_M, habs, exportar_png,
+                    "Pascore: planta de A/A", panel_xy=ya)
+
+
 def proyecto(doc, DB, app, niveles=None, panel="PA"):
     """Todo el juego electrico del proyecto de una vez, con la numeracion de
     circuitos encadenada entre niveles (el 2do nivel sigue al 1ro, no reinicia).
@@ -535,5 +600,10 @@ def proyecto(doc, DB, app, niveles=None, panel="PA"):
         circ = r.get("circuitos") or [impar]
         impar = max([c for c in circ if c % 2 == 1] or [impar]) + 2
         par = max([c for c in circ if c % 2 == 0] or [par - 2]) + 2
+    for nivel in niveles:
+        r = aires(doc, DB, app, nivel, panel, desde_par=par)
+        res["planos"]["aires " + nivel] = r
+        circ = [c for c in (r.get("circuitos") or []) if c % 2 == 0]
+        par = (max(circ) + 2) if circ else par
     res["ultimo_impar"], res["ultimo_par"] = impar - 2, par - 2
     return res

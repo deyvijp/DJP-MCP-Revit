@@ -30,6 +30,8 @@ FAMILIAS = {
     "IE Tomacorriente 240V": ("Metric Electrical Fixture.rft", 0.13),
     "IE Interruptor": ("Metric Electrical Fixture.rft", 0.18),
     "IE Panel": ("Metric Electrical Equipment.rft", 0.30),
+    "IE Evaporadora": ("Metric Electrical Equipment.rft", 0.55),
+    "IE Condensadora": ("Metric Electrical Equipment.rft", 0.45),
 }
 PARAMETROS = ("Circuito", "Panel", "Prefijo")   # texto por ejemplar, para rotular y contar
 
@@ -81,6 +83,25 @@ def _dibujar(nombre, DB, fd, sp, s):
     elif nombre == "IE Interruptor":
         _linea(DB, fd, sp, 0, 0, 0, -s)                 # rayita perpendicular al muro (muro en -Y)
         _linea(DB, fd, sp, -s * 0.25, -s * 0.55, s * 0.25, -s * 0.45)
+    elif nombre == "IE Evaporadora":
+        # unidad interior: rectangulo alargado con las lamas
+        w, h = s, s * 0.30
+        for x0, y0, x1, y1 in ((-w / 2, -h / 2, w / 2, -h / 2), (w / 2, -h / 2, w / 2, h / 2),
+                               (w / 2, h / 2, -w / 2, h / 2), (-w / 2, h / 2, -w / 2, -h / 2)):
+            _linea(DB, fd, sp, x0, y0, x1, y1)
+        for k in range(1, 5):
+            x = -w / 2 + w * k / 5.0
+            _linea(DB, fd, sp, x, -h / 2 + h * 0.2, x, h / 2 - h * 0.2)
+    elif nombre == "IE Condensadora":
+        # unidad exterior: rectangulo con la helice
+        w, h = s, s * 0.65
+        for x0, y0, x1, y1 in ((-w / 2, -h / 2, w / 2, -h / 2), (w / 2, -h / 2, w / 2, h / 2),
+                               (w / 2, h / 2, -w / 2, h / 2), (-w / 2, h / 2, -w / 2, -h / 2)):
+            _linea(DB, fd, sp, x0, y0, x1, y1)
+        _circulo(DB, fd, sp, 0, 0, h * 0.32)
+        for k in range(3):
+            a = k * 2 * math.pi / 3
+            _linea(DB, fd, sp, 0, 0, h * 0.32 * math.cos(a), h * 0.32 * math.sin(a))
     elif nombre == "IE Panel":
         w, h = s, s * 0.4
         _linea(DB, fd, sp, -w / 2, -h / 2, w / 2, -h / 2); _linea(DB, fd, sp, w / 2, -h / 2, w / 2, h / 2)

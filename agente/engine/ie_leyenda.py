@@ -35,10 +35,18 @@ TOMACORRIENTES = [
     (None, "TUBERIA EMPOTRADA EN LOSA DE PISO \xd81/2\" PVC SDR26", "", "EIC"),
 ]
 
+AIRES = [
+    ("IE Evaporadora", "UNIDAD EVAPORADORA (INTERIOR), CAPACIDAD INDICADA", "2.20m", "SNPT, EIC"),
+    ("IE Condensadora", "UNIDAD CONDENSADORA (EXTERIOR) SOBRE REPISA O BASE", "", "EIC"),
+    ("IE Tomacorriente 240V", "SALIDA PARA UNIDAD A/A EXTERIOR, CAPACIDAD INDICADA", "2.5m", "SNPT, EIC"),
+    ("IE Panel", "PANEL DE DISTRIBUCION INDICADO EN UNIFILAR Y DIAGRAMAS", "", "SNPT, EIC"),
+    (None, "DUCTO DE REFRIGERACI\xd3N Y DRENAJE \xd82\" ENTRE UNIDADES", "", "EIC"),
+]
+
 COLUMNAS_MM = (22.0, 114.0, 16.0, 20.0)
 RADIO_MM = 2.6
 # hasta donde llega el dibujo de cada familia, en multiplos de su tamano s (ie_familias._dibujar)
-ALCANCE = {"IE Luz de techo": 1.8, "IE Abanico con luz": 1.0, "IE Luz de pared": 2.2, "IE Tomacorriente 120V": 1.7,
+ALCANCE = {"IE Evaporadora": 0.55, "IE Condensadora": 0.55, "IE Luz de techo": 1.8, "IE Abanico con luz": 1.0, "IE Luz de pared": 2.2, "IE Tomacorriente 120V": 1.7,
            "IE Tomacorriente 240V": 1.7, "IE Interruptor": 1.0, "IE Panel": 0.55}
 FILA_MM = 7.0
 
