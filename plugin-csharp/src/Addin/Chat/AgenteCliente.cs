@@ -450,6 +450,22 @@ internal sealed class AgenteCliente
         }
     }
 
+    /// <summary>Cierra la sesión de un cliente por suscripción en este equipo.</summary>
+    public async Task<ResultadoPrueba> CerrarSesionCliAsync(string proveedor, CancellationToken ct = default)
+    {
+        var cuerpo = JsonSerializer.Serialize(new { proveedor });
+        var r = await Enviar(HttpMethod.Post, $"{_base}/cli/logout", cuerpo, ct).ConfigureAwait(false);
+        var texto = await r.Content.ReadAsStringAsync().ConfigureAwait(false);
+        try
+        {
+            return JsonSerializer.Deserialize<ResultadoPrueba>(texto) ?? new ResultadoPrueba();
+        }
+        catch (JsonException)
+        {
+            return new ResultadoPrueba { Ok = false, Detalle = Recorta(texto) };
+        }
+    }
+
     /// <summary>Instala el cliente oficial con su instalador oficial (solo Windows). Tarda un minuto.</summary>
     public async Task<ResultadoPrueba> InstalarCliAsync(string proveedor, CancellationToken ct = default)
     {

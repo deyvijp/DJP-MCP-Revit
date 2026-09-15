@@ -44,6 +44,7 @@ internal sealed class VentanaConfiguracion : Window
     private readonly Button _guardar;
     private readonly Button _sesion;
     private readonly Button _instalar;
+    private readonly Button _cerrarSesion;
 
     private Proveedor[] _catalogo = Array.Empty<Proveedor>();
     private EstadoAgente? _estado;
@@ -113,9 +114,16 @@ internal sealed class VentanaConfiguracion : Window
         _instalar.Margin = new Thickness(8, 0, 0, 4);
         _instalar.Visibility = System.Windows.Visibility.Collapsed;
         _instalar.Click += (_, _) => _ = InstalarAsync();
+        // Salir de la cuenta sin consola ni órdenes: un botón, con confirmación.
+        _cerrarSesion = Boton("Cerrar sesión", secundario: true);
+        _cerrarSesion.Width = 130;
+        _cerrarSesion.Margin = new Thickness(8, 0, 0, 4);
+        _cerrarSesion.Visibility = System.Windows.Visibility.Collapsed;
+        _cerrarSesion.Click += (_, _) => _ = CerrarSesionAsync();
         var filaSesion = new StackPanel { Orientation = Orientation.Horizontal };
         filaSesion.Children.Add(_sesion);
         filaSesion.Children.Add(_instalar);
+        filaSesion.Children.Add(_cerrarSesion);
         pila.Children.Add(filaSesion);
 
         _resultado.TextWrapping = TextWrapping.Wrap;
@@ -180,6 +188,18 @@ internal sealed class VentanaConfiguracion : Window
     {
         _resultado.Text = "Consultando al agente…";
         _catalogo = await _agente.ProveedoresAsync().ConfigureAwait(true);
+        if (_catalogo.Length == 0)
+        {
+            // Igual que el chat: si el agente no está, se arranca aquí en vez de
+            // dejar la lista de proveedores vacía (pasaba al reiniciarlo).
+            _resultado.Text = "Arrancando el agente…";
+            AgenteProceso.AsegurarEncendido();
+            for (int i = 0; i < 15 && _catalogo.Length == 0; i++)
+            {
+                await System.Threading.Tasks.Task.Delay(1000).ConfigureAwait(true);
+                _catalogo = await _agente.ProveedoresAsync().ConfigureAwait(true);
+            }
+        }
         _estado = await _agente.EstadoAsync().ConfigureAwait(true);
 
         if (_catalogo.Length == 0)
@@ -240,6 +260,7 @@ internal sealed class VentanaConfiguracion : Window
             ? System.Windows.Visibility.Visible
             : System.Windows.Visibility.Collapsed;
         _instalar.Visibility = System.Windows.Visibility.Collapsed;
+        _cerrarSesion.Visibility = System.Windows.Visibility.Collapsed;
         _sesion.Content = esClaudeCode ? "Conectar " + Cuenta(p.Id) : "Iniciar sesión";
 
         bool pide = !string.IsNullOrEmpty(p.Credencial) && !esCuenta && !esClaudeCode;
@@ -351,6 +372,44 @@ internal sealed class VentanaConfiguracion : Window
             ? System.Windows.Visibility.Collapsed
             : System.Windows.Visibility.Visible;
         _sesion.IsEnabled = sesion.Instalado;
+        // Conectado: se ofrece salir; sin sesión: se ofrece conectar.
+        _cerrarSesion.Visibility = sesion.Conectado
+            ? System.Windows.Visibility.Visible
+            : System.Windows.Visibility.Collapsed;
+        _sesion.Visibility = sesion.Conectado
+            ? System.Windows.Visibility.Collapsed
+            : System.Windows.Visibility.Visible;
+    }
+
+    private async System.Threading.Tasks.Task CerrarSesionAsync()
+    {
+        var id = ProveedorCli();
+        var respuesta = System.Windows.MessageBox.Show(this,
+            "¿Cerrar la sesión de " + Cuenta(id) + " en este equipo?\n\n" +
+            "Para volver a entrar basta con «Conectar " + Cuenta(id) + "» o escribir «iniciar sesión» en el chat.",
+            "Pascore", MessageBoxButton.YesNo, MessageBoxImage.Question, MessageBoxResult.No);
+        if (respuesta != MessageBoxResult.Yes)
+        {
+            return;
+        }
+        _cerrarSesion.IsEnabled = false;
+        try
+        {
+            var r = await _agente.CerrarSesionCliAsync(id).ConfigureAwait(true);
+            await MostrarSesionClaudeAsync().ConfigureAwait(true);
+            _resultado.Foreground = r.Ok ? Paleta.TextoTenue : Paleta.Acento;
+            _resultado.Text = r.Detalle ?? r.Error ?? "";
+            Guardado?.Invoke();
+        }
+        catch (Exception ex)
+        {
+            _resultado.Foreground = Paleta.Acento;
+            _resultado.Text = ex.Message;
+        }
+        finally
+        {
+            _cerrarSesion.IsEnabled = true;
+        }
     }
 
     private async System.Threading.Tasks.Task InstalarAsync()

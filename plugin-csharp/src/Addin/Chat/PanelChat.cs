@@ -137,6 +137,8 @@ internal sealed class VistaChat : UserControl
             "Cubicación por partida, dentro de Revit."),
     };
 
+    private readonly Button _cuenta = BotonChip("Cuenta  \u25BE", "Tu cuenta: iniciar o cerrar sesión, cambiar de cuenta");
+
     public VistaChat()
     {
         _sesion = _historial.Sesion;
@@ -177,13 +179,22 @@ internal sealed class VistaChat : UserControl
         nueva.VerticalAlignment = VerticalAlignment.Top;
         nueva.Click += (_, _) => _ = NuevaConversacionAsync();
 
+        // Tu cuenta a la vista: quién está conectado y, al pulsar, iniciar o
+        // cerrar sesión o cambiar de cuenta sin escribir órdenes.
+        _cuenta.Margin = new Thickness(0, 10, 6, 0);
+        _cuenta.VerticalAlignment = VerticalAlignment.Top;
+        _cuenta.Click += (_, _) => AbrirMenuCuenta();
+        var botonesTitulo = new StackPanel { Orientation = System.Windows.Controls.Orientation.Horizontal };
+        botonesTitulo.Children.Add(_cuenta);
+        botonesTitulo.Children.Add(nueva);
+
         var filaTitulo = new Grid();
         filaTitulo.ColumnDefinitions.Add(new ColumnDefinition { Width = new GridLength(1, GridUnitType.Star) });
         filaTitulo.ColumnDefinitions.Add(new ColumnDefinition { Width = GridLength.Auto });
         Grid.SetColumn(pilaTitulo, 0);
-        Grid.SetColumn(nueva, 1);
+        Grid.SetColumn(botonesTitulo, 1);
         filaTitulo.Children.Add(pilaTitulo);
-        filaTitulo.Children.Add(nueva);
+        filaTitulo.Children.Add(botonesTitulo);
 
         // --- pestañas ---
         var pestanas = new StackPanel
@@ -774,11 +785,140 @@ internal sealed class VistaChat : UserControl
             }
 
             PintarEstado(estado.Resumen(), estado.ClavePuesta ? Paleta.TextoTenue : Paleta.Acento);
+            _ = PintarCuentaAsync(estado.Proveedor);
         }
         catch (Exception ex)
         {
             Logger.Warn($"Comprobación del agente fallida: {ex.Message}");
             PintarEstado("No se pudo comprobar el agente.", Paleta.Acento);
+        }
+    }
+
+    // ------------------------------------------------------------------
+    // Cuenta
+    // ------------------------------------------------------------------
+
+    /// <summary>
+    ///   Pinta en el chip de la cuenta quién está conectado. Como PintarEstado:
+    ///   desde cualquier hilo y sin dejar escapar nada.
+    /// </summary>
+    private async System.Threading.Tasks.Task PintarCuentaAsync(string? proveedor)
+    {
+        try
+        {
+            var texto = "Cuenta  \u25BE";
+            var ayuda = "Tu cuenta: iniciar o cerrar sesión, cambiar de cuenta";
+            Brush color = Paleta.Texto;
+            if (proveedor is "claudecode" or "codexcli" or "agycli")
+            {
+                var s = await _agente.SesionCliAsync(proveedor).ConfigureAwait(false);
+                ayuda = s.Resumen() + "\n\nPulsa para iniciar o cerrar sesión o cambiar de cuenta.";
+                if (s.Conectado)
+                {
+                    texto = "\u25CF  " + (string.IsNullOrWhiteSpace(s.Correo) ? "Conectado" : CorreoCorto(s.Correo!)) + "  \u25BE";
+                }
+                else if (s.Instalado)
+                {
+                    texto = "Iniciar sesión  \u25BE";
+                    color = Paleta.Acento;
+                }
+            }
+
+            void Pintar()
+            {
+                _cuenta.Content = texto;
+                _cuenta.ToolTip = ayuda;
+                _cuenta.Foreground = color;
+            }
+
+            if (Dispatcher.CheckAccess())
+            {
+                Pintar();
+            }
+            else
+            {
+                _ = Dispatcher.BeginInvoke(new Action(Pintar));
+            }
+        }
+        catch (Exception ex)
+        {
+            Logger.Warn($"No se pudo pintar la cuenta: {ex.Message}");
+        }
+    }
+
+    private static string CorreoCorto(string correo)
+    {
+        var i = correo.IndexOf('@');
+        var nombre = i > 0 ? correo.Substring(0, i) : correo;
+        return nombre.Length > 18 ? nombre.Substring(0, 17) + "\u2026" : nombre;
+    }
+
+    private void AbrirMenuCuenta()
+    {
+        try
+        {
+            var menu = MenuPlano.Crear();
+            menu.Items.Add(MenuPlano.Opcion("¿Con qué cuenta estoy?", () => _ = AccionCuentaAsync("¿con qué cuenta estoy?")));
+            menu.Items.Add(MenuPlano.Opcion("Iniciar sesión", () => _ = AccionCuentaAsync("iniciar sesión")));
+            menu.Items.Add(MenuPlano.Opcion("Cambiar de cuenta", () => _ = AccionCuentaAsync("cambiar de cuenta")));
+            menu.Items.Add(MenuPlano.Opcion("Cerrar sesión", () =>
+            {
+                var r = System.Windows.MessageBox.Show(
+                    "¿Cerrar la sesión de tu cuenta en este equipo?\n\n" +
+                    "Para volver a entrar basta con escribir «iniciar sesión» en el chat.",
+                    "Pascore", MessageBoxButton.YesNo, MessageBoxImage.Question, MessageBoxResult.No);
+                if (r == MessageBoxResult.Yes)
+                {
+                    _ = AccionCuentaAsync("cerrar sesión");
+                }
+            }));
+            menu.Items.Add(MenuPlano.Opcion("Configuración del modelo\u2026", AbrirConfiguracion));
+            menu.PlacementTarget = _cuenta;
+            menu.Placement = System.Windows.Controls.Primitives.PlacementMode.Bottom;
+            menu.IsOpen = true;
+        }
+        catch (Exception ex)
+        {
+            Logger.Warn($"No se pudo abrir el menú de la cuenta: {ex.Message}");
+        }
+    }
+
+    /// <summary>Las opciones de la cuenta van por el chat con la frase de siempre.</summary>
+    private async System.Threading.Tasks.Task AccionCuentaAsync(string frase)
+    {
+        try
+        {
+            if (_ocupado)
+            {
+                PintarEstado("Espera a que termine la tarea en curso o pulsa Detener.", Paleta.Acento);
+                return;
+            }
+            await EnviarRapido(frase).ConfigureAwait(true);
+            ComprobarAgente();
+        }
+        catch (Exception ex)
+        {
+            Logger.Warn($"Acción de la cuenta fallida: {ex.Message}");
+        }
+    }
+
+    private void AbrirConfiguracion()
+    {
+        try
+        {
+            var ventana = new VentanaConfiguracion(_agente);
+            var revit = System.Diagnostics.Process.GetCurrentProcess().MainWindowHandle;
+            if (revit != IntPtr.Zero)
+            {
+                new System.Windows.Interop.WindowInteropHelper(ventana).Owner = revit;
+            }
+            ventana.Guardado += ComprobarAgente;
+            ventana.ShowDialog();
+            ComprobarAgente();
+        }
+        catch (Exception ex)
+        {
+            Logger.Warn($"No se pudo abrir la configuración: {ex.Message}");
         }
     }
 
