@@ -68,8 +68,8 @@ NOTAS_DRENAJE = [
     "1- PARA LA UBICACI\xd3N DE LOS APARATOS SANITARIOS VER PLANOS ARQUITECT\xd3NICOS.",
     "2- DRENAJE Y VENTILACI\xd3N EN PVC SDR-41 (R-008 ART. 129 e).",
     "3- PENDIENTE DE LAS TUBER\xcdAS 2% SALVO SE INDIQUE LO CONTRARIO.",
-    "4- CAJAS DE INSPECCI\xd3N EN CADA EMPALME Y CAMBIO DE DIRECCI\xd3N, A NO M\xc1S DE 15 m",
-    "   ENTRE S\xcd Y ANTES DE LA ACOMETIDA (R-008 ART. 133); M\xcdNIMO 0.50 x 0.50 m (ART. 134).",
+    "4- CAJAS DE INSPECCI\xd3N EN CADA EMPALME Y CAMBIO DE DIRECCI\xd3N, A NO M\xc1S DE 15 m ENTRE S\xcd Y "
+    "ANTES DE LA ACOMETIDA (R-008 ART. 133); M\xcdNIMO 0.50 x 0.50 m (ART. 134).",
     "5- TRAMPA DE GRASA M\xcdNIMO 1.00 x 0.80 x 1.00 m, A NO M\xc1S DE 5 m DEL FREGADERO (ART. 135).",
     "6- LAS VENTILACIONES REMATAR\xc1N 35 cm SOBRE EL TECHO (R-008 ART. 130 e).",
 ]
@@ -79,6 +79,29 @@ NOTAS_PLUVIAL = [
     "3- BAJANTES Y COLECTORES DIMENSIONADOS CON 100 mm/h (R-008 TABLAS 15 Y 16).",
     "4- PENDIENTE DEL COLECTOR 2% SALVO SE INDIQUE LO CONTRARIO.",
 ]
+
+
+def _partir(nota, ancho=72):
+    """Nota en lineas de `ancho` caracteres como maximo; las siguientes con sangria."""
+    palabras, lineas, actual = nota.split(" "), [], ""
+    for p in palabras:
+        if actual and len(actual) + 1 + len(p) > ancho:
+            lineas.append(actual)
+            actual = "   " + p
+        else:
+            actual = (actual + " " + p) if actual else p
+    if actual:
+        lineas.append(actual)
+    return lineas
+
+
+def _notas(doc, DB, vista, tipo_texto, y, lineas, fila, titulo="NOTAS:"):
+    ie_tablas._texto(doc, DB, vista, 0.0, y, titulo, tipo_texto)
+    for n in lineas:
+        for l in _partir(n):
+            y -= fila * 0.85
+            ie_tablas._texto(doc, DB, vista, 0.0, y, l, tipo_texto)
+    return y
 
 
 class _Lienzo(object):
@@ -111,7 +134,7 @@ def leyenda(doc, DB, tipo_texto, filas, nombre, estilos=None, titulo="LEYENDA"):
     """Tabla «LEYENDA | SIMBOLOGIA | ABREVIATURA | NOMBRE» (R-008 Anexo 1 h)."""
     vista = ie_tablas._vista(doc, DB, nombre)
     vista.Scale = ESCALA
-    anchos = (24 * MM, 24 * MM, 98 * MM)
+    anchos = (20 * MM, 22 * MM, 84 * MM)
     xs = [0.0]
     for w in anchos:
         xs.append(xs[-1] + w)
@@ -207,11 +230,7 @@ def aparatos(doc, DB, tipo_texto, nombre, clases, suministro=True, notas=None):
         for x in xs[1:-1]:
             _linea(doc, DB, vista, x, ys[1], x, ys[-1])
     if notas:
-        y -= fila * 1.0
-        ie_tablas._texto(doc, DB, vista, 0.0, y, "NOTAS:", tipo_texto)
-        for n in notas:
-            y -= fila * 0.85
-            ie_tablas._texto(doc, DB, vista, 0.0, y, n, tipo_texto)
+        _notas(doc, DB, vista, tipo_texto, y - fila, notas, fila)
     return vista
 
 
@@ -219,10 +238,5 @@ def notas(doc, DB, tipo_texto, nombre, lineas, titulo="NOTAS:"):
     """Solo notas (lamina del techo)."""
     vista = ie_tablas._vista(doc, DB, nombre)
     vista.Scale = ESCALA
-    fila = FILA_MM * MM
-    y = 0.0
-    ie_tablas._texto(doc, DB, vista, 0.0, y, titulo, tipo_texto)
-    for n in lineas:
-        y -= fila * 0.85
-        ie_tablas._texto(doc, DB, vista, 0.0, y, n, tipo_texto)
+    _notas(doc, DB, vista, tipo_texto, 0.0, lineas, FILA_MM * MM, titulo)
     return vista

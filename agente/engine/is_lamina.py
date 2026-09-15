@@ -5,6 +5,8 @@
   IS-02  AGUA RESIDUAL      las plantas «IS Agua residual <nivel>»
   IS-03  DESAGUE PLUVIAL    las plantas «IS Pluvial <nivel>»
   IS-04  DESAGUE DE TECHO   «IS Desagüe de techo»
+  IS-05  ISOMETRICOS        «IS Isométrico AP» e «IS Isométrico AR»
+  IS-06  ISOMETRICO PLUVIAL «IS Isométrico pluvial» (R-008 Art. 6 g: techo plano, mas de 150 m2)
 
     import is_lamina
     r = is_lamina.juego(doc, DB)     # despues de is_planta.proyecto
@@ -63,7 +65,7 @@ def _marco(doc, DB, hoja, x0, y0, x1, y1):
             max(arriba) if arriba else y1 - 30 * MM)
 
 
-def _titulo(doc, DB, hoja, vp, texto, escala, tipo_titulo, tipo_texto):
+def _titulo(doc, DB, hoja, vp, texto, escala, tipo_titulo, tipo_texto, escala_texto=None):
     """Titulo del estudio centrado bajo la planta: 5 mm, doble subrayado y la escala."""
     caja = vp.GetBoxOutline()
     cx = (caja.MinimumPoint.X + caja.MaximumPoint.X) / 2.0
@@ -78,7 +80,7 @@ def _titulo(doc, DB, hoja, vp, texto, escala, tipo_titulo, tipo_texto):
                                                             DB.XYZ(cx + largo / 2, ty - dy * MM, 0)))
     op = DB.TextNoteOptions(tipo_texto.Id)
     op.HorizontalAlignment = DB.HorizontalTextAlignment.Center
-    DB.TextNote.Create(doc, hoja.Id, DB.XYZ(cx, ty - 10 * MM, 0), "ESC. 1:%d" % escala, op)
+    DB.TextNote.Create(doc, hoja.Id, DB.XYZ(cx, ty - 10 * MM, 0), escala_texto or "ESC. 1:%d" % escala, op)
 
 
 def _montar(doc, DB, numero, titulo_hoja, vistas, tablas, tipo_titulo, tipo_texto):
@@ -116,13 +118,46 @@ def _montar(doc, DB, numero, titulo_hoja, vistas, tablas, tipo_titulo, tipo_text
         ie_lamina._colocar(doc, DB, vp, c.MinimumPoint.X, uy1 - 4 * MM, "iz", "ar")
         doc.Regenerate()
         c = vp.GetBoxOutline()
-        if c.MaximumPoint.X - c.MinimumPoint.X > hueco:
-            avisos.append("%s no cabe a 1:%d en su hueco de %s" % (v.Name, v.Scale, numero))
-        if c.MinimumPoint.Y - 20 * MM < uy0:
-            avisos.append("%s no deja sitio a su titulo en %s" % (v.Name, numero))
+        if c.MaximumPoint.X - c.MinimumPoint.X > hueco + 1 * MM:
+            avisos.append("%s mide %.0f mm y su hueco en %s %.0f mm" % (
+                v.Name, (c.MaximumPoint.X - c.MinimumPoint.X) * 304.8, numero, hueco * 304.8))
+        if c.MinimumPoint.Y - 17 * MM < my0:                 # titulo + escala: 17 mm hasta el marco
+            avisos.append("%s deja %.0f mm a su titulo en %s (hacen falta 17)" % (
+                v.Name, (c.MinimumPoint.Y - my0) * 304.8, numero))
         _titulo(doc, DB, hoja, vp, titulo, v.Scale, tipo_titulo, tipo_texto)
     doc.Regenerate()
     r = {"hoja": numero, "nombre": titulo_hoja, "cajetin": cajetin.FamilyName, "plantas": n}
+    if avisos:
+        r["avisos"] = avisos
+    return r
+
+
+def _montar_isometricas(doc, DB, numero, titulo_hoja, vistas, tipo_titulo, tipo_texto):
+    """Isometricas en filas de izquierda a derecha, cada una con su titulo y «NO ESC.»."""
+    hoja, cajetin, aviso = ie_lamina._hoja(doc, DB, numero, titulo_hoja)
+    doc.Regenerate()
+    x0, y0, x1, y1, margen, franja = ie_lamina._zona(doc, DB, hoja)
+    mx0, my0, my1 = _marco(doc, DB, hoja, x0, y0, x1, y1)
+    ux0, ux1, uy0, uy1 = mx0 + margen, franja - margen, my0 + margen, my1 - margen
+    avisos = [aviso] if aviso else []
+    x, y, alto_fila = ux0, uy1 - 4 * MM, 0.0
+    for v, titulo in vistas:
+        vp = DB.Viewport.Create(doc, hoja.Id, v.Id, DB.XYZ(0, 0, 0))
+        vp.ChangeTypeId(ie_lamina._tipo_ventana_sin_titulo(doc, DB, vp).Id)
+        doc.Regenerate()
+        c = vp.GetBoxOutline()
+        w, h = c.MaximumPoint.X - c.MinimumPoint.X, c.MaximumPoint.Y - c.MinimumPoint.Y
+        if x + w > ux1 and x > ux0:                  # fila nueva
+            x, y, alto_fila = ux0, y - alto_fila - 26 * MM, 0.0
+        ie_lamina._colocar(doc, DB, vp, x, y, "iz", "ar")
+        doc.Regenerate()
+        _titulo(doc, DB, hoja, vp, titulo, v.Scale, tipo_titulo, tipo_texto, "NO ESC.")
+        if y - h - 17 * MM < my0 or x + w > ux1:
+            avisos.append("%s no cabe entera en %s" % (v.Name, numero))
+        x += w + 12 * MM
+        alto_fila = max(alto_fila, h)
+    doc.Regenerate()
+    r = {"hoja": numero, "nombre": titulo_hoja, "cajetin": cajetin.FamilyName, "isometricas": len(vistas)}
     if avisos:
         r["avisos"] = avisos
     return r
@@ -170,15 +205,26 @@ def juego(doc, DB, salida=is_planta.SALIDA):
             b = techo["bajantes"]
             tope = dict(is_reglas.BAJANTE_PLUVIAL_M2).get(b[0]["diametro"])
             notas = ["1- PENDIENTE DEL TECHO 1% HACIA LOS BAJANTES PLUVIALES (R-008 ANEXO 1 g).",
-                     "2- \xc1REA DE TECHO %.1f m2: %d BAJANTES DE \xd8%s, %.1f m2 CADA UNO (M\xc1X. %d m2"
-                     % (techo["area_m2"], len(b), b[0]["diametro"], b[0]["area_m2"], tope),
-                     "   A 100 mm/h, R-008 TABLA 15).",
+                     "2- \xc1REA DE TECHO %.1f m2: %d BAJANTES DE \xd8%s, %.1f m2 CADA UNO (M\xc1X. %d m2 A 100 mm/h, "
+                     "R-008 TABLA 15)." % (techo["area_m2"], len(b), b[0]["diametro"], b[0]["area_m2"], tope),
                      "3- LOS BAJANTES DESCARGAN AL DRENAJE PLUVIAL, NUNCA AL SANITARIO (ART. 105).",
                      "4- REJILLAS CON \xc1REA EFECTIVA DE 1.5 VECES LA DEL BAJANTE COMO M\xcdNIMO (ART. 112)."]
+            if techo["pretiles"]["muros"]:
+                notas.append("5- TECHO CON PRETIL DE %.2f m: EL AGUA CORRE AL PIE DEL PRETIL HASTA LAS REJILLAS DE LOS "
+                             "BAJANTES; NO DESCARGA POR LOS BORDES." % techo["pretiles"]["altura_m"])
             tablas = [is_tablas.leyenda(doc, DB, tt, is_tablas.TECHO, "IS Leyenda IS-04", estilos),
                       is_tablas.notas(doc, DB, tt, "IS Notas IS-04", notas)]
             res["IS-04"] = _montar(doc, DB, "IS-04", "DESAGUE DE TECHO", [(v, is_planta.TITULO["techo"])],
                                    tablas, tit, tt)
+        for numero, nombre, claves in (("IS-05", "ISOMETRICOS", ("iso_ap", "iso_ar")),
+                                       ("IS-06", "ISOMETRICO PLUVIAL", ("iso_pl",))):
+            isos = []
+            for clave in claves:
+                for x in DB.FilteredElementCollector(doc).OfClass(DB.ViewDrafting):
+                    if x.Name == is_planta.ISO[clave]:
+                        isos.append((x, is_planta.TITULO[clave]))
+            if isos:
+                res[numero] = _montar_isometricas(doc, DB, numero, nombre, isos, tit, tt)
         t.Commit()
     except Exception:
         t.RollBack()

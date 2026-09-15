@@ -48,12 +48,18 @@ PREFIJO_AR = "IS Agua residual "
 PREFIJO_PL = "IS Pluvial "
 VISTA_TECHO = "IS Desag\xfce de techo"
 TITULO = {"ap": "DETALLE PLANTA SANITARIA AP %s", "ar": "DETALLE PLANTA SANITARIA AR %s",
-          "pl": "DETALLE PLANTA DESAGUE PLUVIAL %s", "techo": "DETALLE PLANTA DESAGUE DE TECHO"}
+          "pl": "DETALLE PLANTA DESAGUE PLUVIAL %s", "techo": "DETALLE PLANTA DESAGUE DE TECHO",
+          "iso_ap": "ISOM\xc9TRICA DE AGUA POTABLE", "iso_ar": "ISOM\xc9TRICA DE AGUAS RESIDUALES",
+          "iso_pl": "ISOM\xc9TRICA DE DESAG\xdcE PLUVIAL"}
+# Isometricas (R-008 Art. 6 c, e, g; 12 d, 13 d, 14 d): vistas de dibujo sin escala
+ISO = {"iso_ap": "IS Isom\xe9trico AP", "iso_ar": "IS Isom\xe9trico AR", "iso_pl": "IS Isom\xe9trico pluvial"}
+ESCALA_ISO = 75       # tamano de letra en la lamina; el dibujo va «NO ESC.»
+ZF = 2.0              # CRITERIO DEL ESTUDIO: las alturas se dibujan al doble para que los niveles no se monten
 ORDINAL = {"Nivel 1": "1ER NIVEL", "Nivel 2": "2DO NIVEL", "Nivel 3": "3ER NIVEL", "Nivel 4": "4TO NIVEL"}
 # CRITERIO DEL ESTUDIO: colector sanitario a 1.75 m de la cara de los espacios (cabe
-# la T.G. de 1.00 x 0.80 entre el muro y el colector) y pluvial medio metro mas afuera.
+# la T.G. de 1.00 x 0.80 entre el muro y el colector) y pluvial 20 cm mas afuera.
 ANILLO_M = 1.75
-ANILLO_PL_M = 2.25
+ANILLO_PL_M = 1.95
 SALIDA = "S"            # lado de la calle; el sur del modelo si no se indica otro
 CADA_M = 15.0           # Art. 133 b
 NORMAL = {"S": (0.0, -1.0), "N": (0.0, 1.0), "O": (-1.0, 0.0), "E": (1.0, 0.0)}
@@ -65,6 +71,7 @@ ESTILOS = {
     "IS Agua residual": (5, None),
     "IS Pluvial": (5, None),
     "IS Techo": (2, None),
+    "IS Ventilacion": (2, None),
     "IS Guia": (1, None),
 }
 PATRONES = {"IS Discontinua": (("d", 3.0), ("s", 1.5)),
@@ -78,7 +85,8 @@ OCULTAR = ("OST_LightingFixtures", "OST_LightingDevices", "OST_ElectricalFixture
            "OST_Topography", "OST_Toposolid", "OST_Ceilings", "OST_Dimensions", "OST_Grids", "OST_Sections",
            "OST_Elev", "OST_Callouts", "OST_DoorTags", "OST_WindowTags", "OST_Viewers", "OST_ReferencePoints",
            "OST_CLines", "OST_RoomSeparationLines", "OST_Levels", "OST_SpotElevations", "OST_SiteProperty",
-           "OST_SitePropertyLineSegment", "OST_BuildingPad")
+           "OST_SitePropertyLineSegment", "OST_BuildingPad",
+           "OST_SectionBox")      # las cajas de seccion de las vistas 3D se veian como un rectangulo en el techo
 
 
 def _motor():
@@ -263,7 +271,7 @@ def _nucleos(piso, anillo):
     return nucleos
 
 
-def _techo(doc, DB, pisos, huella):
+def _techo(doc, DB, pisos, huella, obst=None):
     """La losa o cubierta que tapa la casa: la mas baja por encima del ultimo nivel
     con espacios que cubra al menos la mitad de la huella."""
     import is_reglas
@@ -287,20 +295,56 @@ def _techo(doc, DB, pisos, huella):
     if mejor is None:
         return None
     _, e, caja, z = mejor
-    p = e.get_Parameter(DB.BuiltInParameter.HOST_AREA_COMPUTED)
-    area = p.AsDouble() * M * M if p and p.AsDouble() > 0 else (caja[2] - caja[0]) * (caja[3] - caja[1])
     nivel = doc.GetElement(e.LevelId) if e.LevelId != DB.ElementId.InvalidElementId else None
-    contorno = _contorno_superior(DB, e)
-    bajantes = _bajantes_en_esquinas(doc, DB, pisos[-1], caja, area, contorno)
-    return {"caja": caja, "area_m2": area, "nivel": nivel, "z": z, "contorno": contorno,
+    contorno, huecos = _contorno_superior(DB, e, con_huecos=True)
+    # R-008 Tablas 15 y 16: area de techo PROYECTADA en horizontal (no la inclinada)
+    area = _area(contorno) if contorno else (caja[2] - caja[0]) * (caja[3] - caja[1])
+    plano = _es_plano(DB, e)
+    t = doc.GetElement(e.GetTypeId())
+    p = t.get_Parameter(DB.BuiltInParameter.SYMBOL_NAME_PARAM) if t else None
+    tipo = "%s : %s" % (e.Category.Name, p.AsString() if p else "?")
+    bajantes, ajustes = _bajantes_en_esquinas(doc, DB, pisos, caja, area, contorno, obst)
+    # pretiles: muros que arrancan en la losa y suben: el agua no escurre por el borde
+    alturas = []
+    for w in DB.FilteredElementCollector(doc).OfClass(DB.Wall):
+        b = w.get_BoundingBox(None)
+        if b is not None and abs(b.Min.Z * M - z) < 0.10 and b.Max.Z * M > z + 0.30 and \
+                caja[0] - 0.3 <= (b.Min.X + b.Max.X) / 2 * M <= caja[2] + 0.3 and \
+                caja[1] - 0.3 <= (b.Min.Y + b.Max.Y) / 2 * M <= caja[3] + 0.3:
+            alturas.append(b.Max.Z * M - z)
+    return {"caja": caja, "area_m2": area, "nivel": nivel, "z": z, "contorno": contorno, "huecos": huecos,
+            "plano": plano, "tipo": tipo, "ajustes": ajustes,
+            # altura tipica (mediana): una caseta o un tinaco sobre el techo no es el pretil
+            "pretiles": {"muros": len(alturas),
+                         "altura_m": round(sorted(alturas)[len(alturas) // 2], 2) if alturas else 0.0},
             "bajantes": bajantes or is_reglas.bajantes_de_techo(caja, area)}
 
 
-def _contorno_superior(DB, e):
-    """Contorno real de la cara superior de la losa (no su caja: la losa puede tener
-    volados y entrantes). Lista de puntos en metros, o None."""
+def _area(poli):
+    return abs(sum(poli[i][0] * poli[i - 1][1] - poli[i - 1][0] * poli[i][1] for i in range(len(poli)))) / 2.0
+
+
+def _es_plano(DB, e):
+    """Techo plano: todas sus caras superiores horizontales (y, si es cubierta, sin pendiente)."""
     try:
-        mejor = None
+        for r in DB.HostObjectUtils.GetTopFaces(e):
+            f = e.GetGeometryObjectFromReference(r)
+            if f.ComputeNormal(DB.UV(0.5, 0.5)).Z < 0.999:
+                return False
+        p = e.get_Parameter(DB.BuiltInParameter.ROOF_SLOPE)
+        if p and p.HasValue and abs(p.AsDouble()) > 1e-4:
+            return False
+        return True
+    except Exception:
+        return None
+
+
+def _contorno_superior(DB, e, con_huecos=False):
+    """Contorno real de la cara superior de la losa (no su caja: la losa puede tener
+    volados y entrantes). Lista de puntos en metros, o None. Con `con_huecos`
+    devuelve tambien los lazos interiores (huecos de la losa)."""
+    lazos = []
+    try:
         for r in DB.HostObjectUtils.GetTopFaces(e):
             f = e.GetGeometryObjectFromReference(r)
             for lazo in f.GetEdgesAsCurveLoops():
@@ -308,12 +352,13 @@ def _contorno_superior(DB, e):
                 for c in lazo:
                     for q in list(c.Tessellate())[:-1]:
                         pts.append((q.X * M, q.Y * M))
-                a = abs(sum(pts[i][0] * pts[i - 1][1] - pts[i - 1][0] * pts[i][1] for i in range(len(pts)))) / 2.0
-                if mejor is None or a > mejor[0]:
-                    mejor = (a, pts)
-        return mejor[1] if mejor else None
+                if len(pts) >= 3:
+                    lazos.append(pts)
     except Exception:
-        return None
+        pass
+    lazos.sort(key=lambda l: -_area(l))
+    exterior = lazos[0] if lazos else None
+    return (exterior, lazos[1:]) if con_huecos else exterior
 
 
 def _dentro(p, poli):
@@ -361,27 +406,181 @@ def _esquinas_convexas(doc, DB, piso):
         d = max(0.4, ancho)
         cuad = [(sx, sy) for sx in (1, -1) for sy in (1, -1) if en_casa(q[0] + sx * d, q[1] + sy * d)]
         if len(cuad) == 1:
-            fuera.append(q)
+            fuera.append((q, cuad[0]))          # esquina y hacia donde van sus dos muros
     return fuera
 
 
-def _bajantes_en_esquinas(doc, DB, piso, caja, area, contorno):
-    """Cuatro bajantes pluviales (R-008 Anexo 1 g) en las esquinas EXTERIORES reales
-    de la casa mas cercanas a las cuatro esquinas del techo, empotrados en la esquina
-    del muro y siempre bajo la losa. El area se reparte y el Ø sale de la Tabla 15."""
+# CRITERIO DEL ESTUDIO: en la esquina va la columna (en RD la llevan aunque el modelo
+# no la dibuje): el bajante se empotra en el muro a 35 cm como minimo de la esquina.
+DE_LA_ESQUINA_M = 0.35
+
+
+def _bajantes_en_esquinas(doc, DB, pisos, caja, area, contorno, obst=None):
+    """Cuatro bajantes pluviales (R-008 Anexo 1 g) junto a las esquinas EXTERIORES
+    reales de la casa mas cercanas a las cuatro esquinas del techo: en el muro, fuera
+    de la columna de la esquina, bajo la losa, y sin pasar por ventanas, puertas ni
+    columnas en NINGUN nivel. El area se reparte y el Ø sale de la Tabla 15."""
     import is_reglas
-    esquinas = [q for q in _esquinas_convexas(doc, DB, piso) if contorno is None or _dentro(q, contorno)]
+    esquinas = [(q, c) for q, c in _esquinas_convexas(doc, DB, pisos[-1]) if contorno is None or _dentro(q, contorno)]
     if not esquinas:
-        return None
+        return None, []
+    todos = list(range(len(pisos)))
     x0, y0, x1, y1 = caja
-    elegidas = []
+    elegidas, ajustes = [], []
     for c in ((x0, y0), (x1, y0), (x1, y1), (x0, y1)):
-        libres = [q for q in esquinas if q not in elegidas]
-        if libres:
-            elegidas.append(min(libres, key=lambda q: _dist(q, c)))
+        libres = [e for e in esquinas if e[0] not in [x[0] for x in elegidas]]
+        if not libres:
+            continue
+        q, (sx, sy) = min(libres, key=lambda e: _dist(e[0], c))
+        punto = None
+        d = DE_LA_ESQUINA_M
+        while punto is None and d <= 2.5:
+            for ux, uy in ((sx, 0.0), (0.0, sy)):       # a lo largo de cada uno de los dos muros
+                cand = (q[0] + ux * d, q[1] + uy * d)
+                if (contorno is None or _dentro(cand, contorno)) and _choque(cand, todos, obst) is None:
+                    punto = cand
+                    break
+            d += 0.15
+        if punto is None:
+            punto = (q[0] + sx * DE_LA_ESQUINA_M, q[1])
+            ajustes.append("bajante pluvial junto a (%.2f, %.2f): no hay tramo de muro libre de huecos a menos "
+                           "de 2.5 m de la esquina; revisar" % q)
+        elif d - 0.15 > DE_LA_ESQUINA_M + 1e-6:
+            ajustes.append("bajante pluvial junto a la esquina (%.2f, %.2f) corrido a %.2f m de ella para no pasar "
+                           "por una ventana o puerta" % (q[0], q[1], d - 0.15))
+        elegidas.append((punto, q))
     parte = area / len(elegidas)
-    d = is_reglas.bajante_pluvial(parte)
-    return [{"x": q[0], "y": q[1], "area_m2": parte, "diametro": d} for q in elegidas]
+    diam = is_reglas.bajante_pluvial(parte)
+    return [{"x": p[0], "y": p[1], "area_m2": parte, "diametro": diam, "esquina": q} for p, q in elegidas], ajustes
+
+
+# --------------------------------------------------------------------------- obstaculos
+
+def _obstaculos(doc, DB, pisos, holgura=0.12):
+    """Ventanas, puertas y columnas que cortan cada nivel (por altura, no por su
+    nivel: una ventana alta puede ocupar dos). Cajas en planta con holgura."""
+    rangos = []
+    for k, p in enumerate(pisos):
+        z0 = p["nivel"].Elevation * M
+        z1 = pisos[k + 1]["nivel"].Elevation * M if k + 1 < len(pisos) else z0 + 3.0
+        rangos.append((z0, z1))
+    obst = [[] for _ in pisos]
+    for cat, que in ((DB.BuiltInCategory.OST_Windows, "ventana"), (DB.BuiltInCategory.OST_Doors, "puerta"),
+                     (DB.BuiltInCategory.OST_StructuralColumns, "columna"), (DB.BuiltInCategory.OST_Columns, "columna")):
+        for e in DB.FilteredElementCollector(doc).OfCategory(cat).WhereElementIsNotElementType():
+            b = e.get_BoundingBox(None)
+            if b is None:
+                continue
+            a, c = b.Min.Z * M, b.Max.Z * M
+            caja = (b.Min.X * M - holgura, b.Min.Y * M - holgura, b.Max.X * M + holgura, b.Max.Y * M + holgura)
+            for k, (z0, z1) in enumerate(rangos):
+                if a < z1 - 0.05 and c > z0 + 0.05:
+                    obst[k].append((caja, que))
+    return obst
+
+
+def _choque(p, niveles, obst):
+    """(que, nivel) del primer hueco o columna en el que cae el punto, o None."""
+    if not obst:
+        return None
+    for k in niveles:
+        for (x0, y0, x1, y1), que in obst[k]:
+            if x0 <= p[0] <= x1 and y0 <= p[1] <= y1:
+                return que, k
+    return None
+
+
+def _deslizar(p, along, caja, niveles, obst, ocupados=(), paso=0.15, maximo=1.5):
+    """Corre el punto a lo largo de su muro hasta que no cae en huecos ni columnas en
+    ninguno de los `niveles` que atraviesa. Devuelve (punto, distancia o None)."""
+    x0, y0, x1, y1 = caja
+    for i in range(int(maximo / paso) + 1):
+        for s in ((1,) if i == 0 else (1, -1)):
+            d = i * paso * s
+            q = (p[0] + along[0] * d, p[1] + along[1] * d)
+            if not (x0 + 0.10 <= q[0] <= x1 - 0.10 and y0 + 0.10 <= q[1] <= y1 - 0.10):
+                continue
+            if _choque(q, niveles, obst) is None and all(_dist(q, o) >= 0.18 for o in ocupados):
+                return q, d
+    return p, None
+
+
+def _perimetro(caja, p, niveles, obst, ocupados=(), paso=0.15, retiro=0.12):
+    """Si en su muro no hay sitio, cualquier otro muro del mismo espacio: puntos del
+    contorno (a `retiro` de la cara) del mas cercano al mas lejano."""
+    x0, y0, x1, y1 = caja[0] + retiro, caja[1] + retiro, caja[2] - retiro, caja[3] - retiro
+    cand = []
+    for a, b in (((x0, y0), (x1, y0)), ((x1, y0), (x1, y1)), ((x1, y1), (x0, y1)), ((x0, y1), (x0, y0))):
+        n = max(1, int(_dist(a, b) / paso))
+        for i in range(n + 1):
+            cand.append((a[0] + (b[0] - a[0]) * i / float(n), a[1] + (b[1] - a[1]) * i / float(n)))
+    for q in sorted(cand, key=lambda q: _dist(q, p)):
+        if _choque(q, niveles, obst) is None and all(_dist(q, o) >= 0.18 for o in ocupados):
+            return q
+    return None
+
+
+def _librar(mod, obst):
+    """Bajantes, ventilaciones y columnas de agua fuera de ventanas, puertas y columnas
+    en TODOS los niveles que atraviesan (la BD baja hasta el 1er nivel, la CV sube al
+    techo, la CAF/CAC sube desde el 1er nivel). Devuelve lo que se corrio y por que."""
+    pisos = mod["pisos"]
+    n = len(pisos)
+    X0, Y0, X1, Y1 = mod["anillo"]
+    ajustes = []
+
+    def anotar(que, c, d, antes, k, otro_muro=False):
+        donde = "%s del %s" % (antes[0], _ordinal(pisos[antes[1]]["nivel"].Name))
+        if d is None:
+            ajustes.append("%s de %s (%s) cae en %s y el espacio no tiene muro libre: revisar a mano"
+                           % (que, c["nombre"], _ordinal(c["nivel"]), donde))
+        elif otro_muro:
+            ajustes.append("%s de %s (%s) pasada a otro muro del espacio (%.2f m): caia en %s"
+                           % (que, c["nombre"], _ordinal(c["nivel"]), d, donde))
+        else:
+            ajustes.append("%s de %s (%s) corrida %.2f m: caia en %s"
+                           % (que, c["nombre"], _ordinal(c["nivel"]), abs(d), donde))
+
+    def librar(punto, c, ks, ocup):
+        """(punto libre, distancia, otro_muro). Primero a lo largo de su muro; si no, otro muro."""
+        q, d = _deslizar(punto, c["along"], c["caja"], ks, obst, ocup)
+        if d is not None:
+            return q, d, False
+        q = _perimetro(c["caja"], punto, ks, obst, ocup)
+        if q is not None:
+            return q, _dist(q, punto), True
+        return punto, None, False
+    for k, p in enumerate(pisos):
+        for c in p["nucleos"]:
+            if k > 0:
+                ks = list(range(0, k + 1))
+                antes = _choque(c["P"], ks, obst)
+                if antes:
+                    c["P"], d, otro = librar(c["P"], c, ks, [])
+                    anotar("BD", c, d, antes, k, otro)
+                    if otro:                          # otro muro: su salida al colector cambia de lado
+                        X0h, Y0h, X1h, Y1h = mod["huella"]
+                        px, py = c["P"]
+                        c["lado"] = min((px - X0h, "O"), (X1h - px, "E"), (py - Y0h, "S"), (Y1h - py, "N"))[1]
+                        c["along"] = (0.0, 1.0) if c["lado"] in ("O", "E") else (1.0, 0.0)
+                    c["Q"] = (X0 if c["lado"] == "O" else X1, c["P"][1]) if c["lado"] in ("O", "E") \
+                        else (c["P"][0], Y0 if c["lado"] == "S" else Y1)
+            ocup = [c["P"]]
+            # solo lo que el nucleo tiene de verdad: CV si tiene inodoro; CAF/CAC si es de planta alta
+            for clave, off, ks, que, lleva in (("cv", 0.30, list(range(k, n)), "CV", c["inodoro"]),
+                                               ("caf", -0.30, list(range(0, k + 1)), "CAF", k > 0 and c["n_af"]),
+                                               ("cac", -0.50, list(range(0, k + 1)), "CAC", k > 0 and c["n_ac"])):
+                base = _sobre_muro(c["P"], c["along"], off, c["caja"])
+                if lleva:
+                    antes = _choque(base, ks, obst)
+                    if antes or any(_dist(base, o) < 0.18 for o in ocup):
+                        q, d, otro = librar(base, c, ks, ocup)
+                        if antes:
+                            anotar(que, c, d, antes, k, otro)
+                        base = q
+                    ocup.append(base)
+                c[clave] = base
+    return ajustes
 
 
 def _modelo(doc, DB, salida=SALIDA):
@@ -404,8 +603,11 @@ def _modelo(doc, DB, salida=SALIDA):
         p["indice"] = k
         p["planta_baja"] = (k == 0)
         p["nucleos"] = _nucleos(p, anillo)
-    return {"pisos": pisos, "huella": huella, "anillo": anillo, "anillo_pl": anillo_pl, "salida": salida,
-            "techo": _techo(doc, DB, pisos, huella)}
+    obst = _obstaculos(doc, DB, pisos)
+    mod = {"pisos": pisos, "huella": huella, "anillo": anillo, "anillo_pl": anillo_pl, "salida": salida,
+           "techo": _techo(doc, DB, pisos, huella, obst)}
+    mod["ajustes"] = _librar(mod, obst) + (mod["techo"]["ajustes"] if mod["techo"] else [])
+    return mod
 
 
 def _piso(mod, nombre):
@@ -447,6 +649,17 @@ def _configurar(doc, DB, v, caja, techo=False):
         vr.SetOffset(DB.PlanViewPlane.BottomClipPlane, -0.5 * FT)
         vr.SetOffset(DB.PlanViewPlane.ViewDepthPlane, -0.5 * FT)
         v.SetViewRange(vr)
+    try:
+        from System.Collections.Generic import List
+        doc.Regenerate()
+        ajenas = List[DB.ElementId]()
+        for e in DB.FilteredElementCollector(doc, v.Id).OfClass(DB.CurveElement):
+            if isinstance(e, DB.ModelCurve) and e.CanBeHidden(v):
+                ajenas.Add(e.Id)
+        if ajenas.Count:
+            v.HideElements(ajenas)             # lineas de modelo del proyecto: no son de la instalacion
+    except Exception:
+        pass
     x0, y0, x1, y1 = caja
     bb = v.CropBox
     inv = bb.Transform.Inverse
@@ -864,10 +1077,7 @@ def _preparar(doc, DB, app, nivel, nombre, titulo, mod, caja=None, techo=False):
     estilos = dict((n, _estilo(doc, DB, n)) for n in ESTILOS)
     textos = dict((n, _tipo_texto(doc, DB, n)) for n in TEXTOS)
     if caja is None:
-        X0, Y0, X1, Y1 = mod["anillo_pl"]
-        extra = dict((k, 0.8) for k in "SNOE")
-        extra[mod["salida"]] = 2.6               # la salida y su rotulo
-        caja = (X0 - extra["O"], Y0 - extra["S"], X1 + extra["E"], Y1 + extra["N"])
+        caja = _recorte(mod, mod["anillo"])
     vista, nueva = _vista(doc, DB, nivel, nombre, titulo, caja, techo)
     _limpiar(doc, DB, vista, estilos, textos)
     simbolos = is_familias.cargar(doc, DB, is_familias.crear(app, DB, is_familias.carpeta(app)))
@@ -875,6 +1085,16 @@ def _preparar(doc, DB, app, nivel, nombre, titulo, mod, caja=None, techo=False):
     if not techo:
         _espacios(doc, DB, vista, nivel, L)
     return vista, L
+
+
+def _recorte(mod, anillo):
+    """Recorte de la planta: el colector y medio metro para sus rotulos; del lado de
+    la calle, la salida con su rotulo. Igual en todos los niveles del mismo sistema
+    para que las plantas de una lamina tengan el mismo tamano."""
+    X0, Y0, X1, Y1 = anillo
+    extra = dict((k, 0.4) for k in "SNOE")
+    extra[mod["salida"]] = 2.6
+    return (X0 - extra["O"], Y0 - extra["S"], X1 + extra["E"], Y1 + extra["N"])
 
 
 def _con_area(doc, DB):
@@ -959,14 +1179,18 @@ def _dibujar_ap(L, mod, piso):
         for c in piso["nucleos"]:
             if c["n_af"]:
                 L.simbolo("IS Columna AF", c["caf"][0], c["caf"][1])
-                L.guia(c["caf"], "CAF \xd8%s\rVIENE DEL %s" % (d_col(c["n_af"]), _ordinal(mod["pisos"][0]["nivel"].Name)))
+                if not getattr(L, "iso", False):
+                    L.guia(c["caf"], "CAF \xd8%s\rVIENE DEL %s" % (d_col(c["n_af"]), _ordinal(mod["pisos"][0]["nivel"].Name)))
                 _red(L, c["caf"], [(a["_af"], 1) for a in c["aparatos"] if a.get("af")], AF, is_reglas.diametro_af)
             if c["n_ac"]:
                 L.simbolo("IS Columna AF", c["cac"][0], c["cac"][1])
-                L.guia(c["cac"], "CAC \xd8%s" % d_col(c["n_ac"]))
+                if not getattr(L, "iso", False):
+                    L.guia(c["cac"], "CAC \xd8%s" % d_col(c["n_ac"]))
                 _red(L, c["cac"], [(a["_ac"], 1) for a in c["aparatos"] if a.get("ac")], AC, is_reglas.diametro_af,
                      lado=-1)
         for c in arriba:                    # columnas que pasan hacia plantas mas altas
+            if getattr(L, "iso", False):
+                continue
             L.simbolo("IS Columna AF", c["caf"][0], c["caf"][1])
             L.guia(c["caf"], "CAF + CAC\rSUBEN AL " + _ordinal(c["nivel"]))
     for a in piso["aparatos"]:
@@ -1038,17 +1262,20 @@ def _dibujar_ar(L, mod, piso):
                 L.simbolo("IS Desague de piso", d["x"], d["y"])
                 L.ortogonal((d["x"], d["y"]), c["P"], AR, primero_x=px)
                 L.guia((d["x"], d["y"]), "DP")
+        iso = getattr(L, "iso", False)
         if not piso["planta_baja"]:
             L.simbolo("IS Bajante AR", c["P"][0], c["P"][1])
-            L.guia(c["P"], "BD-\xd8%s" % c["bd"])
+            if not iso:
+                L.guia(c["P"], "BD-\xd8%s" % c["bd"])
         if c["inodoro"]:
             L.simbolo("IS Ventilacion", c["cv"][0], c["cv"][1])
-            L.guia(c["cv"], "CV-\xd8%s" % cv)
-    if not piso["planta_baja"]:
+            if not iso:
+                L.guia(c["cv"], "CV-\xd8%s" % cv)
+    if not piso["planta_baja"] and not getattr(L, "iso", False):
         for c in arriba:
             L.simbolo("IS Bajante AR", c["P"][0], c["P"][1])
             L.guia(c["P"], "BD-\xd8%s\rBAJA DEL %s" % (c["bd"], _ordinal(c["nivel"])))
-    for c in abajo:
+    for c in ([] if getattr(L, "iso", False) else abajo):
         if c["inodoro"]:
             L.simbolo("IS Ventilacion", c["cv"][0], c["cv"][1])
             L.guia(c["cv"], "CV-\xd8%s\rSUBE DEL %s" % (cv, _ordinal(c["nivel"])))
@@ -1152,6 +1379,13 @@ def _dibujar_pl(L, mod, piso):
 def _dibujar_techo(L, mod):
     techo = mod["techo"]
     T = "IS Techo"
+    if not techo.get("plano"):
+        for b in techo["bajantes"]:
+            L.simbolo("IS Bajante pluvial", b["x"], b["y"])
+            L.guia((b["x"], b["y"]), "BP \xd8%s" % b["diametro"])
+        return {"aviso": "el techo (%s) no es plano: el patron de limahoyas del R-008 Anexo 1 g es de techos planos; "
+                         "dibujar las pendientes reales de la cubierta y sus canaletas" % techo["tipo"],
+                "bajantes": len(techo["bajantes"])}
     DB, doc = L.DB, L.doc
     from System.Collections.Generic import List
     ocultos = List[DB.ElementId]()
@@ -1177,7 +1411,8 @@ def _dibujar_techo(L, mod):
         L.simbolo("IS Bajante pluvial", p[0], p[1])
         L.guia(p, "BP \xd8%s" % b["diametro"])
     return {"area_techo_m2": round(techo["area_m2"], 1), "bajantes": len(techo["bajantes"]),
-            "diametro": techo["bajantes"][0]["diametro"]}
+            "diametro": techo["bajantes"][0]["diametro"], "techo": techo["tipo"], "plano": techo["plano"],
+            "huecos_en_losa": len(techo["huecos"])}
 
 
 def agua_potable(doc, DB, app, nivel_nombre="Nivel 1", modelo=None):
@@ -1208,7 +1443,7 @@ def pluvial(doc, DB, app, nivel_nombre="Nivel 1", modelo=None):
     if piso is None:
         return {"nivel": nivel_nombre, "aviso": "el nivel no tiene espacios con area"}
     r = _en_transaccion(doc, DB, app, piso["nivel"], PREFIJO_PL + nivel_nombre, TITULO["pl"] % _ordinal(nivel_nombre),
-                        mod, lambda L: _dibujar_pl(L, mod, piso))
+                        mod, lambda L: _dibujar_pl(L, mod, piso), caja=_recorte(mod, mod["anillo_pl"]))
     r["nivel"] = nivel_nombre
     return r
 
@@ -1230,11 +1465,218 @@ def proyecto(doc, DB, app, salida=SALIDA):
     """Las plantas sanitarias de TODOS los niveles con espacios (agua potable, agua
     residual y pluvial) y la planta de desague de techo. Devuelve lo hecho por planta."""
     mod = _modelo(doc, DB, salida)
-    res = {}
+    res = {"revision": mod["ajustes"] or ["sin choques con ventanas, puertas ni columnas"]}
+    if mod["techo"]:
+        t = mod["techo"]
+        res["techo"] = "%s, %s (cara superior horizontal), %.1f m2 proyectados, %d huecos, %s" % (
+            t["tipo"], "plano" if t["plano"] else "NO plano", t["area_m2"], len(t["huecos"]),
+            ("pretil de %.2f m (%d muros)" % (t["pretiles"]["altura_m"], t["pretiles"]["muros"]))
+            if t["pretiles"]["muros"] else "sin pretil")
     for p in mod["pisos"]:
         n = p["nivel"].Name
         res["AP " + n] = agua_potable(doc, DB, app, n, mod)
         res["AR " + n] = agua_residual(doc, DB, app, n, mod)
         res["PL " + n] = pluvial(doc, DB, app, n, mod)
     res["Techo"] = desague_techo(doc, DB, app, mod)
+    res.update(isometricas(doc, DB, app, mod))
     return res
+
+
+# --------------------------------------------------------------------------- isometricas
+
+class _Iso(object):
+    """Proyecta el dibujo de planta en isometrica a 30 grados: el mismo trazado de
+    las plantas (_dibujar_ap / _ar / _pl) a la altura de cada nivel, mas los tramos
+    verticales. Asi la isometrica cuadra con las plantas tubo a tubo."""
+    C = math.cos(math.radians(30))
+    S = math.sin(math.radians(30))
+
+    ALTO = {"IS Agua caliente": 0.35 * ZF}      # la caliente paralela y por encima de la fria
+
+    def __init__(self, L, origen):
+        self.L = L
+        self.ox, self.oy = origen
+        self.z = 0.0
+        self.iso = True
+
+    def __getattr__(self, k):
+        return getattr(self.L, k)
+
+    def pr(self, p, z=None):
+        z = self.z if z is None else z
+        x, y = p[0] - self.ox, p[1] - self.oy
+        return ((x - y) * self.C, (x + y) * self.S + z)
+
+    def reservar(self, *a):
+        pass
+
+    def tramo(self, a, b, estilo, za=None, zb=None):
+        d = self.ALTO.get(estilo, 0.0)
+        za = (self.z if za is None else za) + d
+        zb = (self.z if zb is None else zb) + d
+        return self.L.tramo(self.pr(a, za), self.pr(b, zb), estilo)
+
+    def ortogonal(self, a, b, estilo, primero_x=True):
+        codo = (b[0], a[1]) if primero_x else (a[0], b[1])
+        self.tramo(a, codo, estilo)
+        self.tramo(codo, b, estilo)
+        return [(a, codo), (codo, b)]
+
+    def simbolo(self, nombre, x, y, z=None):
+        q = self.pr((x, y), z)
+        return self.L.simbolo(nombre, q[0], q[1])
+
+    def texto(self, x, y, texto, tipo="IS Texto", ha="iz", va="ce", rot=0.0, candidatos=None, evitar=True, z=None):
+        if candidatos:
+            candidatos = [self.pr((cx, cy), z) + (cha, cva) for cx, cy, cha, cva in candidatos]
+        q = self.pr((x, y), z)
+        return self.L.texto(q[0], q[1], texto, tipo, ha, va, rot, candidatos, evitar)
+
+    def guia(self, p, texto, tipo="IS Texto", d=0.45, z=None):
+        return self.L.guia(self.pr(p, z), texto, tipo, d)
+
+    def rotulo_tramo(self, a, b, texto, lado=1, minimo=0.6, flujo=None):
+        minimo = max(minimo, 1.0)
+        z = self.z + (self.ALTO["IS Agua caliente"] if lado == -1 else 0.0)
+        pa, pb = self.pr(a, z), self.pr(b, z)
+        fl = None
+        if flujo is not None:
+            f = self.pr((a[0] + flujo[0], a[1] + flujo[1]), z)
+            fl = (f[0] - pa[0], f[1] - pa[1])
+        return self.L.rotulo_tramo(pa, pb, texto, lado, minimo, fl)
+
+    def flecha(self, p, d, largo=0.40):
+        q = self.pr(p)
+        f = self.pr((p[0] + d[0], p[1] + d[1]))
+        return self.L.flecha(q, (f[0] - q[0], f[1] - q[1]), largo)
+
+
+def _zi(mod, piso_o_z):
+    """Altura de dibujo (m) de un nivel o de una cota real, desde el 1er nivel."""
+    base = mod["pisos"][0]["nivel"].Elevation * M
+    z = piso_o_z["nivel"].Elevation * M if isinstance(piso_o_z, dict) else piso_o_z
+    return (z - base) * ZF
+
+
+def _vista_dibujo(doc, DB, nombre, titulo):
+    v = None
+    for x in DB.FilteredElementCollector(doc).OfClass(DB.ViewDrafting):
+        if x.Name == nombre:
+            v = x
+            break
+    if v is None:
+        vft = [t for t in DB.FilteredElementCollector(doc).OfClass(DB.ViewFamilyType)
+               if t.ViewFamily == DB.ViewFamily.Drafting][0]
+        v = DB.ViewDrafting.Create(doc, vft.Id)
+        v.Name = nombre
+    v.Scale = ESCALA_ISO
+    p = v.get_Parameter(DB.BuiltInParameter.VIEW_DESCRIPTION)
+    if p and not p.IsReadOnly:
+        p.Set(titulo)
+    return v
+
+
+def _en_isometrica(doc, DB, app, clave, mod, dibujar):
+    _motor()
+    import is_familias
+    nombre, titulo = ISO[clave], TITULO[clave]
+    res = {"vista": nombre}
+    antes = _con_area(doc, DB)
+    t = DB.Transaction(doc, "Pascore: " + nombre)
+    t.Start()
+    try:
+        estilos = dict((n, _estilo(doc, DB, n)) for n in ESTILOS)
+        textos = dict((n, _tipo_texto(doc, DB, n)) for n in TEXTOS)
+        v = _vista_dibujo(doc, DB, nombre, titulo)
+        _limpiar(doc, DB, v, estilos, textos)
+        simbolos = is_familias.cargar(doc, DB, is_familias.crear(app, DB, is_familias.carpeta(app)))
+        L = _Lienzo(doc, DB, v, simbolos, textos, estilos)
+        I = _Iso(L, (mod["huella"][0], mod["huella"][1]))
+        res.update(dibujar(I) or {})
+        res["tramos"] = L.n_tramos
+        doc.Regenerate()
+        if _con_area(doc, DB) != antes:
+            raise Exception("la isometrica altero habitaciones del modelo; se deshace todo")
+        t.Commit()
+    except Exception:
+        t.RollBack()
+        raise
+    return res
+
+
+def _dibujar_iso_ap(I, mod):
+    AF, AC = "IS Agua fria", "IS Agua caliente"
+    for p in mod["pisos"]:
+        I.z = _zi(mod, p)
+        _dibujar_ap(I, mod, p)
+    z0 = _zi(mod, mod["pisos"][0])
+    for p in mod["pisos"][1:]:                      # columnas que suben a cada nucleo
+        zc = _zi(mod, p)
+        for c in p["nucleos"]:
+            if c["n_af"]:
+                I.tramo(c["caf"], c["caf"], AF, za=z0, zb=zc)
+            if c["n_ac"]:
+                I.tramo(c["cac"], c["cac"], AC, za=z0, zb=zc)
+    sube = 0.6 * ZF                                  # salida de cada aparato
+    for p in mod["pisos"]:
+        z = _zi(mod, p)
+        for a in p["aparatos"]:
+            if a.get("af"):
+                I.tramo(a["_af"], a["_af"], AF, za=z, zb=z + sube)
+            if a.get("ac"):
+                I.tramo(a["_ac"], a["_ac"], AC, za=z, zb=z + sube)
+    return {"niveles": len(mod["pisos"])}
+
+
+def _dibujar_iso_ar(I, mod):
+    import is_reglas
+    AR, V = "IS Agua residual", "IS Ventilacion"
+    bajo = 0.4 * ZF                                   # la red va bajo la losa de cada nivel
+    for p in mod["pisos"]:
+        zp = _zi(mod, p)
+        I.z = zp - bajo
+        _dibujar_ar(I, mod, p)
+        for a in p["aparatos"]:                       # descarga de cada aparato
+            I.tramo((a["x"], a["y"]), (a["x"], a["y"]), AR, za=zp + 0.15 * ZF, zb=zp - bajo)
+    z0 = _zi(mod, mod["pisos"][0]) - bajo
+    for p in mod["pisos"][1:]:                        # bajantes hasta el 1er nivel
+        for c in p["nucleos"]:
+            I.tramo(c["P"], c["P"], AR, za=_zi(mod, p) - bajo, zb=z0)
+    techo = mod["techo"]
+    z_techo = _zi(mod, techo["z"]) if techo else _zi(mod, mod["pisos"][-1]) + 3.0 * ZF
+    arriba = z_techo + 0.35 * ZF                      # Art. 130 e: 35 cm sobre el techo
+    n = 0
+    for p in mod["pisos"]:
+        for c in p["nucleos"]:
+            if c["inodoro"]:
+                I.tramo(c["cv"], c["cv"], V, za=_zi(mod, p) - bajo, zb=arriba)
+                I.guia(c["cv"], "CV-\xd8%s\r0.35 m S/TECHO" % is_reglas.RED["v"]["columna"], z=arriba)
+                n += 1
+    return {"ventilaciones": n}
+
+
+def _dibujar_iso_pl(I, mod):
+    techo = mod["techo"]
+    if techo is None:
+        return {"aviso": "sin losa de techo"}
+    PL, T = "IS Pluvial", "IS Techo"
+    z0 = _zi(mod, mod["pisos"][0]) - 0.4 * ZF
+    zt = _zi(mod, techo["z"])
+    I.z = z0
+    r = _dibujar_pl(I, mod, mod["pisos"][0])
+    c = techo["contorno"] or [(techo["caja"][0], techo["caja"][1]), (techo["caja"][2], techo["caja"][1]),
+                              (techo["caja"][2], techo["caja"][3]), (techo["caja"][0], techo["caja"][3])]
+    for i in range(len(c)):
+        I.tramo(c[i - 1], c[i], T, za=zt, zb=zt)
+    for b in techo["bajantes"]:
+        I.tramo((b["x"], b["y"]), (b["x"], b["y"]), PL, za=zt, zb=z0)
+        I.guia((b["x"], b["y"]), "BP \xd8%s" % b["diametro"], z=zt)
+    return r
+
+
+def isometricas(doc, DB, app, modelo=None):
+    """Isometricas de agua potable, aguas residuales y desague pluvial (R-008 Art. 6)."""
+    mod = modelo or _modelo(doc, DB)
+    return {"iso_ap": _en_isometrica(doc, DB, app, "iso_ap", mod, lambda I: _dibujar_iso_ap(I, mod)),
+            "iso_ar": _en_isometrica(doc, DB, app, "iso_ar", mod, lambda I: _dibujar_iso_ar(I, mod)),
+            "iso_pl": _en_isometrica(doc, DB, app, "iso_pl", mod, lambda I: _dibujar_iso_pl(I, mod))}

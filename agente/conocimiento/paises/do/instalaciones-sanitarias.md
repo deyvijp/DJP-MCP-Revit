@@ -245,7 +245,14 @@ Vistas nuevas por nivel (no duplicados de la arquitectónica): «IS Agua potable
 <nivel>», «IS Agua residual <nivel>», «IS Pluvial <nivel>» e «IS Desagüe de
 techo»; hojas IS-01 AGUA POTABLE, IS-02 AGUA RESIDUAL, IS-03 DESAGUE PLUVIAL,
 IS-04 DESAGUE DE TECHO con todos los niveles lado a lado y la leyenda del Anexo
-1 h. Los bajantes pluviales van en las esquinas exteriores reales de los muros
+1 h. Antes de dibujar evalúa el modelo: el techo (elemento, plano o no por la
+normal de su cara superior, área proyectada para las Tablas 15 y 16, huecos) y
+los choques de todo tramo vertical con ventanas, puertas y columnas en cada nivel
+que atraviesa (bajante pluvial en toda la altura, BD hasta el 1er nivel, CV hasta
+el techo, CAF/CAC desde el 1er nivel); lo que corre se informa. Bajante pluvial a
+35 cm como mínimo de la esquina (en RD la esquina lleva columna aunque el modelo
+no la tenga). IS-05 ISOMETRICOS (agua potable y aguas residuales) e IS-06 ISOMETRICO
+PLUVIAL, dibujadas del mismo trazado que las plantas («NO ESC.», alturas al doble). Los bajantes pluviales van en las esquinas exteriores reales de los muros
 del último nivel, bajo la losa (no en la caja de la losa: los volados quedarían
-fuera de la casa). Pendientes: isométricos (IS-05) y detalles de cisterna,
-trampa y caja.
+fuera de la casa). Pendiente: detalles de cisterna, trampa y caja (Anexo 2),
+que irán en IS-06.
