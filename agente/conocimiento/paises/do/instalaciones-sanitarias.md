@@ -190,3 +190,62 @@ cotas y etiquetas de carpintería, y mantener nombres de espacio y N.P.T. Si se
 modela con tuberías (Pipe) reales se obtiene el isométrico gratis en 3D, pero el
 estudio hoy entrega isométricos dibujados. Las tablas de leyenda y anotaciones
 generales van en una vista de leyenda reutilizable.
+
+R-008 ANEXO 1: LA GUÍA OFICIAL DE PRESENTACIÓN (MOPC)
+El usuario marcó el R-008 como «la guía totalmente completa». Lo que exige para
+aprobar (texto del reglamento, págs. 10-13 y 78-85):
+- Art. 6: planos de a) ubicación de las instalaciones, b) desagüe de aguas
+  residuales y pluviales en planta de CADA nivel, c) isométrica de residuales,
+  d) agua potable fría y caliente en planta de CADA nivel, e) isométrica de agua
+  potable, f) planta de desagüe pluvial de techos, parqueos y sótanos, g)
+  isométrica pluvial en techos planos (salvo viviendas unifamiliares de menos de
+  150 m²). Art. 7: b, c, d, f y g pueden ir juntos en la planta de cada nivel con
+  la tabla de leyendas, especificaciones y detalles.
+- Art. 9: escala no menor de 1:100. Art. 10: sistema métrico.
+- Art. 12 (residual): todas las tuberías interiores y exteriores hasta la
+  disposición final con pendiente, sentido del flujo, piezas, cajas de
+  inspección, trampas de grasa, séptico o conexión a la red; áreas identificadas
+  y cada aparato en su sitio; detalles de cajas, tapones, trampa y séptico;
+  isométrica con diámetros, pendientes y cambios de dirección.
+- Art. 13 (agua): tuberías con diámetro y material, válvulas, calentadores,
+  depósitos y bombas; detalles de cisterna y tanques; isométrica.
+- Art. 14 (pluvial): tuberías con diámetro, material y pendiente hasta la
+  disposición; detalles de imbornales y registros; planta de techo con tubos,
+  gárgolas, canaletas, limatesas, limahoyas y pendientes; isométrica.
+- Art. 127: símbolos y abreviaturas del MOPC; Art. 128: tabla de
+  especificaciones de materiales en los planos.
+Leyenda del Anexo 1 h (SIMBOLOGÍA | ABREVIATURA | NOMBRE): B.D. círculo negro,
+C.V. círculo pequeño, B.P. círculo mayor, C.E. calentador eléctrico (círculo
+rayado), C.Sp. cámara séptica, C.I. caja de inspección (cuadro con «C.I.»), VP
+válvula de paso (círculo con dos cuartos negros), C.A.F. columna de agua fría,
+C.A. contador de agua, Do./DP desagüe de piso, E.B. equipo de bombeo, Fr.
+fregadero, BA bañera, I inodoro de tanque, Lm lavamano, Lv. lavadero, LH
+limahoya, LT limatesa, P.F. pozo filtrante, R.D. rejilla de desagüe, «o—»
+salida de agua fría y caliente, THo. tanque hidroneumático, T.G. trampa de
+grasa (cuadro con dos triángulos negros), T.R. tapón registro, T.A. tubería de
+arrastre (continua), A.F. agua fría (discontinua), A.C. agua caliente (trazo y
+punto), Vo. vertedero, S pendiente con flecha.
+Plantas de ejemplo (Anexo 1 a, b, d, e): rótulos «Ø 3/4"» paralelos a la
+tubería, «2 CAF Ø1"» y «VP» en la entrada de cada columna, acometida «DE LA
+CISTERNA»; en residual «Ø4" PVC S=2%» con flecha, C.I. perimetrales en cada
+empalme y esquina, «BD-Ø4"», «CV-Ø3"», aparatos «I Ø4"», «L Ø2"», «BA Ø3"»,
+T.G. antes de la C.I. y salida «HACIA EL SÉPTICO Y FILTRANTE». Techo (Anexo 1
+g): bajantes BP Ø3" en las esquinas, limahoyas con «S=1%» y flecha, limatesas
+por el centro. Pluvial (Tablas 15 y 16, columna de 100 mm/h por la nota de la
+Tabla 15): bajante Ø3" hasta 204 m², Ø4" hasta 427 m²; colector al 2 %: Ø3"
+hasta 108 m², Ø4" hasta 246 m²; al 1 %: Ø3" 76 m², Ø4" 167 m². Art. 105: nunca
+al sanitario; Art. 119: mínimo Ø3"; Art. 112: rejillas de 1.5 veces el área del
+bajante. Art. 133: C.I. en empalmes de planta baja, cada 15 m, en cambios de
+dirección, en la unión con la trampa y a menos de 15 m antes de la acometida;
+Art. 134: mínimo 0.50 × 0.50 m; Art. 135: trampa de grasa mínimo 1.00 × 0.80 ×
+1.00 m a no más de 5 m del fregadero.
+
+CÓMO LO GENERA PASCORE (motor is_planta / is_lamina)
+Vistas nuevas por nivel (no duplicados de la arquitectónica): «IS Agua potable
+<nivel>», «IS Agua residual <nivel>», «IS Pluvial <nivel>» e «IS Desagüe de
+techo»; hojas IS-01 AGUA POTABLE, IS-02 AGUA RESIDUAL, IS-03 DESAGUE PLUVIAL,
+IS-04 DESAGUE DE TECHO con todos los niveles lado a lado y la leyenda del Anexo
+1 h. Los bajantes pluviales van en las esquinas exteriores reales de los muros
+del último nivel, bajo la losa (no en la caja de la losa: los volados quedarían
+fuera de la casa). Pendientes: isométricos (IS-05) y detalles de cisterna,
+trampa y caja.

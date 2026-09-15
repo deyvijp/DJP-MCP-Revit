@@ -14,9 +14,13 @@ habitacion) y sale que lleva cada uno y como se agrupa. Se prueba con unittest.
 import math
 import re
 
-# Siglas del estudio (leyenda de Casa Samuel y del edificio de 3 niveles)
-SIGLA = {"inodoro": "I", "lavamanos": "LM", "ducha": "DU", "banera": "BA", "fregadero": "FR",
-         "lavadora": "LV", "lavadero": "LO", "desague_piso": "DP", "vertedero": "VERT"}
+# Abreviaturas del MOPC (R-008 Art. 127 y Anexo 1 h «Leyenda»); la lavadora no esta
+# en esa leyenda y se toma de las plantas del mismo anexo («La»).
+SIGLA = {"inodoro": "I", "lavamanos": "Lm", "ducha": "DU", "banera": "BA", "fregadero": "Fr",
+         "lavadora": "La", "lavadero": "Lv", "desague_piso": "DP", "vertedero": "Vo"}
+NOMBRE = {"inodoro": "INODORO DE TANQUE", "lavamanos": "LAVAMANO", "ducha": "DUCHA", "banera": "BA\xd1ERA",
+          "fregadero": "FREGADERO", "lavadora": "LAVADORA", "lavadero": "LAVADERO",
+          "desague_piso": "DESAG\xdcE DE PISO", "vertedero": "VERTEDERO"}
 
 # Diametros del cuadro «Informacion de aparatos sanitarios» del estudio, en pulgadas.
 # El R-008 exige Ø4" para inodoros y Ø2" para el resto de aparatos (Art. 129 y
@@ -79,9 +83,16 @@ def _plano(nombre):
     return n
 
 
+# Piezas que llevan la palabra del aparato pero no son aparatos: la mampara de la
+# ducha («Shower-screens ... Slider-door-shower») contaba como una segunda ducha.
+NO_SON = ("screen", "mampara", "door", "puerta", "grab bar", "barra", "accesorio")
+
+
 def clase_de(familia):
     """Que aparato es, por el nombre de la familia del modelo. None si no lo es."""
     n = _plano(familia)
+    if any(k in n for k in NO_SON):
+        return None
     for clase, claves in CLAVES:
         if any(k in n for k in claves):
             return clase
@@ -177,3 +188,53 @@ def resumen(aparatos_lista, habitaciones):
     return {"aparatos": cuenta, "desagues_por_diametro": unidades_ar,
             "ventilaciones": len(ventilaciones(aparatos_lista)),
             "cisterna": volumen_cisterna(habitaciones)}
+
+
+def diametro_af(n_aparatos):
+    """Diametro de un tramo de agua fria por los aparatos que alimenta: 1/2" la
+    derivacion de 1 o 2 (R-008 Art. 3 y nota 3 del juego), 3/4" de 3 en adelante
+    (nota 3 del juego) y 1" desde 10 (CRITERIO DEL ESTUDIO: la columna del juego es 1")."""
+    if n_aparatos >= 10:
+        return RED["af"]["columna"]
+    if n_aparatos >= 3:
+        return RED["af"]["ramal"]
+    return RED["af"]["derivacion"]
+
+
+# R-008 Tablas 15 y 16, columna de 100 mm/h: la nota de la Tabla 15 manda usar la
+# precipitacion de 4 pulgadas por hora. Area de techo proyectada en m2.
+LLUVIA_MM_H = 100
+BAJANTE_PLUVIAL_M2 = (('3"', 204), ('4"', 427), ('6"', 1254), ('8"', 2694))
+COLECTOR_PLUVIAL_M2 = {
+    1.0: (('3"', 76), ('4"', 167), ('6"', 497), ('8"', 1068)),
+    2.0: (('3"', 108), ('4"', 246), ('5"', 438), ('6"', 701), ('8"', 1514)),
+    4.0: (('3"', 153), ('4"', 349), ('5"', 621), ('6"', 994), ('8"', 2137)),
+}
+
+
+def bajante_pluvial(area_m2):
+    """Diametro del bajante pluvial para esa area de techo (Tabla 15, min. 3" Art. 119)."""
+    for d, tope in BAJANTE_PLUVIAL_M2:
+        if area_m2 <= tope:
+            return d
+    return None
+
+
+def colector_pluvial(area_m2, pendiente=2.0):
+    """Diametro del colector pluvial horizontal (Tabla 16, min. 3" Art. 119)."""
+    for d, tope in COLECTOR_PLUVIAL_M2[pendiente]:
+        if area_m2 <= tope:
+            return d
+    return None
+
+
+def bajantes_de_techo(caja, area_m2, retiro=0.15):
+    """Bajantes pluviales en las cuatro esquinas del techo, como el ejemplo del
+    R-008 (Anexo 1 g), cada uno con su cuarto del area y su diametro (Tabla 15)."""
+    x0, y0, x1, y1 = caja
+    n = 4
+    parte = area_m2 / n
+    d = bajante_pluvial(parte)
+    return [{"x": x, "y": y, "area_m2": parte, "diametro": d}
+            for x, y in ((x0 + retiro, y0 + retiro), (x1 - retiro, y0 + retiro),
+                         (x1 - retiro, y1 - retiro), (x0 + retiro, y1 - retiro))]

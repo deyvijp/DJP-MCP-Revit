@@ -21,6 +21,29 @@ class Clases(unittest.TestCase):
         for familia, clase in casos.items():
             self.assertEqual(clase, is_reglas.clase_de(familia), familia)
 
+    def test_la_mampara_no_es_otra_ducha(self):
+        self.assertIsNone(is_reglas.clase_de("Sanitary_Shower-screens_Duscholux_DuschoGravity_Slider-door-shower"))
+        self.assertEqual("ducha", is_reglas.clase_de("Shower_columns_15486 (1)"))
+
+    def test_siglas_de_la_leyenda_del_mopc(self):
+        self.assertEqual("Lm", is_reglas.SIGLA["lavamanos"])     # R-008 Anexo 1 h
+        self.assertEqual("Fr", is_reglas.SIGLA["fregadero"])
+        self.assertEqual("Lv", is_reglas.SIGLA["lavadero"])
+
+    def test_pluvial_por_las_tablas_15_y_16(self):
+        self.assertEqual('3"', is_reglas.bajante_pluvial(47.0))       # 188 m2 / 4 bajantes
+        self.assertEqual('4"', is_reglas.bajante_pluvial(300.0))
+        self.assertEqual('4"', is_reglas.colector_pluvial(188.0, 2.0))  # 2 %: 4" hasta 246 m2
+        self.assertEqual('6"', is_reglas.colector_pluvial(188.0, 1.0))  # 1 %: 4" solo hasta 167
+        b = is_reglas.bajantes_de_techo((0, 0, 10, 19), 188.0)
+        self.assertEqual(4, len(b))
+        self.assertEqual('3"', b[0]["diametro"])
+
+    def test_diametro_de_agua_fria_por_aparatos(self):
+        self.assertEqual('1/2"', is_reglas.diametro_af(2))
+        self.assertEqual('3/4"', is_reglas.diametro_af(3))
+        self.assertEqual('1"', is_reglas.diametro_af(12))
+
     def test_diametros_del_cuadro_del_estudio(self):
         i = is_reglas.ficha("inodoro")
         self.assertEqual('4"', i["ar"])          # R-008: inodoro Ø4"

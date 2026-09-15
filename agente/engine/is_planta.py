@@ -1,27 +1,40 @@
 # -*- coding: utf-8 -*-
-"""Plantas sanitarias del estudio sobre el modelo (IronPython, dentro de Revit).
+"""Plantas sanitarias segun el R-008 del MOPC (IronPython, dentro de Revit).
 
     import is_planta
-    r = is_planta.agua_potable(doc, DB, app, "Nivel 1")     # «IS Agua potable Nivel 1»
-    r = is_planta.agua_residual(doc, DB, app, "Nivel 1")    # «IS Agua residual Nivel 1»
-    r = is_planta.proyecto(doc, DB, app)                    # las dos de cada nivel con aparatos
+    r = is_planta.proyecto(doc, DB, app)                 # AP, AR y pluvial de CADA nivel + desague de techo
+    r = is_planta.agua_potable(doc, DB, app, "Nivel 2")  # una sola planta
 
-Lee los aparatos sanitarios del modelo (inodoros, lavamanos, duchas, fregaderos,
-lavadora), les pone lo que dice el cuadro del estudio (is_reglas) y dibuja:
+Lo que pide el R-008 (2010) y como se cumple:
+  Art. 6 b, d, f  planta de agua potable, de aguas residuales y de pluviales de cada
+                  nivel, y planta de desague de techo: «IS Agua potable <nivel>»,
+                  «IS Agua residual <nivel>», «IS Pluvial <nivel>», «IS Desagüe de techo».
+  Art. 9          escala no menor de 1:100: se dibuja a 1:50.
+  Art. 12-14      tuberias exteriores e interiores con diametro, pendiente y sentido
+                  del flujo, cajas de inspeccion, trampa de grasa y disposicion final;
+                  espacios identificados y cada aparato en su sitio.
+  Art. 127        simbolos y abreviaturas del MOPC (Anexo 1 h): A.F. discontinua, A.C.
+                  trazo y punto, arrastre continua, B.D. circulo negro, C.V., C.I.,
+                  T.G., VP, C.E., B.P. y S con flecha.
+  Art. 105/110    pluvial separado del sanitario y con su propia salida.
+  Art. 133-135    C.I. en cada empalme de planta baja, en cada cambio de direccion, a
+                  no mas de 15 m y antes de la acometida; T.G. de 1.00 x 0.80 a no mas
+                  de 5 m del fregadero.
+  Tablas 15-16    bajantes y colector pluvial por area de techo a 100 mm/h.
 
-  AP: columna de agua fria (CAF) en el lavado o la cocina, red de agua fria en
-      arbol hasta cada aparato (Ø3/4" el tramo que alimenta 3 o mas aparatos, Ø1/2"
-      la derivacion, nota 3 del juego y R-008), calentador junto a la columna y
-      red de agua caliente a los aparatos que la llevan.
-  AR: cada aparato a su punto de descarga con su diametro (inodoro Ø4", resto
-      Ø2") y S 2 %; en planta baja un registro (RI) por nucleo humedo, fuera de la
-      casa, encadenados por el colector Ø4" S 2 % hasta «Hacia colector
-      municipal»; en plantas altas una bajante (BD Ø4") por nucleo; columna de
-      ventilacion (CV Ø3") en cada bano con inodoro; desague de piso (DP) en banos
-      y lavado; trampa de grasa (TG) junto al fregadero de la planta baja.
+Cada planta es una vista NUEVA del nivel (ViewPlan.Create), no un duplicado de la
+arquitectonica: sin plantilla, sin electricidad, sin mobiliario ni cotas; quedan
+muros, huecos, escaleras, aparatos y el nombre de cada espacio.
 
-Todo lo dibujado lleva estilos de linea y tipo de texto propios («IS ...») para
-poder regenerar borrando solo lo de Pascore (ver revit-borrar-solo-lo-propio).
+La casa se resuelve entera antes de dibujar (_modelo): en cada nivel hay un nucleo
+humedo por espacio con aparatos, con su punto de salida en el muro que da al
+exterior mas cercano. Ahi van, en plantas altas, la bajante (B.D.) y a su lado la
+columna de ventilacion (C.V.) y las columnas de agua (C.A.F./C.A.C.) que suben
+desde el 1er nivel, asi que las plantas de todos los niveles cuadran entre si. En
+el 1er nivel el colector va FUERA de la casa, a ANILLO_M de los espacios, con C.I.
+en los empalmes, las esquinas y cada 15 m, hasta la salida por el frente.
+
+Lo que es criterio y no norma va marcado CRITERIO DEL ESTUDIO.
 """
 import math
 import os
@@ -29,58 +42,128 @@ import sys
 
 FT = 1.0 / 0.3048
 M = 0.3048
+ESCALA = 50
 PREFIJO_AP = "IS Agua potable "
 PREFIJO_AR = "IS Agua residual "
-TIPO_TEXTO = "IS Texto"
-# estilo -> (grosor, color RGB). El juego del estudio distingue por tipo de linea;
-# aqui ademas por color para que en pantalla se lea (CRITERIO DEL ESTUDIO).
+PREFIJO_PL = "IS Pluvial "
+VISTA_TECHO = "IS Desag\xfce de techo"
+TITULO = {"ap": "DETALLE PLANTA SANITARIA AP %s", "ar": "DETALLE PLANTA SANITARIA AR %s",
+          "pl": "DETALLE PLANTA DESAGUE PLUVIAL %s", "techo": "DETALLE PLANTA DESAGUE DE TECHO"}
+ORDINAL = {"Nivel 1": "1ER NIVEL", "Nivel 2": "2DO NIVEL", "Nivel 3": "3ER NIVEL", "Nivel 4": "4TO NIVEL"}
+# CRITERIO DEL ESTUDIO: colector sanitario a 1.75 m de la cara de los espacios (cabe
+# la T.G. de 1.00 x 0.80 entre el muro y el colector) y pluvial medio metro mas afuera.
+ANILLO_M = 1.75
+ANILLO_PL_M = 2.25
+SALIDA = "S"            # lado de la calle; el sur del modelo si no se indica otro
+CADA_M = 15.0           # Art. 133 b
+NORMAL = {"S": (0.0, -1.0), "N": (0.0, 1.0), "O": (-1.0, 0.0), "E": (1.0, 0.0)}
+
+# estilo -> (grosor, patron). Negro, como la leyenda del MOPC (Anexo 1 h).
 ESTILOS = {
-    "IS Agua fria": (3, (0, 90, 200)),
-    "IS Agua caliente": (3, (200, 30, 30)),
-    "IS Agua residual": (5, (110, 70, 30)),
-    "IS Ventilacion": (2, (0, 140, 60)),
+    "IS Agua fria": (3, "IS Discontinua"),
+    "IS Agua caliente": (3, "IS Trazo y punto"),
+    "IS Agua residual": (5, None),
+    "IS Pluvial": (5, None),
+    "IS Techo": (2, None),
+    "IS Guia": (1, None),
 }
-
-
-def _carpeta_familias(app):
-    return os.path.join(os.environ.get("APPDATA", ""), "Pascore", "familias", app.VersionNumber, "IS")
+PATRONES = {"IS Discontinua": (("d", 3.0), ("s", 1.5)),
+            "IS Trazo y punto": (("d", 3.0), ("s", 1.0), ("p", 0.0), ("s", 1.0))}
+TEXTOS = {"IS Texto": (2.0, 0), "IS Sigla": (2.5, 1), "IS Titulo 5mm": (5.0, 1)}
+OCULTAR = ("OST_LightingFixtures", "OST_LightingDevices", "OST_ElectricalFixtures", "OST_ElectricalEquipment",
+           "OST_CommunicationDevices", "OST_DataDevices", "OST_FireAlarmDevices", "OST_SecurityDevices",
+           "OST_NurseCallDevices", "OST_TelephoneDevices", "OST_Conduit", "OST_ConduitFitting", "OST_CableTray",
+           "OST_CableTrayFitting", "OST_MechanicalEquipment", "OST_DuctCurves", "OST_DuctTerminal",
+           "OST_Furniture", "OST_FurnitureSystems", "OST_Planting", "OST_Entourage", "OST_Parking", "OST_Site",
+           "OST_Topography", "OST_Toposolid", "OST_Ceilings", "OST_Dimensions", "OST_Grids", "OST_Sections",
+           "OST_Elev", "OST_Callouts", "OST_DoorTags", "OST_WindowTags", "OST_Viewers", "OST_ReferencePoints",
+           "OST_CLines", "OST_RoomSeparationLines", "OST_Levels", "OST_SpotElevations", "OST_SiteProperty",
+           "OST_SitePropertyLineSegment", "OST_BuildingPad")
 
 
 def _motor():
-    sys.path.append(os.path.dirname(os.path.abspath(__file__)))
+    d = os.path.dirname(os.path.abspath(__file__))
+    if d not in sys.path:
+        sys.path.append(d)
+
+
+def _ordinal(nombre):
+    return ORDINAL.get(nombre, nombre.upper())
+
+
+def _dist(a, b):
+    return math.hypot(b[0] - a[0], b[1] - a[1])
+
+
+# --------------------------------------------------------------------------- estilos
+
+def _patron(doc, DB, nombre):
+    e = DB.LinePatternElement.GetLinePatternElementByName(doc, nombre)
+    if e is not None:
+        return e
+    from System.Collections.Generic import List
+    tipos = {"d": DB.LinePatternSegmentType.Dash, "s": DB.LinePatternSegmentType.Space,
+             "p": DB.LinePatternSegmentType.Dot}
+    segs = List[DB.LinePatternSegment]()
+    for t, mm in PATRONES[nombre]:
+        segs.Add(DB.LinePatternSegment(tipos[t], mm / 304.8))
+    lp = DB.LinePattern(nombre)
+    lp.SetSegments(segs)
+    return DB.LinePatternElement.Create(doc, lp)
 
 
 def _estilo(doc, DB, nombre):
+    """Estilo de linea IS (se crea o se pone al dia: negro, grosor y patron de la leyenda)."""
     lineas = doc.Settings.Categories.get_Item(DB.BuiltInCategory.OST_Lines)
-    for sub in lineas.SubCategories:
-        if sub.Name == nombre:
-            return sub.GetGraphicsStyle(DB.GraphicsStyleType.Projection)
-    sub = doc.Settings.Categories.NewSubcategory(lineas, nombre)
-    grosor, (r, g, b) = ESTILOS[nombre]
+    sub = None
+    for s in lineas.SubCategories:
+        if s.Name == nombre:
+            sub = s
+            break
+    if sub is None:
+        sub = doc.Settings.Categories.NewSubcategory(lineas, nombre)
+    grosor, patron = ESTILOS[nombre]
     sub.SetLineWeight(grosor, DB.GraphicsStyleType.Projection)
-    sub.LineColor = DB.Color(r, g, b)
+    sub.LineColor = DB.Color(0, 0, 0)
+    pid = _patron(doc, DB, patron).Id if patron else DB.LinePatternElement.GetSolidPatternId()
+    sub.SetLinePatternId(pid, DB.GraphicsStyleType.Projection)
     return sub.GetGraphicsStyle(DB.GraphicsStyleType.Projection)
 
 
-def _tipo_texto(doc, DB):
+def _tipo_texto(doc, DB, nombre="IS Texto"):
     tipos = list(DB.FilteredElementCollector(doc).OfClass(DB.TextNoteType))
-    for t in tipos:
-        p = t.get_Parameter(DB.BuiltInParameter.SYMBOL_NAME_PARAM)
-        if p and p.AsString() == TIPO_TEXTO:
-            return t
-    def tam(t):
-        p = t.get_Parameter(DB.BuiltInParameter.TEXT_SIZE)
-        return p.AsDouble() if p else 1.0
-    return min(tipos, key=tam).Duplicate(TIPO_TEXTO)
+    t = None
+    for x in tipos:
+        p = x.get_Parameter(DB.BuiltInParameter.SYMBOL_NAME_PARAM)
+        if p and p.AsString() == nombre:
+            t = x
+            break
+    if t is None:
+        def tam(x):
+            p = x.get_Parameter(DB.BuiltInParameter.TEXT_SIZE)
+            return p.AsDouble() if p else 1.0
+        t = min(tipos, key=tam).Duplicate(nombre)
+    mm, negrita = TEXTOS[nombre]
+    for bip, val in ((DB.BuiltInParameter.TEXT_SIZE, mm / 304.8), (DB.BuiltInParameter.TEXT_STYLE_BOLD, negrita),
+                     (DB.BuiltInParameter.TEXT_BACKGROUND, 1)):
+        p = t.get_Parameter(bip)
+        if p and not p.IsReadOnly:
+            p.Set(float(val) if p.StorageType == DB.StorageType.Double else int(val))
+    return t
 
+
+# --------------------------------------------------------------------------- lectura del modelo
 
 def _nivel(doc, DB, nombre):
     return [l for l in DB.FilteredElementCollector(doc).OfClass(DB.Level) if l.Name == nombre][0]
 
 
 def _aparatos(doc, DB, nivel, habs):
-    """Aparatos sanitarios del nivel, volcados en metros y con su habitacion."""
+    """Aparatos sanitarios del nivel, en metros, cada uno con su espacio (el que lo
+    contiene de verdad: IsPointInRoom, del mas pequeno al mas grande)."""
     import is_reglas
+    por_area = sorted(habs, key=lambda h: h["area_m2"])
+    z = nivel.Elevation + 1.0 * FT
     instancias = []
     for cat in (DB.BuiltInCategory.OST_PlumbingFixtures, DB.BuiltInCategory.OST_SpecialityEquipment):
         for e in DB.FilteredElementCollector(doc).OfCategory(cat).WhereElementIsNotElementType():
@@ -94,25 +177,330 @@ def _aparatos(doc, DB, nivel, habs):
             if bb is None:
                 continue
             x, y = (bb.Min.X + bb.Max.X) / 2 * M, (bb.Min.Y + bb.Max.Y) / 2 * M
-            hab = ""
-            for h in habs:
-                x0, y0, x1, y1 = h["caja"]
-                if x0 <= x <= x1 and y0 <= y <= y1:
-                    hab = h["nombre"]
-                    break
-            instancias.append({"familia": familia, "x": x, "y": y, "habitacion": hab, "nivel": nivel.Name,
-                               "id": e.Id})
+            hab = None
+            for h in por_area:
+                try:
+                    if h["elemento"].IsPointInRoom(DB.XYZ(x * FT, y * FT, z)):
+                        hab = h
+                        break
+                except Exception:
+                    pass
+            if hab is None:
+                for h in por_area:
+                    x0, y0, x1, y1 = h["caja"]
+                    if x0 - 0.15 <= x <= x1 + 0.15 and y0 - 0.15 <= y <= y1 + 0.15:
+                        hab = h
+                        break
+            instancias.append({"familia": familia, "x": x, "y": y, "habitacion": hab["nombre"] if hab else "",
+                               "hab": hab, "nivel": nivel.Name})
     return is_reglas.aparatos(instancias)
 
 
-def _limpiar(doc, DB, vista, estilos, tipo_texto):
-    """Borra de la vista SOLO lo que dibujo Pascore (estilos IS, texto IS, simbolos IS)."""
+def _salida(caja, cx, cy, anillo):
+    """Por que muro sale el nucleo: el lado del colector mas cercano a sus aparatos.
+    Devuelve (lado, punto en el muro, punto en el colector, direccion a lo largo del muro)."""
+    x0, y0, x1, y1 = caja
+    X0, Y0, X1, Y1 = anillo
+
+    def cl(v, a, b):
+        return (a + b) / 2.0 if a > b else min(max(v, a), b)
+    yy = cl(cy, y0 + 0.25, y1 - 0.25)
+    xx = cl(cx, x0 + 0.25, x1 - 0.25)
+    ops = [(cx - X0, "O", (x0 + 0.12, yy), (X0, yy), (0.0, 1.0)),
+           (X1 - cx, "E", (x1 - 0.12, yy), (X1, yy), (0.0, 1.0)),
+           (cy - Y0, "S", (xx, y0 + 0.12), (xx, Y0), (1.0, 0.0)),
+           (Y1 - cy, "N", (xx, y1 - 0.12), (xx, Y1), (1.0, 0.0))]
+    o = min(ops, key=lambda o: o[0])
+    return o[1], o[2], o[3], o[4]
+
+
+def _sobre_muro(P, along, d, caja):
+    x0, y0, x1, y1 = caja
+    x = min(max(P[0] + along[0] * d, x0 + 0.12), x1 - 0.12)
+    y = min(max(P[1] + along[1] * d, y0 + 0.12), y1 - 0.12)
+    return (x, y)
+
+
+def _pared(a):
+    """Salida de agua del aparato: en el muro de su espacio mas cercano."""
+    h = a.get("hab")
+    if not h:
+        return (a["x"], a["y"]), (1.0, 0.0)
+    x0, y0, x1, y1 = h["caja"]
+    x, y = a["x"], a["y"]
+    ops = [(x - x0, (x0 + 0.10, y), (0.0, 1.0)), (x1 - x, (x1 - 0.10, y), (0.0, 1.0)),
+           (y - y0, (x, y0 + 0.10), (1.0, 0.0)), (y1 - y, (x, y1 - 0.10), (1.0, 0.0))]
+    o = min(ops, key=lambda o: o[0])
+    return o[1], o[2]
+
+
+def _nucleos(piso, anillo):
+    import is_reglas
+    grupos = {}
+    for a in piso["aparatos"]:
+        h = a.get("hab")
+        clave = (h["numero"] or str(h["id"])) if h else "?"
+        grupos.setdefault(clave, []).append(a)
+    nucleos = []
+    for clave in sorted(grupos, key=str):
+        lista = grupos[clave]
+        h = lista[0].get("hab")
+        cx = sum(a["x"] for a in lista) / len(lista)
+        cy = sum(a["y"] for a in lista) / len(lista)
+        caja = h["caja"] if h else (cx - 0.5, cy - 0.5, cx + 0.5, cy + 0.5)
+        lado, P, Q, along = _salida(caja, cx, cy, anillo)
+        clases = set(a["clase"] for a in lista)
+        c = {"hab": h, "nombre": h["nombre"] if h else "?", "caja": caja, "aparatos": lista, "cx": cx, "cy": cy,
+             "lado": lado, "P": P, "Q": Q, "along": along, "nivel": piso["nivel"].Name,
+             "inodoro": "inodoro" in clases, "grasa": "fregadero" in clases,
+             "n_af": len([a for a in lista if a.get("af")]), "n_ac": len([a for a in lista if a.get("ac")])}
+        c["cv"] = _sobre_muro(P, along, 0.30, caja)
+        c["caf"] = _sobre_muro(P, along, -0.30, caja)
+        c["cac"] = _sobre_muro(P, along, -0.50, caja)
+        # bajante: Ø4" con inodoro (R-008); Ø3" el resto, como las del Anexo 1 d/e
+        c["bd"] = is_reglas.RED["ar"]["inodoro"] if c["inodoro"] else '3"'
+        nucleos.append(c)
+    return nucleos
+
+
+def _techo(doc, DB, pisos, huella):
+    """La losa o cubierta que tapa la casa: la mas baja por encima del ultimo nivel
+    con espacios que cubra al menos la mitad de la huella."""
+    import is_reglas
+    arriba = pisos[-1]["nivel"].Elevation * M
+    X0, Y0, X1, Y1 = huella
+    mejor = None
+    for cat in (DB.BuiltInCategory.OST_Roofs, DB.BuiltInCategory.OST_Floors):
+        for e in DB.FilteredElementCollector(doc).OfCategory(cat).WhereElementIsNotElementType():
+            bb = e.get_BoundingBox(None)
+            if bb is None or bb.Max.Z * M < arriba + 2.0:
+                continue
+            c = (bb.Min.X * M, bb.Min.Y * M, bb.Max.X * M, bb.Max.Y * M)
+            ix = max(0.0, min(c[2], X1) - max(c[0], X0))
+            iy = max(0.0, min(c[3], Y1) - max(c[1], Y0))
+            cubre = ix * iy / max(1e-6, (X1 - X0) * (Y1 - Y0))
+            if cubre < 0.5:
+                continue
+            clave = (bb.Max.Z, -cubre)
+            if mejor is None or clave < mejor[0]:
+                mejor = (clave, e, c, bb.Max.Z * M)
+    if mejor is None:
+        return None
+    _, e, caja, z = mejor
+    p = e.get_Parameter(DB.BuiltInParameter.HOST_AREA_COMPUTED)
+    area = p.AsDouble() * M * M if p and p.AsDouble() > 0 else (caja[2] - caja[0]) * (caja[3] - caja[1])
+    nivel = doc.GetElement(e.LevelId) if e.LevelId != DB.ElementId.InvalidElementId else None
+    contorno = _contorno_superior(DB, e)
+    bajantes = _bajantes_en_esquinas(doc, DB, pisos[-1], caja, area, contorno)
+    return {"caja": caja, "area_m2": area, "nivel": nivel, "z": z, "contorno": contorno,
+            "bajantes": bajantes or is_reglas.bajantes_de_techo(caja, area)}
+
+
+def _contorno_superior(DB, e):
+    """Contorno real de la cara superior de la losa (no su caja: la losa puede tener
+    volados y entrantes). Lista de puntos en metros, o None."""
+    try:
+        mejor = None
+        for r in DB.HostObjectUtils.GetTopFaces(e):
+            f = e.GetGeometryObjectFromReference(r)
+            for lazo in f.GetEdgesAsCurveLoops():
+                pts = []
+                for c in lazo:
+                    for q in list(c.Tessellate())[:-1]:
+                        pts.append((q.X * M, q.Y * M))
+                a = abs(sum(pts[i][0] * pts[i - 1][1] - pts[i - 1][0] * pts[i][1] for i in range(len(pts)))) / 2.0
+                if mejor is None or a > mejor[0]:
+                    mejor = (a, pts)
+        return mejor[1] if mejor else None
+    except Exception:
+        return None
+
+
+def _dentro(p, poli):
+    x, y = p
+    dentro = False
+    j = len(poli) - 1
+    for i in range(len(poli)):
+        xi, yi = poli[i]
+        xj, yj = poli[j]
+        if (yi > y) != (yj > y) and x < (xj - xi) * (y - yi) / (yj - yi) + xi:
+            dentro = not dentro
+        j = i
+    return dentro
+
+
+def _esquinas_convexas(doc, DB, piso):
+    """Esquinas exteriores (convexas) de los muros del ultimo nivel con espacios:
+    en la esquina de muros, solo uno de los cuatro cuadrantes cae dentro de la casa."""
+    nivel = piso["nivel"]
+    z = nivel.Elevation + 1.0 * FT
+    cuartos = [h["elemento"] for h in piso["habs"]]
+
+    def en_casa(x, y):
+        for r in cuartos:
+            try:
+                if r.IsPointInRoom(DB.XYZ(x * FT, y * FT, z)):
+                    return True
+            except Exception:
+                pass
+        return False
+    puntos = []
+    for w in DB.FilteredElementCollector(doc).OfClass(DB.Wall):
+        bb = w.get_BoundingBox(None)
+        lc = w.Location
+        if bb is None or not (bb.Min.Z <= z <= bb.Max.Z) or not isinstance(lc, DB.LocationCurve) \
+                or not isinstance(lc.Curve, DB.Line):
+            continue
+        for k in (0, 1):
+            q = lc.Curve.GetEndPoint(k)
+            q = (q.X * M, q.Y * M)
+            if not any(_dist(q, o[0]) < 0.05 for o in puntos):
+                puntos.append((q, w.Width * M))
+    fuera = []
+    for q, ancho in puntos:
+        d = max(0.4, ancho)
+        cuad = [(sx, sy) for sx in (1, -1) for sy in (1, -1) if en_casa(q[0] + sx * d, q[1] + sy * d)]
+        if len(cuad) == 1:
+            fuera.append(q)
+    return fuera
+
+
+def _bajantes_en_esquinas(doc, DB, piso, caja, area, contorno):
+    """Cuatro bajantes pluviales (R-008 Anexo 1 g) en las esquinas EXTERIORES reales
+    de la casa mas cercanas a las cuatro esquinas del techo, empotrados en la esquina
+    del muro y siempre bajo la losa. El area se reparte y el Ø sale de la Tabla 15."""
+    import is_reglas
+    esquinas = [q for q in _esquinas_convexas(doc, DB, piso) if contorno is None or _dentro(q, contorno)]
+    if not esquinas:
+        return None
+    x0, y0, x1, y1 = caja
+    elegidas = []
+    for c in ((x0, y0), (x1, y0), (x1, y1), (x0, y1)):
+        libres = [q for q in esquinas if q not in elegidas]
+        if libres:
+            elegidas.append(min(libres, key=lambda q: _dist(q, c)))
+    parte = area / len(elegidas)
+    d = is_reglas.bajante_pluvial(parte)
+    return [{"x": q[0], "y": q[1], "area_m2": parte, "diametro": d} for q in elegidas]
+
+
+def _modelo(doc, DB, salida=SALIDA):
+    """La casa resuelta: niveles con espacios, aparatos, nucleos, huella y techo."""
+    _motor()
+    import ie_planta, is_reglas
+    reload(is_reglas)
+    pisos = []
+    for l in sorted(DB.FilteredElementCollector(doc).OfClass(DB.Level), key=lambda l: l.Elevation):
+        habs = ie_planta._habitaciones(doc, DB, l)
+        if habs:
+            pisos.append({"nivel": l, "habs": habs, "aparatos": _aparatos(doc, DB, l, habs)})
+    if not pisos:
+        raise Exception("el modelo no tiene espacios con area: coloca las habitaciones antes")
+    cajas = [h["caja"] for p in pisos for h in p["habs"]]
+    huella = (min(c[0] for c in cajas), min(c[1] for c in cajas), max(c[2] for c in cajas), max(c[3] for c in cajas))
+    anillo = (huella[0] - ANILLO_M, huella[1] - ANILLO_M, huella[2] + ANILLO_M, huella[3] + ANILLO_M)
+    anillo_pl = (huella[0] - ANILLO_PL_M, huella[1] - ANILLO_PL_M, huella[2] + ANILLO_PL_M, huella[3] + ANILLO_PL_M)
+    for k, p in enumerate(pisos):
+        p["indice"] = k
+        p["planta_baja"] = (k == 0)
+        p["nucleos"] = _nucleos(p, anillo)
+    return {"pisos": pisos, "huella": huella, "anillo": anillo, "anillo_pl": anillo_pl, "salida": salida,
+            "techo": _techo(doc, DB, pisos, huella)}
+
+
+def _piso(mod, nombre):
+    for p in mod["pisos"]:
+        if p["nivel"].Name == nombre:
+            return p
+    return None
+
+
+# --------------------------------------------------------------------------- vistas
+
+def _configurar(doc, DB, v, caja, techo=False):
+    try:
+        v.ViewTemplateId = DB.ElementId.InvalidElementId
+    except Exception:
+        pass
+    v.Scale = ESCALA
+    try:
+        v.DetailLevel = DB.ViewDetailLevel.Medium
+    except Exception:
+        pass
+    for nombre_cat in OCULTAR:
+        bic = getattr(DB.BuiltInCategory, nombre_cat, None)
+        if bic is None:
+            continue
+        try:
+            v.SetCategoryHidden(DB.ElementId(bic), True)
+        except Exception:
+            pass
+    try:
+        ogs = DB.OverrideGraphicSettings()          # suelos sin trama de acabado
+        ogs.SetSurfaceForegroundPatternVisible(False)
+        ogs.SetSurfaceBackgroundPatternVisible(False)
+        v.SetCategoryOverrides(DB.ElementId(DB.BuiltInCategory.OST_Floors), ogs)
+    except Exception:
+        pass
+    if techo:
+        vr = v.GetViewRange()
+        vr.SetOffset(DB.PlanViewPlane.BottomClipPlane, -0.5 * FT)
+        vr.SetOffset(DB.PlanViewPlane.ViewDepthPlane, -0.5 * FT)
+        v.SetViewRange(vr)
+    x0, y0, x1, y1 = caja
+    bb = v.CropBox
+    inv = bb.Transform.Inverse
+    p0 = inv.OfPoint(DB.XYZ(x0 * FT, y0 * FT, 0))
+    p1 = inv.OfPoint(DB.XYZ(x1 * FT, y1 * FT, 0))
+    bb.Min = DB.XYZ(min(p0.X, p1.X), min(p0.Y, p1.Y), bb.Min.Z)
+    bb.Max = DB.XYZ(max(p0.X, p1.X), max(p0.Y, p1.Y), bb.Max.Z)
+    v.CropBoxActive = True
+    v.CropBox = bb
+    v.CropBoxVisible = False
+
+
+def _vista(doc, DB, nivel, nombre, titulo, caja, techo=False):
+    """Planta NUEVA del nivel. Si hay una con ese nombre que no es de Pascore (p. ej.
+    el duplicado de la arquitectonica de la version anterior) se borra; si no se
+    puede (esta abierta) se renombra «(anterior)» y se crea la nueva."""
+    v = None
+    for x in DB.FilteredElementCollector(doc).OfClass(DB.ViewPlan):
+        if not x.IsTemplate and x.Name == nombre:
+            v = x
+            break
+    if v is not None:
+        p = v.get_Parameter(DB.BuiltInParameter.VIEW_DESCRIPTION)
+        propia = p is not None and p.AsString() == titulo and v.GenLevel is not None and v.GenLevel.Id == nivel.Id
+        if not propia:
+            try:
+                doc.Delete(v.Id)
+            except Exception:
+                nombres = set(x.Name for x in DB.FilteredElementCollector(doc).OfClass(DB.ViewPlan))
+                k = 1
+                while "%s (anterior %d)" % (nombre, k) in nombres:
+                    k += 1
+                v.Name = "%s (anterior %d)" % (nombre, k)
+            v = None
+    nueva = v is None
+    if nueva:
+        vft = [t for t in DB.FilteredElementCollector(doc).OfClass(DB.ViewFamilyType)
+               if t.ViewFamily == DB.ViewFamily.FloorPlan][0]
+        v = DB.ViewPlan.Create(doc, vft.Id, nivel.Id)
+        v.Name = nombre
+        v.get_Parameter(DB.BuiltInParameter.VIEW_DESCRIPTION).Set(titulo)
+    _configurar(doc, DB, v, caja, techo)
+    return v, nueva
+
+
+def _limpiar(doc, DB, vista, estilos, textos):
+    """Borra de la vista SOLO lo que dibujo Pascore (estilos IS, textos IS, simbolos IS)."""
     ids_estilo = set(e.Id for e in estilos.values())
+    ids_texto = set(t.Id for t in textos.values())
     for e in list(DB.FilteredElementCollector(doc, vista.Id).OfClass(DB.CurveElement)):
         if isinstance(e, DB.DetailCurve) and e.LineStyle is not None and e.LineStyle.Id in ids_estilo:
             doc.Delete(e.Id)
     for e in list(DB.FilteredElementCollector(doc, vista.Id).OfClass(DB.TextNote)):
-        if e.GetTypeId() == tipo_texto.Id:
+        if e.GetTypeId() in ids_texto:
             doc.Delete(e.Id)
     for e in list(DB.FilteredElementCollector(doc, vista.Id).OfCategory(DB.BuiltInCategory.OST_DetailComponents)
                   .WhereElementIsNotElementType()):
@@ -123,58 +511,187 @@ def _limpiar(doc, DB, vista, estilos, tipo_texto):
             pass
 
 
-class _Lienzo(object):
-    """Dibuja en una vista: tramos de tuberia, simbolos y rotulos."""
+def _espacios(doc, DB, vista, nivel, L):
+    """Nombre de cada espacio (Art. 12 b y 13 b): etiqueta de habitacion del proyecto."""
+    ya = set()
+    for t in DB.FilteredElementCollector(doc, vista.Id).OfCategory(DB.BuiltInCategory.OST_RoomTags) \
+            .WhereElementIsNotElementType():
+        try:
+            ya.add(t.TaggedLocalRoomId.ToString())
+        except Exception:
+            pass
+    n = 0
+    for r in DB.FilteredElementCollector(doc).OfCategory(DB.BuiltInCategory.OST_Rooms).WhereElementIsNotElementType():
+        if r.Area <= 0 or r.LevelId != nivel.Id or r.Location is None:
+            continue
+        pt = r.Location.Point
+        if r.Id.ToString() not in ya:
+            try:
+                doc.Create.NewRoomTag(DB.LinkElementId(r.Id), DB.UV(pt.X, pt.Y), vista.Id)
+                n += 1
+            except Exception:
+                pass
+        x, y = pt.X * M, pt.Y * M
+        L.reservar(x - 1.1, y - 0.30, x + 1.1, y + 0.30)
+    return n
 
-    def __init__(self, doc, DB, vista, simbolos, tipo_texto):
+
+# --------------------------------------------------------------------------- dibujo
+
+class _Lienzo(object):
+    """Dibuja en una vista: tramos, simbolos, rotulos (sin pisarse) y flechas."""
+
+    def __init__(self, doc, DB, vista, simbolos, textos, estilos):
         self.doc, self.DB, self.vista = doc, DB, vista
-        self.simbolos, self.tipo_texto = simbolos, tipo_texto
+        self.simbolos, self.textos, self.estilos = simbolos, textos, estilos
         self.ocupado = []
-        tam = tipo_texto.get_Parameter(DB.BuiltInParameter.TEXT_SIZE).AsDouble() * M * vista.Scale
-        self.alto, self.ancho = tam * 1.7, tam * 0.9
+        tam = textos["IS Texto"].get_Parameter(DB.BuiltInParameter.TEXT_SIZE).AsDouble() * M * vista.Scale
+        self.alto = tam * 1.45
+        self.car = tam * 0.78
         self.n_tramos = 0
+
+    def reservar(self, x0, y0, x1, y1):
+        self.ocupado.append((x0, y0, x1, y1))
+
+    def _choca(self, c):
+        return any(not (c[2] < o[0] or o[2] < c[0] or c[3] < o[1] or o[3] < c[1]) for o in self.ocupado)
 
     def tramo(self, a, b, estilo):
         DB = self.DB
-        if math.hypot(b[0] - a[0], b[1] - a[1]) < 0.05:
+        if _dist(a, b) < 0.02:
             return None
         c = self.doc.Create.NewDetailCurve(self.vista, DB.Line.CreateBound(DB.XYZ(a[0] * FT, a[1] * FT, 0),
                                                                          DB.XYZ(b[0] * FT, b[1] * FT, 0)))
-        c.LineStyle = estilo
-        self.n_tramos += 1
+        c.LineStyle = self.estilos[estilo]
+        if estilo != "IS Guia":
+            self.n_tramos += 1
         return c
 
-    def ortogonal(self, a, b, estilo):
-        """Tuberia en L (primero en X, luego en Y), como se dibuja en los juegos del estudio."""
-        codo = (b[0], a[1])
+    def ortogonal(self, a, b, estilo, primero_x=True):
+        """Tuberia en L, como se dibuja en los juegos. Devuelve sus dos tramos."""
+        codo = (b[0], a[1]) if primero_x else (a[0], b[1])
         self.tramo(a, codo, estilo)
         self.tramo(codo, b, estilo)
-        return codo
+        return [(a, codo), (codo, b)]
 
     def simbolo(self, nombre, x, y):
         DB = self.DB
+        import is_familias
+        s = is_familias.FAMILIAS[nombre]
+        mx, my = {"IS Registro": (s / 2, s / 2), "IS Trampa de grasa": (s / 2, s * 0.4)}.get(nombre, (s, s))
+        self.reservar(x - mx, y - my, x + mx, y + my)
         return self.doc.Create.NewFamilyInstance(DB.XYZ(x * FT, y * FT, 0), self.simbolos[nombre], self.vista)
 
-    def texto(self, x, y, texto, evitar=True):
-        """Rotulo; si pisa otro, se corre hacia abajo hasta encontrar hueco."""
-        w, h = len(texto.split("\n")[0]) * self.ancho, (texto.count("\n") + 1) * self.alto
-        caja = (x, y - h, x + w, y)
-        if evitar:
-            for k in range(12):
-                if not any(not (caja[2] < o[0] or o[2] < caja[0] or caja[3] < o[1] or o[3] < caja[1])
-                           for o in self.ocupado):
-                    break
-                caja = (caja[0], caja[1] - h * 1.1, caja[2], caja[3] - h * 1.1)
-        self.ocupado.append(caja)
-        return self.DB.TextNote.Create(self.doc, self.vista.Id, self.DB.XYZ(caja[0] * FT, caja[3] * FT, 0),
-                                       texto, self.tipo_texto.Id)
+    def _medida(self, texto, tipo):
+        lineas = texto.split("\r")
+        k = 1.25 if tipo == "IS Sigla" else 1.0
+        return max(len(l) for l in lineas) * self.car * k, len(lineas) * self.alto * k
+
+    def _caja(self, x, y, w, h, ha, va, rot):
+        s = abs(math.sin(rot))
+        if s > 0.9:
+            return (x - h / 2, y - w / 2, x + h / 2, y + w / 2)
+        if s > 0.1:
+            r = max(w, h) * 0.45
+            return (x - r, y - r, x + r, y + r)
+        x0 = {"iz": x, "ce": x - w / 2, "de": x - w}[ha]
+        y1 = {"ar": y, "ce": y + h / 2, "ab": y + h}[va]
+        return (x0, y1 - h, x0 + w, y1)
+
+    def texto(self, x, y, texto, tipo="IS Texto", ha="iz", va="ce", rot=0.0, candidatos=None, evitar=True):
+        DB = self.DB
+        w, h = self._medida(texto, tipo)
+        opciones = candidatos or [(x, y, ha, va)]
+        elegido = None
+        for cx, cy, cha, cva in opciones:
+            c = self._caja(cx, cy, w, h, cha, cva, rot)
+            if not evitar or not self._choca(c):
+                elegido = (cx, cy, cha, cva, c)
+                break
+        if elegido is None:
+            cx, cy, cha, cva = opciones[0]
+            elegido = (cx, cy, cha, cva, self._caja(cx, cy, w, h, cha, cva, rot))
+        cx, cy, cha, cva, c = elegido
+        self.ocupado.append(c)
+        op = DB.TextNoteOptions(self.textos[tipo].Id)
+        op.HorizontalAlignment = {"iz": DB.HorizontalTextAlignment.Left, "ce": DB.HorizontalTextAlignment.Center,
+                                  "de": DB.HorizontalTextAlignment.Right}[cha]
+        op.VerticalAlignment = {"ar": DB.VerticalTextAlignment.Top, "ce": DB.VerticalTextAlignment.Middle,
+                                "ab": DB.VerticalTextAlignment.Bottom}[cva]
+        if rot:
+            op.Rotation = rot
+        return DB.TextNote.Create(self.doc, self.vista.Id, DB.XYZ(cx * FT, cy * FT, 0), texto, op)
+
+    def alrededor(self, x, y, d=0.28):
+        return [(x + d, y + d, "iz", "ab"), (x + d, y - d, "iz", "ar"), (x - d, y + d, "de", "ab"),
+                (x - d, y - d, "de", "ar"), (x + 2 * d, y, "iz", "ce"), (x - 2 * d, y, "de", "ce"),
+                (x, y + 2 * d, "ce", "ab"), (x, y - 2 * d, "ce", "ar")]
+
+    def rotulo_tramo(self, a, b, texto, lado=1, minimo=0.6, flujo=None):
+        """Rotulo paralelo al tramo (Ø, pendiente), a un lado de la linea. Con
+        `flujo` (vector) lleva la flecha del sentido del agua a continuacion del
+        texto, como «← Ø4" PVC S=2%» (R-008 Art. 12 a: sentido del flujo)."""
+        dx, dy = b[0] - a[0], b[1] - a[1]
+        if math.hypot(dx, dy) < minimo:
+            return None
+        ang = math.atan2(dy, dx)
+        if ang > math.pi / 2 + 1e-6:
+            ang -= math.pi
+        if ang < -math.pi / 2 + 1e-6:
+            ang += math.pi
+        nx, ny = -math.sin(ang), math.cos(ang)
+        d = self.alto * 0.75
+        cands = []
+        for f in (0.5, 0.35, 0.65, 0.22, 0.78):
+            for s in (lado, -lado):
+                cands.append((a[0] + dx * f + nx * d * s, a[1] + dy * f + ny * d * s, "ce", "ce"))
+        n = self.texto(0, 0, texto, rot=ang, candidatos=cands)
+        if flujo is not None and n is not None:
+            ux, uy = math.cos(ang), math.sin(ang)
+            sg = 1.0 if flujo[0] * ux + flujo[1] * uy >= 0 else -1.0
+            w, _ = self._medida(texto, "IS Texto")
+            c = n.Coord
+            px, py = c.X * M, c.Y * M
+            self.flecha((px + ux * sg * (w / 2 + 0.30), py + uy * sg * (w / 2 + 0.30)), (ux * sg, uy * sg))
+        return n
+
+    def guia(self, p, texto, tipo="IS Texto", d=0.45):
+        """Rotulo con linea de referencia al simbolo («BD-Ø4"», «CV-Ø3"», «VP»)."""
+        DB = self.DB
+        x, y = p
+        cands = []
+        for k in (1.0, 1.8, 2.6):
+            cands += [(x + d * k, y + d * k * 0.8, "iz", "ce"), (x + d * k, y - d * k * 0.8, "iz", "ce"),
+                      (x - d * k, y + d * k * 0.8, "de", "ce"), (x - d * k, y - d * k * 0.8, "de", "ce")]
+        n = self.texto(x, y, texto, tipo, candidatos=cands)
+        try:
+            izq = n.HorizontalAlignment == DB.HorizontalTextAlignment.Left
+            ld = n.AddLeader(DB.TextNoteLeaderTypes.TNLT_STRAIGHT_L if izq else DB.TextNoteLeaderTypes.TNLT_STRAIGHT_R)
+            ld.End = DB.XYZ(x * FT, y * FT, 0)
+        except Exception:
+            pass
+        return n
+
+    def flecha(self, p, d, largo=0.40):
+        """Sentido del flujo o de la pendiente (R-008 Anexo 1 h, «S»)."""
+        ux, uy = d
+        n = math.hypot(ux, uy) or 1.0
+        ux, uy = ux / n, uy / n
+        a = (p[0] - ux * largo / 2, p[1] - uy * largo / 2)
+        b = (p[0] + ux * largo / 2, p[1] + uy * largo / 2)
+        self.tramo(a, b, "IS Guia")
+        base = math.atan2(uy, ux) + math.pi
+        for s in (0.4, -0.4):
+            self.tramo(b, (b[0] + math.cos(base + s) * largo * 0.3, b[1] + math.sin(base + s) * largo * 0.3), "IS Guia")
+        self.reservar(min(a[0], b[0]) - 0.05, min(a[1], b[1]) - 0.05, max(a[0], b[0]) + 0.05, max(a[1], b[1]) + 0.05)
 
 
-def _arbol_con_raiz(puntos, raiz):
-    """Arbol de expansion minima desde `raiz` (indice) y cuantos aparatos cuelgan de
-    cada arista (para el diametro del tramo). Devuelve [(i, j, n_debajo)]."""
+def _arbol_con_raiz(puntos, raiz, pesos=None):
+    """Arbol de expansion minima (distancia en L, como se tiende la tuberia) desde
+    `raiz`, y el peso que cuelga de cada arista. Devuelve [(i, j, peso_debajo_de_j)]."""
     n = len(puntos)
-    dentro = {raiz}
+    pesos = pesos or [1] * n
+    dentro = set([raiz])
     padre = {}
     while len(dentro) < n:
         mejor = None
@@ -182,16 +699,14 @@ def _arbol_con_raiz(puntos, raiz):
             for j in range(n):
                 if j in dentro:
                     continue
-                d = math.hypot(puntos[i][0] - puntos[j][0], puntos[i][1] - puntos[j][1])
+                d = abs(puntos[i][0] - puntos[j][0]) + abs(puntos[i][1] - puntos[j][1])
                 if mejor is None or d < mejor[0]:
                     mejor = (d, i, j)
         padre[mejor[2]] = mejor[1]
         dentro.add(mejor[2])
-    debajo = dict((i, 1) for i in range(n))
+    debajo = dict((i, pesos[i]) for i in range(n))
     debajo[raiz] = 0
-    # acumular de las hojas hacia la raiz
-    orden = sorted(padre, key=lambda j: -_profundidad(j, padre))
-    for j in orden:
+    for j in sorted(padre, key=lambda j: -_profundidad(j, padre)):
         debajo[padre[j]] = debajo.get(padre[j], 0) + debajo[j]
     return [(padre[j], j, debajo[j]) for j in padre]
 
@@ -204,80 +719,178 @@ def _profundidad(j, padre):
     return d
 
 
-def _lugar_servicio(habs):
-    """La columna de agua y el calentador van en el lavado; si no hay, en la cocina."""
-    import ie_reglas
-    for tipo in ("lavado", "cocina"):
-        cand = [h for h in habs if ie_reglas.tipo_de(h["nombre"]) == tipo]
-        if cand:
-            h = max(cand, key=lambda x: x["area_m2"])
-            x0, y0, x1, y1 = h["caja"]
-            return (x0 + 0.25, y0 + 0.25), h["nombre"]
-    h = habs[0]
-    return (h["caja"][0] + 0.25, h["caja"][1] + 0.25), h["nombre"]
+def _red(L, raiz, objetivos, estilo, diametro, lado=1):
+    """Red en arbol desde la raiz a cada objetivo (punto, peso) con su Ø por tramo."""
+    if not objetivos:
+        return 0
+    pts = [raiz] + [p for p, _ in objetivos]
+    pesos = [0] + [w for _, w in objetivos]
+    for i, j, n in _arbol_con_raiz(pts, 0, pesos):
+        tramos = L.ortogonal(pts[i], pts[j], estilo)
+        largo = max(tramos, key=lambda s: _dist(s[0], s[1]))
+        L.rotulo_tramo(largo[0], largo[1], "\xd8" + diametro(n), lado=lado)
+    return len(objetivos)
 
 
-def _preparar(doc, DB, app, nivel, prefijo):
-    """Vista (reutilizada si existe), estilos, texto y simbolos. Dentro de transaccion."""
+def _colector(L, anillo, nodos, lado_salida, estilo, rotulo, texto_salida):
+    """Colector por fuera de la casa (sobre el rectangulo `anillo`) que recoge los
+    nodos [(punto sobre el anillo, carga)] y sale por el lado de la calle.
+
+    Se elige el punto de salida del lado de la calle que hace el colector mas corto;
+    el agua corre por las dos ramas del anillo hacia el. C.I. en cada nodo (empalme,
+    Art. 133 a), en cada esquina (cambio de direccion, 133 c), cada 15 m como maximo
+    (133 b) y en la salida (133 e). `rotulo(carga)` da el texto de cada tramo."""
+    if not nodos:
+        return None
+    X0, Y0, X1, Y1 = anillo
+    W, H = X1 - X0, Y1 - Y0
+    P = 2 * (W + H)
+
+    def t_de(q):
+        x, y = q
+        if abs(y - Y0) < 1e-6:
+            return x - X0
+        if abs(x - X1) < 1e-6:
+            return W + (y - Y0)
+        if abs(y - Y1) < 1e-6:
+            return W + H + (X1 - x)
+        return 2 * W + H + (Y1 - y)
+
+    def pt_de(t):
+        t = t % P
+        if t <= W:
+            return (X0 + t, Y0)
+        if t <= W + H:
+            return (X1, Y0 + (t - W))
+        if t <= 2 * W + H:
+            return (X1 - (t - W - H), Y1)
+        return (X0, Y1 - (t - 2 * W - H))
+
+    esquinas = [0.0, W, W + H, 2 * W + H]
+    rango = {"S": (0.0, W), "E": (W, W + H), "N": (W + H, 2 * W + H), "O": (2 * W + H, P)}[lado_salida]
+    ts = [(t_de(q), carga) for q, carga in nodos]
+    candidatos = set([rango[0], rango[1], (rango[0] + rango[1]) / 2.0] +
+                     [t for t, _ in ts if rango[0] <= t <= rango[1]])
+    mejor = None
+    for tO in sorted(candidatos):
+        us = sorted((t - tO) % P for t, _ in ts)
+        pts = [0.0] + us + [P]
+        g, gi = max((pts[i + 1] - pts[i], i) for i in range(len(pts) - 1))
+        costo = P - g
+        if mejor is None or costo < mejor[0] - 1e-6:
+            mejor = (costo, tO, pts[gi], pts[gi + 1])
+    costo, tO, ua, ub = mejor
+    carga_u = [((t - tO) % P, c) for t, c in ts]
+    total = sum(c for _, c in ts)
+    cajas = set()
+
+    def esquinas_en(u0, u1):
+        return [(e - tO) % P for e in esquinas if u0 + 1e-6 < (e - tO) % P < u1 - 1e-6]
+
+    def partir(cortes):
+        fuera = [cortes[0]]
+        for u in cortes[1:]:
+            largo = u - fuera[-1]
+            if largo > CADA_M:
+                n = int(math.ceil(largo / CADA_M))
+                base = fuera[-1]
+                for k in range(1, n):
+                    fuera.append(base + largo * k / float(n))
+            fuera.append(u)
+        return fuera
+
+    ramas = []
+    if ua > 1e-6:          # rama A: de ua hacia la salida (u = 0)
+        cortes = sorted(set([0.0, ua] + [u for u, _ in carga_u if 0 < u < ua] + esquinas_en(0.0, ua)))
+        ramas.append(("A", partir(cortes)))
+    if ub < P - 1e-6:      # rama B: de ub hacia la salida (u = P)
+        cortes = sorted(set([ub, P] + [u for u, _ in carga_u if ub < u < P] + esquinas_en(ub, P)))
+        ramas.append(("B", partir(cortes)))
+    for nombre, cortes in ramas:
+        for i in range(len(cortes) - 1):
+            u0, u1 = cortes[i], cortes[i + 1]
+            a, b = pt_de(tO + u0), pt_de(tO + u1)
+            if nombre == "A":
+                carga = sum(c for u, c in carga_u if u1 - 1e-6 <= u <= ua + 1e-6)
+                desde, hacia = b, a
+            else:
+                carga = sum(c for u, c in carga_u if ub - 1e-6 <= u <= u0 + 1e-6)
+                desde, hacia = a, b
+            L.tramo(a, b, estilo)
+            L.rotulo_tramo(desde, hacia, rotulo(carga), lado=1,
+                           flujo=(hacia[0] - desde[0], hacia[1] - desde[1]))
+        for u in cortes:
+            cajas.add((round(pt_de(tO + u)[0], 3), round(pt_de(tO + u)[1], 3)))
+    for u, _ in carga_u:
+        cajas.add((round(pt_de(tO + u)[0], 3), round(pt_de(tO + u)[1], 3)))
+    O = pt_de(tO)
+    cajas.add((round(O[0], 3), round(O[1], 3)))
+    for x, y in sorted(cajas):
+        L.simbolo("IS Registro", x, y)
+        L.texto(x, y, "CI", ha="ce", va="ce", evitar=False)
+    nx, ny = NORMAL[lado_salida]
+    fin = (O[0] + nx * 1.8, O[1] + ny * 1.8)
+    L.tramo(O, fin, estilo)
+    L.rotulo_tramo(O, fin, rotulo(total), lado=1, minimo=0.5, flujo=(nx, ny))
+    L.flecha((fin[0] - nx * 0.20, fin[1] - ny * 0.20), (nx, ny), largo=0.30)
+    if lado_salida in ("S", "N"):
+        L.texto(fin[0], fin[1] + ny * 0.15, texto_salida, ha="ce", va="ar" if ny < 0 else "ab", evitar=False)
+    else:
+        L.texto(fin[0] + nx * 0.15, fin[1], texto_salida, ha="iz" if nx > 0 else "de", va="ce", evitar=False)
+    return {"cajas_de_inspeccion": len(cajas), "colector_m": round(costo, 2), "salida": [round(O[0], 2), round(O[1], 2)]}
+
+
+def _separar(nodos, minimo=0.9):
+    """Dos C.I. no pueden pisarse: si caen a menos de `minimo` en el mismo lado se corre la segunda."""
+    por_lado = {}
+    for n in nodos:
+        por_lado.setdefault(n["lado"], []).append(n)
+    for lado, lista in por_lado.items():
+        eje = 0 if lado in ("S", "N") else 1
+        lista.sort(key=lambda n: n["Q"][eje])
+        for a, b in zip(lista, lista[1:]):
+            if b["Q"][eje] - a["Q"][eje] < minimo:
+                q = list(b["Q"])
+                q[eje] = a["Q"][eje] + minimo
+                b["Q"] = tuple(q)
+
+
+# --------------------------------------------------------------------------- plantas
+
+def _preparar(doc, DB, app, nivel, nombre, titulo, mod, caja=None, techo=False):
+    """Vista, estilos, textos, simbolos y nombres de espacios. Dentro de transaccion."""
     _motor()
-    import ie_planta, is_familias
-    vista, nueva = ie_planta._vista(doc, DB, nivel, prefijo, None)
+    import is_familias
     estilos = dict((n, _estilo(doc, DB, n)) for n in ESTILOS)
-    tipo_texto = _tipo_texto(doc, DB)
-    _limpiar(doc, DB, vista, estilos, tipo_texto)
-    simbolos = is_familias.cargar(doc, DB, is_familias.crear(app, DB, _carpeta_familias(app)))
-    return vista, estilos, _Lienzo(doc, DB, vista, simbolos, tipo_texto)
+    textos = dict((n, _tipo_texto(doc, DB, n)) for n in TEXTOS)
+    if caja is None:
+        X0, Y0, X1, Y1 = mod["anillo_pl"]
+        extra = dict((k, 0.8) for k in "SNOE")
+        extra[mod["salida"]] = 2.6               # la salida y su rotulo
+        caja = (X0 - extra["O"], Y0 - extra["S"], X1 + extra["E"], Y1 + extra["N"])
+    vista, nueva = _vista(doc, DB, nivel, nombre, titulo, caja, techo)
+    _limpiar(doc, DB, vista, estilos, textos)
+    simbolos = is_familias.cargar(doc, DB, is_familias.crear(app, DB, is_familias.carpeta(app)))
+    L = _Lienzo(doc, DB, vista, simbolos, textos, estilos)
+    if not techo:
+        _espacios(doc, DB, vista, nivel, L)
+    return vista, L
 
 
 def _con_area(doc, DB):
-    return sorted(int(r.Id.Value) for r in DB.FilteredElementCollector(doc).OfCategory(DB.BuiltInCategory.OST_Rooms)
+    return sorted(r.Id.ToString() for r in DB.FilteredElementCollector(doc).OfCategory(DB.BuiltInCategory.OST_Rooms)
                   .WhereElementIsNotElementType() if r.Area > 0)
 
 
-def agua_potable(doc, DB, app, nivel_nombre="Nivel 1", exportar_png=None):
-    _motor()
-    import ie_planta, is_reglas
-    reload(is_reglas)
-    nivel = _nivel(doc, DB, nivel_nombre)
-    habs = ie_planta._habitaciones(doc, DB, nivel)
-    aparatos = _aparatos(doc, DB, nivel, habs)
-    res = {"nivel": nivel.Name, "aparatos": len(aparatos)}
-    if not aparatos:
-        res["aviso"] = "el nivel no tiene aparatos sanitarios"
-        return res
+def _en_transaccion(doc, DB, app, nivel, nombre, titulo, mod, dibujar, techo=False, caja=None):
+    res = {"vista": nombre}
     antes = _con_area(doc, DB)
-    t = DB.Transaction(doc, "Pascore: planta de agua potable")
+    t = DB.Transaction(doc, "Pascore: " + nombre)
     t.Start()
     try:
-        vista, estilos, L = _preparar(doc, DB, app, nivel, PREFIJO_AP)
-        (cx, cy), donde = _lugar_servicio(habs)
-        L.simbolo("IS Columna AF", cx, cy)
-        L.texto(cx + 0.15, cy + 0.35, "CAF\xd81\"")
-        # agua fria: arbol desde la columna; el tramo que alimenta 3 o mas aparatos va en 3/4"
-        fria = [a for a in aparatos if a.get("af")]
-        pts = [(cx, cy)] + [(a["x"], a["y"]) for a in fria]
-        for i, j, n in _arbol_con_raiz(pts, 0):
-            L.ortogonal(pts[i], pts[j], estilos["IS Agua fria"])
-            d = is_reglas.RED["af"]["ramal"] if n >= 3 else is_reglas.RED["af"]["derivacion"]
-            mx, my = (pts[i][0] + pts[j][0]) / 2.0, pts[i][1]
-            L.texto(mx, my + 0.28, "AF\xd8" + d)
-        # calentador junto a la columna y agua caliente a los que la llevan
-        kx, ky = cx + 0.70, cy
-        L.simbolo("IS Calentador", kx, ky)
-        L.texto(kx + 0.30, ky + 0.35, "C.A.")
-        caliente = [a for a in aparatos if a.get("ac")]
-        if caliente:
-            pts = [(kx, ky)] + [(a["x"] + 0.12, a["y"] + 0.12) for a in caliente]
-            for i, j, n in _arbol_con_raiz(pts, 0):
-                L.ortogonal(pts[i], pts[j], estilos["IS Agua caliente"])
-                d = is_reglas.RED["ac"]["ramal"] if n >= 3 else is_reglas.RED["ac"]["derivacion"]
-                mx, my = (pts[i][0] + pts[j][0]) / 2.0, pts[i][1]
-                L.texto(mx, my - 0.10, "AC\xd8" + d)
-        # sigla de cada aparato
-        for a in aparatos:
-            L.texto(a["x"] + 0.20, a["y"] - 0.20, a["sigla"])
-        res.update({"vista": vista.Name, "tramos": L.n_tramos, "columna_en": donde,
-                    "agua_fria": len(fria), "agua_caliente": len(caliente)})
+        vista, L = _preparar(doc, DB, app, nivel, nombre, titulo, mod, caja, techo)
+        res.update(dibujar(L) or {})
+        res["tramos"] = L.n_tramos
         doc.Regenerate()
         if _con_area(doc, DB) != antes:
             raise Exception("la planta sanitaria altero habitaciones del modelo; se deshace todo")
@@ -285,129 +898,343 @@ def agua_potable(doc, DB, app, nivel_nombre="Nivel 1", exportar_png=None):
     except Exception:
         t.RollBack()
         raise
-    if exportar_png:
-        import exportar
-        res["png"] = str(exportar.vista_en_blanco(doc, DB, vista, exportar_png, pixeles=4000, linea_oculta=True))
     return res
 
 
-def agua_residual(doc, DB, app, nivel_nombre="Nivel 1", exportar_png=None, planta_baja=None):
-    _motor()
-    import ie_planta, is_reglas
-    reload(is_reglas)
-    nivel = _nivel(doc, DB, nivel_nombre)
-    habs = ie_planta._habitaciones(doc, DB, nivel)
-    aparatos = _aparatos(doc, DB, nivel, habs)
-    res = {"nivel": nivel.Name, "aparatos": len(aparatos)}
-    if not aparatos:
-        res["aviso"] = "el nivel no tiene aparatos sanitarios"
-        return res
-    if planta_baja is None:
-        niveles = sorted(DB.FilteredElementCollector(doc).OfClass(DB.Level), key=lambda l: l.Elevation)
-        con_hab = [l for l in niveles if any(r.Area > 0 and r.Level and r.Level.Id == l.Id for r in
-                   DB.FilteredElementCollector(doc).OfCategory(DB.BuiltInCategory.OST_Rooms).WhereElementIsNotElementType())]
-        planta_baja = bool(con_hab) and con_hab[0].Id == nivel.Id
-    antes = _con_area(doc, DB)
-    t = DB.Transaction(doc, "Pascore: planta de agua residual")
-    t.Start()
-    try:
-        vista, estilos, L = _preparar(doc, DB, app, nivel, PREFIJO_AR)
-        ar = estilos["IS Agua residual"]
-        # un punto de descarga por nucleo humedo (habitacion con aparatos)
-        nucleos = {}
-        for a in aparatos:
-            nucleos.setdefault(a.get("habitacion") or "?", []).append(a)
-        descargas = []
-        for hab, lista in sorted(nucleos.items()):
-            h = [x for x in habs if x["nombre"] == hab]
-            cxs = sum(a["x"] for a in lista) / len(lista)
-            cys = sum(a["y"] for a in lista) / len(lista)
-            if planta_baja and h:
-                # registro fuera de la casa, del lado de la pared exterior mas cercana
-                x0, y0, x1, y1 = h[0]["caja"]
-                candidatos = [(cxs, y0 - 0.80), (cxs, y1 + 0.80), (x0 - 0.80, cys), (x1 + 0.80, cys)]
-                fuera = [p for p in candidatos if ie_planta._fuera_de_la_casa(p[0], p[1], habs)]
-                px, py = min(fuera or candidatos, key=lambda p: math.hypot(p[0] - cxs, p[1] - cys))
-                L.simbolo("IS Registro", px, py)
-                L.texto(px + 0.40, py + 0.45, "RI")
+def _sigla(L, a, texto=None):
+    import is_reglas
+    L.texto(a["x"], a["y"], texto or is_reglas.SIGLA.get(a["clase"], "?"), "IS Sigla",
+            candidatos=L.alrededor(a["x"], a["y"]))
+
+
+def _dibujar_ap(L, mod, piso):
+    import is_reglas
+    AF, AC = "IS Agua fria", "IS Agua caliente"
+    k = piso["indice"]
+    arriba = [c for p in mod["pisos"][k + 1:] for c in p["nucleos"]]
+    res = {"aparatos": len(piso["aparatos"])}
+    for a in piso["aparatos"]:
+        pt, along = _pared(a)
+        a["_af"] = pt
+        a["_ac"] = (pt[0] + along[0] * 0.15, pt[1] + along[1] * 0.15)
+        _sigla(L, a)
+    frios = [(a["_af"], 1) for a in piso["aparatos"] if a.get("af")]
+    calientes = [(a["_ac"], 1) for a in piso["aparatos"] if a.get("ac")]
+
+    def d_col(n):
+        return is_reglas.diametro_af(max(n, 3))          # CRITERIO DEL ESTUDIO: columna minimo 3/4"
+    if piso["planta_baja"]:
+        objetivos = list(frios) + [(c["caf"], c["n_af"]) for c in arriba if c["n_af"]]
+        suben_c = [c for c in arriba if c["n_ac"]]
+        ce = None
+        if calientes or suben_c:
+            ce, donde = _lugar_calentador(piso)
+            objetivos.append((ce, 1))
+            res["calentador_en"] = donde
+        if objetivos:
+            W, vp, E = _acometida(mod, objetivos)
+            total = sum(w for _, w in objetivos)
+            nx, ny = NORMAL[mod["salida"]]
+            L.tramo((E[0] + nx * 0.6, E[1] + ny * 0.6), W, AF)
+            L.rotulo_tramo(E, W, "\xd8%s PVC" % is_reglas.diametro_af(total), minimo=0.3)
+            L.simbolo("IS Valvula", vp[0], vp[1])
+            L.guia(vp, "VP")
+            L.flecha((E[0] + nx * 0.35, E[1] + ny * 0.35), (-nx, -ny))
+            L.texto(E[0] + nx * 0.9, E[1] + ny * 0.9, "DE LA CISTERNA", ha="ce",
+                    va="ar" if ny < 0 else ("ab" if ny > 0 else "ce"), evitar=False)
+            _red(L, W, objetivos, AF, is_reglas.diametro_af, lado=1)
+            res["acometida"] = [round(W[0], 2), round(W[1], 2)]
+        if ce:
+            L.simbolo("IS Calentador", ce[0], ce[1])
+            L.guia(ce, "C.E.")
+            _red(L, ce, calientes + [(c["cac"], c["n_ac"]) for c in suben_c], AC, is_reglas.diametro_af, lado=-1)
+        for c in arriba:
+            L.simbolo("IS Columna AF", c["caf"][0], c["caf"][1])
+            texto = "CAF \xd8%s" % d_col(c["n_af"])
+            if c["n_ac"]:
+                L.simbolo("IS Columna AF", c["cac"][0], c["cac"][1])
+                texto += " + CAC \xd8%s" % d_col(c["n_ac"])
+            L.guia(c["caf"], texto + "\rSUBEN AL " + _ordinal(c["nivel"]))
+    else:
+        for c in piso["nucleos"]:
+            if c["n_af"]:
+                L.simbolo("IS Columna AF", c["caf"][0], c["caf"][1])
+                L.guia(c["caf"], "CAF \xd8%s\rVIENE DEL %s" % (d_col(c["n_af"]), _ordinal(mod["pisos"][0]["nivel"].Name)))
+                _red(L, c["caf"], [(a["_af"], 1) for a in c["aparatos"] if a.get("af")], AF, is_reglas.diametro_af)
+            if c["n_ac"]:
+                L.simbolo("IS Columna AF", c["cac"][0], c["cac"][1])
+                L.guia(c["cac"], "CAC \xd8%s" % d_col(c["n_ac"]))
+                _red(L, c["cac"], [(a["_ac"], 1) for a in c["aparatos"] if a.get("ac")], AC, is_reglas.diametro_af,
+                     lado=-1)
+        for c in arriba:                    # columnas que pasan hacia plantas mas altas
+            L.simbolo("IS Columna AF", c["caf"][0], c["caf"][1])
+            L.guia(c["caf"], "CAF + CAC\rSUBEN AL " + _ordinal(c["nivel"]))
+    for a in piso["aparatos"]:
+        if a.get("af"):
+            L.simbolo("IS Salida", a["_af"][0], a["_af"][1])
+        if a.get("ac"):
+            L.simbolo("IS Salida", a["_ac"][0], a["_ac"][1])
+    res["agua_fria"] = len(frios)
+    res["agua_caliente"] = len(calientes)
+    return res
+
+
+def _lugar_calentador(piso):
+    """C.E. en el lavado; si no hay, en la cocina; si no, en el bano mas grande. En la
+    esquina del espacio mas lejos de sus aparatos (CRITERIO DEL ESTUDIO)."""
+    import ie_reglas
+    h = None
+    for tipo in ("lavado", "cocina"):
+        cand = [x for x in piso["habs"] if ie_reglas.tipo_de(x["nombre"]) == tipo]
+        if cand:
+            h = max(cand, key=lambda x: x["area_m2"])
+            break
+    if h is None:
+        cand = [c["hab"] for c in piso["nucleos"] if c["hab"]]
+        h = max(cand, key=lambda x: x["area_m2"]) if cand else piso["habs"][0]
+    x0, y0, x1, y1 = h["caja"]
+    r = 0.35
+    esquinas = [(x0 + r, y0 + r), (x1 - r, y0 + r), (x1 - r, y1 - r), (x0 + r, y1 - r)]
+    aps = [a for a in piso["aparatos"] if a.get("hab") is h] or piso["aparatos"]
+    mejor = max(esquinas, key=lambda e: min([_dist(e, (a["x"], a["y"])) for a in aps] or [9.0]))
+    return mejor, h["nombre"]
+
+
+def _acometida(mod, objetivos):
+    """Entrada del agua desde la cisterna por el lado de la calle, frente al punto
+    de consumo mas cercano a ese lado. Devuelve (muro, valvula, fuera)."""
+    X0, Y0, X1, Y1 = mod["huella"]
+    lado = mod["salida"]
+    nx, ny = NORMAL[lado]
+
+    def al_lado(p):
+        return {"S": p[1] - Y0, "N": Y1 - p[1], "O": p[0] - X0, "E": X1 - p[0]}[lado]
+    p = min((o[0] for o in objetivos), key=al_lado)
+    if lado in ("S", "N"):
+        W = (min(max(p[0], X0 + 0.3), X1 - 0.3), Y0 if lado == "S" else Y1)
+    else:
+        W = (X0 if lado == "O" else X1, min(max(p[1], Y0 + 0.3), Y1 - 0.3))
+    return W, (W[0] + nx * 0.45, W[1] + ny * 0.45), (W[0] + nx * ANILLO_M, W[1] + ny * ANILLO_M)
+
+
+def _dibujar_ar(L, mod, piso):
+    import is_reglas
+    AR = "IS Agua residual"
+    k = piso["indice"]
+    arriba = [c for p in mod["pisos"][k + 1:] for c in p["nucleos"]]
+    abajo = [c for p in mod["pisos"][:k] for c in p["nucleos"]]
+    cv = is_reglas.RED["v"]["columna"]
+    res = {"aparatos": len(piso["aparatos"]), "avisos": []}
+    dps = is_reglas.desagues_de_piso(piso["habs"])
+    for c in piso["nucleos"]:
+        px = c["lado"] in ("O", "E")
+        for a in c["aparatos"]:
+            L.ortogonal((a["x"], a["y"]), c["P"], AR, primero_x=px)
+            _sigla(L, a, "%s\r\xd8%s" % (is_reglas.SIGLA.get(a["clase"], "?"), a["ar"]))
+        for d in dps:
+            if c["hab"] and d["habitacion"] == c["nombre"] and \
+                    c["caja"][0] <= d["x"] <= c["caja"][2] and c["caja"][1] <= d["y"] <= c["caja"][3]:
+                d["_hecho"] = True
+                L.simbolo("IS Desague de piso", d["x"], d["y"])
+                L.ortogonal((d["x"], d["y"]), c["P"], AR, primero_x=px)
+                L.guia((d["x"], d["y"]), "DP")
+        if not piso["planta_baja"]:
+            L.simbolo("IS Bajante AR", c["P"][0], c["P"][1])
+            L.guia(c["P"], "BD-\xd8%s" % c["bd"])
+        if c["inodoro"]:
+            L.simbolo("IS Ventilacion", c["cv"][0], c["cv"][1])
+            L.guia(c["cv"], "CV-\xd8%s" % cv)
+    if not piso["planta_baja"]:
+        for c in arriba:
+            L.simbolo("IS Bajante AR", c["P"][0], c["P"][1])
+            L.guia(c["P"], "BD-\xd8%s\rBAJA DEL %s" % (c["bd"], _ordinal(c["nivel"])))
+    for c in abajo:
+        if c["inodoro"]:
+            L.simbolo("IS Ventilacion", c["cv"][0], c["cv"][1])
+            L.guia(c["cv"], "CV-\xd8%s\rSUBE DEL %s" % (cv, _ordinal(c["nivel"])))
+    if piso["planta_baja"]:
+        nodos = []
+        propios = [dict(c, bajante=False) for c in piso["nucleos"]]
+        for c in propios:
+            # si la salida recta al colector atraviesa otro nucleo del mismo lado, empalma
+            # en la salida de ese (sin cruzar el bano); la grasa va siempre a su T.G.
+            otros = [o for o in propios if o is not c and not o.get("_hacia") and o["lado"] == c["lado"]
+                     and _cruza(c["P"], c["Q"], o["caja"])]
+            if otros and not c["grasa"]:
+                o = min(otros, key=lambda o: _dist(c["P"], o["P"]))
+                c["_hacia"] = o
+                o["inodoro"] = o["inodoro"] or c["inodoro"]
+        for c in propios:
+            if c.get("_hacia"):
+                o = c["_hacia"]
+                tramos = L.ortogonal(c["P"], o["P"], AR, primero_x=c["lado"] in ("S", "N"))
+                largo = max(tramos, key=lambda s: _dist(s[0], s[1]))
+                L.rotulo_tramo(largo[0], largo[1], "\xd8%s PVC S=2%%" % ('4"' if c["inodoro"] else '3"'),
+                               flujo=(largo[1][0] - largo[0][0], largo[1][1] - largo[0][1]))
             else:
-                # bajante dentro del nucleo, pegada a su esquina mas cercana al centro de aparatos
-                if h:
-                    x0, y0, x1, y1 = h[0]["caja"]
-                    px = x0 + 0.20 if abs(cxs - x0) < abs(cxs - x1) else x1 - 0.20
-                    py = y0 + 0.20 if abs(cys - y0) < abs(cys - y1) else y1 - 0.20
-                else:
-                    px, py = cxs, cys
-                L.simbolo("IS Bajante AR", px, py)
-                L.texto(px + 0.20, py + 0.30, "BD\xd84\"")
-            descargas.append((px, py))
-            # cada aparato a su descarga, con su diametro y la pendiente
-            for a in lista:
-                L.ortogonal((a["x"], a["y"]), (px, py), ar)
-                L.texto((a["x"] + px) / 2.0, a["y"] + 0.28, "AR\xd8%s S%d%%" % (a["ar"], int(is_reglas.RED["ar"]["pendiente"])))
-                L.texto(a["x"] + 0.20, a["y"] - 0.20, a["sigla"])
-            # ventilacion en el bano con inodoro
-            inodoros = [a for a in lista if a["clase"] == "inodoro"]
-            if inodoros:
-                vx, vy = inodoros[0]["x"] + 0.25, inodoros[0]["y"] + 0.25
-                L.simbolo("IS Ventilacion", vx, vy)
-                L.texto(vx + 0.15, vy + 0.30, "CV\xd8" + is_reglas.RED["v"]["columna"])
-        # desagues de piso en banos y lavado
-        for d in is_reglas.desagues_de_piso(habs):
-            L.simbolo("IS Desague de piso", d["x"], d["y"])
-            L.texto(d["x"] + 0.15, d["y"] - 0.15, "DP")
-        # planta baja: trampa de grasa junto al fregadero y colector entre registros
-        if planta_baja:
-            tg = is_reglas.trampa_de_grasa(aparatos)
-            if tg and descargas:
-                fx, fy = tg["x"], tg["y"]
-                cand = [(fx, fy - 1.40), (fx, fy + 1.40), (fx - 1.40, fy), (fx + 1.40, fy)]
-                fuera = [p for p in cand if ie_planta._fuera_de_la_casa(p[0], p[1], habs)]
-                gx, gy = (fuera or cand)[0]
-                L.simbolo("IS Trampa de grasa", gx, gy)
-                L.texto(gx + 0.60, gy + 0.55, "TG")
-                destino = min(descargas, key=lambda p: math.hypot(p[0] - gx, p[1] - gy))
-                L.ortogonal((gx, gy), destino, ar)
-                res["trampa_de_grasa"] = True
-            if len(descargas) > 1:
-                for i, j, n in _arbol_con_raiz(descargas, 0):
-                    L.ortogonal(descargas[i], descargas[j], ar)
-                    mx, my = (descargas[i][0] + descargas[j][0]) / 2.0, descargas[i][1]
-                    L.texto(mx, my + 0.28, "AR\xd84\" S2%")
-            # salida: desde el registro mas bajo en Y (el frente, donde suele estar la calle)
-            sx, sy = min(descargas, key=lambda p: p[1])
-            L.tramo((sx, sy), (sx, sy - 2.0), ar)
-            L.texto(sx + 0.20, sy - 1.60, "Hacia colector\nmunicipal", evitar=False)
-        res.update({"vista": vista.Name, "tramos": L.n_tramos, "descargas": len(descargas),
-                    "planta_baja": planta_baja})
-        doc.Regenerate()
-        if _con_area(doc, DB) != antes:
-            raise Exception("la planta sanitaria altero habitaciones del modelo; se deshace todo")
-        t.Commit()
-    except Exception:
-        t.RollBack()
-        raise
-    if exportar_png:
-        import exportar
-        res["png"] = str(exportar.vista_en_blanco(doc, DB, vista, exportar_png, pixeles=4000, linea_oculta=True))
+                nodos.append(c)
+        for c in arriba:
+            L.simbolo("IS Bajante AR", c["P"][0], c["P"][1])
+            L.guia(c["P"], "BD-\xd8%s\rBAJA DEL %s" % (c["bd"], _ordinal(c["nivel"])))
+            nodos.append(dict(c, bajante=True))
+        _separar(nodos)
+        for n in nodos:
+            nx, ny = NORMAL[n["lado"]]
+            Q = n["Q"]
+            d = '4"' if n["inodoro"] else '3"'
+            px = n["lado"] in ("S", "N")
+            if n["grasa"]:
+                T = (Q[0] - nx * 0.85, Q[1] - ny * 0.85)       # T.G. entre la casa y el colector
+                tramos = L.ortogonal(n["P"], T, AR, primero_x=px)
+                L.tramo(T, Q, AR)
+                L.simbolo("IS Trampa de grasa", T[0], T[1])
+                L.guia(T, "TG", d=0.75)
+                for a in n["aparatos"]:
+                    if a["clase"] == "fregadero" and _dist((a["x"], a["y"]), T) > is_reglas.TRAMPA["max_del_fregadero_m"]:
+                        res["avisos"].append("fregadero de %s a %.1f m de la TG (Art. 135 b: max. 5 m)"
+                                             % (n["nombre"], _dist((a["x"], a["y"]), T)))
+                res["trampas_de_grasa"] = res.get("trampas_de_grasa", 0) + 1
+            else:
+                tramos = L.ortogonal(n["P"], Q, AR, primero_x=px)
+            largo = max(tramos, key=lambda s: _dist(s[0], s[1]))
+            L.rotulo_tramo(largo[0], largo[1], "\xd8%s PVC S=2%%" % d,
+                           flujo=(largo[1][0] - largo[0][0], largo[1][1] - largo[0][1]))
+        r = _colector(L, mod["anillo"], [(n["Q"], 1) for n in nodos], mod["salida"], AR,
+                      lambda carga: "\xd8%s PVC S=2%%" % is_reglas.RED["ar"]["colector"],
+                      "HACIA COLECTOR\rMUNICIPAL")
+        if r:
+            res.update(r)
+    if not res["avisos"]:
+        del res["avisos"]
     return res
 
 
-def proyecto(doc, DB, app):
-    """Las dos plantas (AP y AR) de cada nivel que tenga aparatos sanitarios."""
-    _motor()
-    import ie_planta
+def _cruza(a, b, caja, holgura=0.05):
+    """True si el tramo a-b (recto) pasa por dentro de la caja."""
+    x0, y0, x1, y1 = caja[0] + holgura, caja[1] + holgura, caja[2] - holgura, caja[3] - holgura
+    sx0, sx1 = min(a[0], b[0]), max(a[0], b[0])
+    sy0, sy1 = min(a[1], b[1]), max(a[1], b[1])
+    return sx0 < x1 and sx1 > x0 and sy0 < y1 and sy1 > y0
+
+
+def _proyectar(p, anillo):
+    X0, Y0, X1, Y1 = anillo
+    ops = [(p[0] - X0, (X0, p[1])), (X1 - p[0], (X1, p[1])), (p[1] - Y0, (p[0], Y0)), (Y1 - p[1], (p[0], Y1))]
+    return min(ops, key=lambda o: o[0])[1]
+
+
+def _dibujar_pl(L, mod, piso):
+    import is_reglas
+    PL = "IS Pluvial"
+    techo = mod["techo"]
+    if techo is None:
+        return {"aviso": "no se encontro la losa o cubierta del techo: sin bajantes pluviales"}
+    res = {"bajantes": len(techo["bajantes"]), "area_techo_m2": round(techo["area_m2"], 1)}
+    nodos = []
+    for b in techo["bajantes"]:
+        p = (b["x"], b["y"])
+        L.simbolo("IS Bajante pluvial", p[0], p[1])
+        L.guia(p, "BP \xd8%s\rBAJA DEL TECHO" % b["diametro"])
+        if piso["planta_baja"]:
+            q = _proyectar(p, mod["anillo_pl"])
+            L.tramo(p, q, PL)
+            L.rotulo_tramo(p, q, "\xd8%s PVC" % b["diametro"], minimo=0.4)
+            nodos.append((q, b["area_m2"]))
+    if piso["planta_baja"]:
+        r = _colector(L, mod["anillo_pl"], nodos, mod["salida"], PL,
+                      lambda area: "\xd8%s PVC S=2%%" % is_reglas.colector_pluvial(area, 2.0),
+                      "HACIA ALCANTARILLADO\rPLUVIAL")
+        if r:
+            res.update(r)
+    return res
+
+
+def _dibujar_techo(L, mod):
+    techo = mod["techo"]
+    T = "IS Techo"
+    DB, doc = L.DB, L.doc
+    from System.Collections.Generic import List
+    ocultos = List[DB.ElementId]()
+    for w in DB.FilteredElementCollector(doc).OfClass(DB.Wall):
+        bb = w.get_BoundingBox(None)
+        if bb is not None and bb.Max.Z * M <= techo["z"] + 0.05 and w.CanBeHidden(L.vista):
+            ocultos.Add(w.Id)
+    if ocultos.Count:
+        L.vista.HideElements(ocultos)
+    x0, y0, x1, y1 = techo["caja"]
+    cx, cy = (x0 + x1) / 2.0, (y0 + y1) / 2.0
+    # R-008 Anexo 1 g: limatesas por el centro y limahoyas del centro a cada bajante
+    for a, b in (((cx, cy), (cx, y1 - 0.15)), ((cx, cy), (cx, y0 + 0.15)),
+                 ((cx, cy), (x0 + 0.15, cy)), ((cx, cy), (x1 - 0.15, cy))):
+        L.tramo(a, b, T)
+        L.rotulo_tramo(a, b, "LT", minimo=0.3)
+    for b in techo["bajantes"]:
+        p = (b["x"], b["y"])
+        L.tramo((cx, cy), p, T)
+        L.rotulo_tramo((cx, cy), p, "LH  S=1%", minimo=0.3)
+        f = 0.72
+        L.flecha((cx + (p[0] - cx) * f, cy + (p[1] - cy) * f), (p[0] - cx, p[1] - cy), largo=0.7)
+        L.simbolo("IS Bajante pluvial", p[0], p[1])
+        L.guia(p, "BP \xd8%s" % b["diametro"])
+    return {"area_techo_m2": round(techo["area_m2"], 1), "bajantes": len(techo["bajantes"]),
+            "diametro": techo["bajantes"][0]["diametro"]}
+
+
+def agua_potable(doc, DB, app, nivel_nombre="Nivel 1", modelo=None):
+    mod = modelo or _modelo(doc, DB)
+    piso = _piso(mod, nivel_nombre)
+    if piso is None:
+        return {"nivel": nivel_nombre, "aviso": "el nivel no tiene espacios con area"}
+    r = _en_transaccion(doc, DB, app, piso["nivel"], PREFIJO_AP + nivel_nombre, TITULO["ap"] % _ordinal(nivel_nombre),
+                        mod, lambda L: _dibujar_ap(L, mod, piso))
+    r["nivel"] = nivel_nombre
+    return r
+
+
+def agua_residual(doc, DB, app, nivel_nombre="Nivel 1", modelo=None):
+    mod = modelo or _modelo(doc, DB)
+    piso = _piso(mod, nivel_nombre)
+    if piso is None:
+        return {"nivel": nivel_nombre, "aviso": "el nivel no tiene espacios con area"}
+    r = _en_transaccion(doc, DB, app, piso["nivel"], PREFIJO_AR + nivel_nombre, TITULO["ar"] % _ordinal(nivel_nombre),
+                        mod, lambda L: _dibujar_ar(L, mod, piso))
+    r["nivel"] = nivel_nombre
+    return r
+
+
+def pluvial(doc, DB, app, nivel_nombre="Nivel 1", modelo=None):
+    mod = modelo or _modelo(doc, DB)
+    piso = _piso(mod, nivel_nombre)
+    if piso is None:
+        return {"nivel": nivel_nombre, "aviso": "el nivel no tiene espacios con area"}
+    r = _en_transaccion(doc, DB, app, piso["nivel"], PREFIJO_PL + nivel_nombre, TITULO["pl"] % _ordinal(nivel_nombre),
+                        mod, lambda L: _dibujar_pl(L, mod, piso))
+    r["nivel"] = nivel_nombre
+    return r
+
+
+def desague_techo(doc, DB, app, modelo=None):
+    mod = modelo or _modelo(doc, DB)
+    techo = mod["techo"]
+    if techo is None or techo["nivel"] is None:
+        return {"aviso": "no se encontro la losa o cubierta del techo sobre el ultimo nivel"}
+    x0, y0, x1, y1 = techo["caja"]
+    caja = (x0 - 2.0, y0 - 2.0, x1 + 2.0, y1 + 2.0)
+    r = _en_transaccion(doc, DB, app, techo["nivel"], VISTA_TECHO, TITULO["techo"], mod,
+                        lambda L: _dibujar_techo(L, mod), techo=True, caja=caja)
+    r["nivel"] = techo["nivel"].Name
+    return r
+
+
+def proyecto(doc, DB, app, salida=SALIDA):
+    """Las plantas sanitarias de TODOS los niveles con espacios (agua potable, agua
+    residual y pluvial) y la planta de desague de techo. Devuelve lo hecho por planta."""
+    mod = _modelo(doc, DB, salida)
     res = {}
-    niveles = sorted(DB.FilteredElementCollector(doc).OfClass(DB.Level), key=lambda l: l.Elevation)
-    primero = None
-    for l in niveles:
-        habs = ie_planta._habitaciones(doc, DB, l)
-        if not habs:
-            continue
-        if not _aparatos(doc, DB, l, habs):
-            continue
-        if primero is None:
-            primero = l.Name
-        res["AP " + l.Name] = agua_potable(doc, DB, app, l.Name)
-        res["AR " + l.Name] = agua_residual(doc, DB, app, l.Name, planta_baja=(l.Name == primero))
+    for p in mod["pisos"]:
+        n = p["nivel"].Name
+        res["AP " + n] = agua_potable(doc, DB, app, n, mod)
+        res["AR " + n] = agua_residual(doc, DB, app, n, mod)
+        res["PL " + n] = pluvial(doc, DB, app, n, mod)
+    res["Techo"] = desague_techo(doc, DB, app, mod)
     return res
