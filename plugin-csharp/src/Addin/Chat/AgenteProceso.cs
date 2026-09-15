@@ -80,7 +80,7 @@ internal static class AgenteProceso
         // pythonw no abre consola, que es lo que queremos para un servicio.
         foreach (var nombre in new[] { "pythonw.exe", "python.exe" })
         {
-            var encontrado = EnElPath(nombre);
+            var encontrado = EnElPath(nombre) ?? EnCarpetasDePython(nombre);
             if (encontrado is not null)
             {
                 // ArgumentList no existe en net48 (Revit 2024): se entrecomilla a mano.
@@ -89,6 +89,45 @@ internal static class AgenteProceso
         }
         Logger.Info("No hay Python en el PATH y no existe el agente empaquetado.");
         return null;
+    }
+
+    // El instalador de python.org (y el de winget) no añade Python al PATH por
+    // defecto: se busca también donde se instala, la versión más nueva primero.
+    private static string? EnCarpetasDePython(string nombre)
+    {
+        var raices = new[]
+        {
+            Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.LocalApplicationData), "Programs", "Python"),
+            Environment.GetFolderPath(Environment.SpecialFolder.ProgramFiles),
+        };
+        string? mejor = null;
+        var mejorVersion = -1;
+        foreach (var raiz in raices)
+        {
+            try
+            {
+                if (string.IsNullOrEmpty(raiz) || !Directory.Exists(raiz))
+                {
+                    continue;
+                }
+                foreach (var carpeta in Directory.GetDirectories(raiz, "Python3*"))
+                {
+                    // Python312 -> 12; Python39 -> 9 (el orden alfabético pondría 39 delante).
+                    var resto = Path.GetFileName(carpeta).Substring("Python3".Length);
+                    var candidato = Path.Combine(carpeta, nombre);
+                    if (int.TryParse(resto, out var menor) && menor > mejorVersion && File.Exists(candidato))
+                    {
+                        mejor = candidato;
+                        mejorVersion = menor;
+                    }
+                }
+            }
+            catch (Exception)
+            {
+                // Sin permiso para listar una carpeta: se sigue con la siguiente.
+            }
+        }
+        return mejor;
     }
 
     private static string? EnElPath(string nombre)
@@ -103,7 +142,9 @@ internal static class AgenteProceso
             try
             {
                 var candidato = Path.Combine(carpeta.Trim(), nombre);
-                if (File.Exists(candidato))
+                // El python.exe de WindowsApps es el alias de la Microsoft Store:
+                // no es Python, abre la tienda.
+                if (File.Exists(candidato) && candidato.IndexOf("WindowsApps", StringComparison.OrdinalIgnoreCase) < 0)
                 {
                     return candidato;
                 }

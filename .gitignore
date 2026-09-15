@@ -122,3 +122,10 @@ rag_index/
 # dependencias instaladas por pip en el equipo
 agente/mcp/_libs/
 __pycache__/
+
+# Las extensiones de pyRevit que instala Pascore traen su propia carpeta lib/
+!instalador/pyrevit/*/lib/
+
+# Salidas del motor y paquetes para enviar
+agente/engine/built/
+instalador/salida/

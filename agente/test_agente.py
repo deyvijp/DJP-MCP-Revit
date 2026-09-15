@@ -620,3 +620,78 @@ class ExportarHistorial(Base):
         from unittest import mock
         with tempfile.TemporaryDirectory() as cfg, mock.patch.object(self.A, "carpeta_config", return_value=cfg):
             self.assertFalse(self.A.exportar_historial(cfg)["ok"])
+
+
+class TrabajoNativo(Base):
+    """Sin WSL, Claude y Codex trabajan en %APPDATA%\\Pascore\\trabajo con las
+    skills del estudio adaptadas a ese equipo."""
+
+    def _rutas(self):
+        from unittest import mock
+        A = self.A
+        return (mock.patch.object(A, "python_windows", return_value=r"C:\Py\python.exe"),
+                mock.patch.object(A, "carpeta_engine", return_value=r"C:\Addins\2025\agente\engine"),
+                mock.patch.object(A, "carpeta_conocimiento", return_value=r"C:\Addins\2025\agente\conocimiento"))
+
+    def test_skills_para_claude_y_codex(self):
+        import tempfile
+        from unittest import mock
+        A = self.A
+        py, motor, saber = self._rutas()
+        with tempfile.TemporaryDirectory() as origen, tempfile.TemporaryDirectory() as trabajo, py, motor, saber, \
+                mock.patch.dict(os.environ, {"PASCORE_SKILLS": origen, "PASCORE_CARPETA_TRABAJO_WIN": trabajo}):
+            os.makedirs(os.path.join(origen, "presupuesto-obra", "references"))
+            with open(os.path.join(origen, "presupuesto-obra", "SKILL.md"), "w", encoding="utf-8") as f:
+                f.write("Archivos en `%s`.\n`/usr/bin/python3 presupuesto.py x`\n`python3 plan_rules.py built`\n"
+                        "PDF en `/opt/revit/NORMAS`.\n" % A.MOTOR_ESTUDIO)
+            with open(os.path.join(origen, "presupuesto-obra", "references", "tabla.csv"), "w") as f:
+                f.write("a;b\n")
+            A._skills_sello = None
+            self.assertEqual(trabajo, A.carpeta_trabajo_nativa())
+            for sub in (".claude", ".agents"):
+                carpeta = os.path.join(trabajo, sub, "skills", "presupuesto-obra")
+                with open(os.path.join(carpeta, "SKILL.md"), encoding="utf-8") as f:
+                    texto = f.read()
+                self.assertIn(r"C:\Addins\2025\agente\engine", texto)
+                self.assertIn("C:/Py/python.exe presupuesto.py", texto)
+                self.assertIn("C:/Py/python.exe plan_rules.py", texto)
+                self.assertIn(r"C:\Addins\2025\agente\conocimiento", texto)
+                for resto in ("deyvi", "/usr/bin/python3", "/opt/revit", "python3 "):
+                    self.assertNotIn(resto, texto)
+                self.assertTrue(os.path.isfile(os.path.join(carpeta, "references", "tabla.csv")))
+
+    def test_skills_del_paquete_sin_rutas_del_estudio(self):
+        import tempfile
+        from unittest import mock
+        A = self.A
+        py, motor, saber = self._rutas()
+        with tempfile.TemporaryDirectory() as trabajo, py, motor, saber, \
+                mock.patch.dict(os.environ, {"PASCORE_CARPETA_TRABAJO_WIN": trabajo}):
+            os.environ.pop("PASCORE_SKILLS", None)
+            A._skills_sello = None
+            A.carpeta_trabajo_nativa()
+            raiz = os.path.join(trabajo, ".agents", "skills")
+            nombres = sorted(n for n in os.listdir(raiz) if os.path.isfile(os.path.join(raiz, n, "SKILL.md")))
+            self.assertEqual(sorted(A.SKILLS_ESTUDIO), nombres)
+            for r, _, fs in os.walk(raiz):
+                for n in fs:
+                    if n.endswith(".md"):
+                        with open(os.path.join(r, n), encoding="utf-8") as f:
+                            texto = f.read()
+                        for resto in (A.MOTOR_ESTUDIO, "/opt/revit/NORMAS", "/usr/bin/python3"):
+                            self.assertNotIn(resto, texto, os.path.join(r, n))
+
+    def test_persona_nativa_con_python_de_windows(self):
+        py, motor, saber = self._rutas()
+        with py, motor, saber:
+            nativa = self.A.persona_agente(nativo=True)
+            wsl = self.A.persona_agente()
+        self.assertIn("C:/Py/python.exe (lleva PIL", nativa)
+        self.assertNotIn("/usr/bin/python3", nativa)
+        self.assertIn("/usr/bin/python3", wsl)
+        for marca in ("%ENGINE%", "%MOTOR_DEV%", "%PYTHON_FUERA%"):
+            self.assertNotIn(marca, nativa)
+
+    def test_codex_puede_entregar_fuera_de_su_carpeta(self):
+        casa = os.path.expanduser("~")
+        self.assertEqual([casa], self.A.raices_escribibles(True))

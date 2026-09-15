@@ -1,0 +1,72 @@
+{
+  "_doc": "Lista de precios unitarios de REFERENCIA para presupuestos de vivienda en Republica Dominicana (RD$, base 2026, incluyen materiales + mano de obra + equipo, SIN indirectos). Son valores orientativos para prediseno: ACTUALIZAR con cotizaciones locales (Puerto Plata) y la lista de la Direccion General de Presupuesto / MOPC antes de entregar. Cada partida tiene unidad, precio y la regla con la que presupuesto.py calcula su cantidad a partir de cantidades_<slug>.json.",
+  "moneda": "RD$",
+  "fecha_base": "2026-09",
+  "indirectos": {
+    "_doc": "Porcentajes habituales en presupuestos dominicanos sobre el costo directo. ITBIS 18 % solo sobre direccion tecnica (honorarios) y sobre materiales cuando el presupuesto se presenta desglosado; aqui se aplica al 60 % del costo directo (parte de materiales) y a la direccion tecnica.",
+    "direccion_tecnica_pct": 10.0,
+    "gastos_administrativos_pct": 4.0,
+    "transporte_pct": 3.0,
+    "seguros_y_fianzas_pct": 2.0,
+    "imprevistos_pct": 5.0,
+    "supervision_pct": 3.0,
+    "ley_6_86_pct": 1.0,
+    "codia_pct": 0.1,
+    "itbis_pct": 18.0,
+    "itbis_base_materiales_pct": 60.0
+  },
+  "capitulos": [
+    {"codigo": "01", "nombre": "PRELIMINARES", "partidas": [
+      {"cod": "01.01", "desc": "Limpieza y desbroce del solar", "ud": "m2", "precio": 95, "regla": "area_solar"},
+      {"cod": "01.02", "desc": "Replanteo y trazado (nivel de topografo, ejes, niveletas)", "ud": "m2", "precio": 85, "regla": "area_huella"},
+      {"cod": "01.03", "desc": "Caseta, bano de obra e instalaciones provisionales", "ud": "pa", "precio": 45000, "regla": "fijo:1"}
+    ]},
+    {"codigo": "02", "nombre": "MOVIMIENTO DE TIERRA", "partidas": [
+      {"cod": "02.01", "desc": "Excavacion para zapatas y vigas de amarre (material comun, a mano/maquina)", "ud": "m3", "precio": 650, "regla": "excavacion"},
+      {"cod": "02.02", "desc": "Relleno compactado con material del sitio bajo losa de piso (capas de 0.20)", "ud": "m3", "precio": 750, "regla": "relleno"},
+      {"cod": "02.03", "desc": "Bote de material sobrante", "ud": "m3", "precio": 450, "regla": "bote"}
+    ]},
+    {"codigo": "03", "nombre": "HORMIGON ARMADO (f'c 210 kg/cm2, fy 4200)", "partidas": [
+      {"cod": "03.01", "desc": "Solado de limpieza f'c 140, e=0.05, bajo zapatas", "ud": "m2", "precio": 1150, "regla": "area_zapatas"},
+      {"cod": "03.02", "desc": "Zapatas aisladas y combinadas (incl. acero, encofrado y vaciado)", "ud": "m3", "precio": 24500, "regla": "vol_zapatas"},
+      {"cod": "03.03", "desc": "Columnas HA 0.30x0.30 (incl. acero 4 no.5 + estribos, encofrado)", "ud": "m3", "precio": 34500, "regla": "vol_columnas"},
+      {"cod": "03.04", "desc": "Vigas de amarre HA 0.25x0.40 (incl. acero y encofrado)", "ud": "m3", "precio": 29500, "regla": "vol_vigas"},
+      {"cod": "03.05", "desc": "Losa de piso HA e=0.10 con malla electrosoldada 6x6 sobre relleno", "ud": "m2", "precio": 2350, "regla": "area_losa_piso"},
+      {"cod": "03.06", "desc": "Losa de entrepiso HA maciza e=0.15 (incl. acero y encofrado)", "ud": "m2", "precio": 6900, "regla": "area_losa_entrepiso"},
+      {"cod": "03.07", "desc": "Losa de techo HA maciza e=0.15 (incl. acero y encofrado)", "ud": "m2", "precio": 6900, "regla": "area_losa_techo"},
+      {"cod": "03.08", "desc": "Vigas y dinteles de confinamiento en muros de bloque", "ud": "m", "precio": 1650, "regla": "long_muros_x:0.6"},
+      {"cod": "03.09", "desc": "Escalera de HA (incl. peldanos, acero y encofrado)", "ud": "ud", "precio": 95000, "regla": "escaleras"}
+    ]},
+    {"codigo": "04", "nombre": "MAMPOSTERIA", "partidas": [
+      {"cod": "04.01", "desc": "Muro de bloque de hormigon 0.20 (8\") con acero vertical/horizontal y relleno de huecos", "ud": "m2", "precio": 1950, "regla": "area_muros_bloque"},
+      {"cod": "04.02", "desc": "Pretil de bloque 0.20 h=1.00 en azotea", "ud": "m", "precio": 2100, "regla": "perimetro_techo"}
+    ]},
+    {"codigo": "05", "nombre": "TERMINACIONES", "partidas": [
+      {"cod": "05.01", "desc": "Empanete (revoque) en muros, ambas caras", "ud": "m2", "precio": 520, "regla": "area_muros_bloque_x:2"},
+      {"cod": "05.02", "desc": "Fraguache y canto en muros", "ud": "m2", "precio": 210, "regla": "area_muros_bloque_x:2"},
+      {"cod": "05.03", "desc": "Empanete en plafones (bajo losas)", "ud": "m2", "precio": 560, "regla": "area_losa_entrepiso+techo"},
+      {"cod": "05.04", "desc": "Fino de techo e impermeabilizacion (mortero + membrana o pintura elastomerica)", "ud": "m2", "precio": 1250, "regla": "area_losa_techo"},
+      {"cod": "05.05", "desc": "Pintura acrilica interior y exterior, 2 manos sobre sellador", "ud": "m2", "precio": 320, "regla": "area_muros_bloque_x:2+plafones"},
+      {"cod": "05.06", "desc": "Piso de porcelanato 0.60x0.60 con mortero y fragua (incl. zocalo)", "ud": "m2", "precio": 3200, "regla": "area_pisos_interiores"},
+      {"cod": "05.07", "desc": "Revestimiento ceramico en banos y cocina h=2.10", "ud": "m2", "precio": 2600, "regla": "area_revestimiento_banos"},
+      {"cod": "05.08", "desc": "Piso exterior antideslizante en terrazas, marquesina y aceras", "ud": "m2", "precio": 2400, "regla": "area_pisos_exteriores"}
+    ]},
+    {"codigo": "06", "nombre": "CARPINTERIA Y HERRERIA", "partidas": [
+      {"cod": "06.01", "desc": "Puerta principal de entrada (madera preciosa/metal, herrajes incluidos)", "ud": "ud", "precio": 48000, "regla": "puertas_ancho>=0.95"},
+      {"cod": "06.02", "desc": "Puertas interiores de madera (0.70-0.90 x 2.10) con cerradura", "ud": "ud", "precio": 16500, "regla": "puertas_ancho<0.95"},
+      {"cod": "06.03", "desc": "Ventanas de aluminio y vidrio (corredizas/proyectantes)", "ud": "m2", "precio": 9800, "regla": "area_ventanas"},
+      {"cod": "06.04", "desc": "Puertas corredizas de aluminio y vidrio a terraza/balcon", "ud": "m2", "precio": 11500, "regla": "area_correderas"},
+      {"cod": "06.05", "desc": "Baranda metalica en escalera y balcon (h=1.00)", "ud": "m", "precio": 5200, "regla": "barandas"}
+    ]},
+    {"codigo": "07", "nombre": "INSTALACIONES", "partidas": [
+      {"cod": "07.01", "desc": "Instalacion sanitaria (desague, ventilacion, agua potable, aparatos: inodoro, lavamanos, ducha, fregadero)", "ud": "bano", "precio": 95000, "regla": "banos"},
+      {"cod": "07.02", "desc": "Instalacion electrica completa (tuberia, cableado, salidas, panel, aterrizaje) por m2 construido", "ud": "m2", "precio": 1650, "regla": "area_construida"},
+      {"cod": "07.03", "desc": "Instalacion pluvial en azotea (bajantes PVC 4\", boquillas)", "ud": "ud", "precio": 18500, "regla": "bajantes"},
+      {"cod": "07.04", "desc": "Cisterna de HA 3,000 gal con bomba y tinaco", "ud": "pa", "precio": 185000, "regla": "fijo:1"}
+    ]},
+    {"codigo": "08", "nombre": "MISCELANEOS", "partidas": [
+      {"cod": "08.01", "desc": "Limpieza final y retiro de escombros", "ud": "m2", "precio": 110, "regla": "area_construida"},
+      {"cod": "08.02", "desc": "Acometidas electrica y de agua (permisos de EDENORTE/CORAAPPLATA no incluidos)", "ud": "pa", "precio": 65000, "regla": "fijo:1"}
+    ]}
+  ]
+}

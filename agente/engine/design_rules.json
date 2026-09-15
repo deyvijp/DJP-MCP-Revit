@@ -1,0 +1,1856 @@
+{
+ "_doc": "Manual de diseño residencial en forma de restricciones paramétricas. Lo lee op_engine.validate() para evaluar cualquier spec antes de construirla en Revit. Unidades: metros y m² a ejes. Fuente: skill arquitecto-revit, Neufert, cuadro de áreas residencial dominicano, correcciones del usuario (2026-09-04).",
+ "version": 2,
+ "zonas": {
+  "social": [
+   "Sala",
+   "Sala-Comedor",
+   "Comedor",
+   "Recibidor",
+   "Galería",
+   "Terraza"
+  ],
+  "servicio": [
+   "Cocina",
+   "Cocina abierta",
+   "Cocina-Comedor",
+   "Comedor-Cocina",
+   "Lavadero",
+   "Despensa"
+  ],
+  "privado": [
+   "Dormitorio",
+   "Dormitorio 1",
+   "Dormitorio 2",
+   "Vestidor",
+   "Clóset",
+   "Estudio"
+  ],
+  "humedo": [
+   "Baño",
+   "Baño suite",
+   "Medio baño",
+   "Lavadero",
+   "Cocina"
+  ],
+  "circulacion": [
+   "Vestíbulo",
+   "Vestíbulo-Pasillo",
+   "Pasillo",
+   "Distribuidor",
+   "Recibidor",
+   "Escalera"
+  ],
+  "exterior": [
+   "Galería",
+   "Terraza",
+   "Balcón",
+   "Marquesina",
+   "Jardín",
+   "Deck",
+   "Piscina"
+  ]
+ },
+ "ontologia": {
+  "Recibidor": {
+   "min_m2": 2.0,
+   "ideal_m2": [
+    3,
+    6
+   ],
+   "ancho_min": 1.2,
+   "componentes": [],
+   "ventana": "opcional",
+   "puertas": {
+    "entrada": true
+   }
+  },
+  "Vestíbulo": {
+   "min_m2": 2.0,
+   "ideal_m2": [
+    3,
+    9
+   ],
+   "ancho_min": 1.2,
+   "componentes": [],
+   "ventana": "opcional"
+  },
+  "Pasillo": {
+   "min_m2": 0,
+   "ancho_min": 0.9,
+   "ancho_ideal": 1.1,
+   "largo_max": 6.0,
+   "componentes": [],
+   "ventana": "no"
+  },
+  "Sala": {
+   "min_m2": 12,
+   "ideal_m2": [
+    16,
+    24
+   ],
+   "ancho_min": 3.0,
+   "componentes": [
+    "sofá",
+    "mesa de centro",
+    "pared de TV"
+   ],
+   "ventana": "obligatoria"
+  },
+  "Sala-Comedor": {
+   "min_m2": 20,
+   "ideal_m2": [
+    24,
+    36
+   ],
+   "ancho_min": 3.4,
+   "componentes": [
+    "sofá",
+    "mesa de centro",
+    "pared de TV",
+    "mesa de comedor"
+   ],
+   "ventana": "obligatoria"
+  },
+  "Comedor": {
+   "min_m2": 7,
+   "ideal_m2": [
+    9,
+    14
+   ],
+   "ancho_min": 2.6,
+   "componentes": [
+    "mesa de comedor"
+   ],
+   "ventana": "recomendada"
+  },
+  "Cocina": {
+   "min_m2": 6,
+   "ideal_m2": [
+    8,
+    14
+   ],
+   "ancho_min": 2.2,
+   "componentes": [
+    "encimera en L o lineal",
+    "fregadero",
+    "fuego",
+    "nevera"
+   ],
+   "ventana": "obligatoria",
+   "triangulo_trabajo": {
+    "lado_min": 1.2,
+    "lado_max": 2.7,
+    "suma_max": 8.0
+   }
+  },
+  "Cocina abierta": {
+   "min_m2": 8,
+   "ideal_m2": [
+    10,
+    16
+   ],
+   "ancho_min": 2.4,
+   "componentes": [
+    "encimera en L",
+    "fregadero",
+    "fuego",
+    "nevera",
+    "barra o isla"
+   ],
+   "ventana": "obligatoria"
+  },
+  "Baño suite": {
+   "min_m2": 4.4,
+   "ideal_m2": [
+    3.6,
+    6
+   ],
+   "ancho_min": 1.6,
+   "componentes": [
+    "inodoro",
+    "lavabo",
+    "ducha con plato y mampara"
+   ],
+   "ventana": "recomendada",
+   "regla": "Solo desde el dormitorio principal.",
+   "lado_min": [
+    1.6,
+    2.8
+   ],
+   "regla_casa": "En casas de mas de 250 m2 el bano principal lleva vanity doble y ducha de 1.0 x 1.8 (o banera); minimo 1.9 x 2.9."
+  },
+  "Baño": {
+   "min_m2": 4.4,
+   "ideal_m2": [
+    4,
+    6
+   ],
+   "ancho_min": 1.6,
+   "lado_min": [
+    1.6,
+    2.8
+   ],
+   "componentes": [
+    "inodoro",
+    "lavabo",
+    "ducha con plato y mampara"
+   ],
+   "ventana": "recomendada",
+   "holguras": {
+    "lavabo_lateral": 0.55,
+    "lavabo_frente": 0.7,
+    "inodoro_lateral": 0.35,
+    "inodoro_frente": 0.6
+   }
+  },
+  "Medio baño": {
+   "min_m2": 3.0,
+   "ideal_m2": [
+    2.2,
+    3
+   ],
+   "ancho_min": 1.6,
+   "componentes": [
+    "inodoro",
+    "lavabo"
+   ],
+   "ventana": "opcional",
+   "lado_min": [
+    1.6,
+    1.9
+   ],
+   "regla": "Aseo de visitas: SOLO inodoro y lavabo. Nunca ducha ni plato.",
+   "max_m2": 3.5
+  },
+  "Dormitorio 1": {
+   "min_m2": 12,
+   "ideal_m2": [
+    13,
+    16
+   ],
+   "ancho_min": 3.0,
+   "componentes": [
+    "cama 1.4 a 1.6",
+    "dos mesitas",
+    "clóset 0.6 de fondo"
+   ],
+   "ventana": "obligatoria",
+   "holguras": {
+    "lateral_cama": 0.6,
+    "pie_cama": 0.9
+   }
+  },
+  "Dormitorio 2": {
+   "min_m2": 9,
+   "ideal_m2": [
+    10,
+    13
+   ],
+   "ancho_min": 2.7,
+   "componentes": [
+    "cama",
+    "mesita",
+    "clóset"
+   ],
+   "ventana": "obligatoria"
+  },
+  "Dormitorio 3": {
+   "min_m2": 9,
+   "ideal_m2": [
+    10,
+    13
+   ],
+   "ancho_min": 2.7,
+   "componentes": [
+    "cama",
+    "mesita",
+    "clóset"
+   ],
+   "ventana": "obligatoria"
+  },
+  "Dormitorio": {
+   "min_m2": 12,
+   "ideal_m2": [
+    13,
+    18
+   ],
+   "ancho_min": 3.0,
+   "componentes": [
+    "cama",
+    "dos mesitas",
+    "clóset"
+   ],
+   "ventana": "obligatoria"
+  },
+  "Estudio": {
+   "min_m2": 4.5,
+   "ideal_m2": [
+    6,
+    9
+   ],
+   "ancho_min": 1.7,
+   "componentes": [
+    "escritorio",
+    "silla"
+   ],
+   "ventana": "obligatoria"
+  },
+  "Vestidor": {
+   "min_m2": 3.2,
+   "ideal_m2": [
+    4,
+    7
+   ],
+   "ancho_min": 1.4,
+   "lado_min": [
+    1.4,
+    1.8
+   ],
+   "componentes": [
+    "armario en L"
+   ],
+   "ventana": "no",
+   "regla": "Walk-in closet: lineal de 1.4-1.6 de ancho (barra a un lado, paso 0.85-1.0) o en L de 1.8 x 1.8 minimo (dos frentes). Solo desde el dormitorio."
+  },
+  "Clóset": {
+   "min_m2": 1.2,
+   "ideal_m2": [
+    1.5,
+    2.5
+   ],
+   "ancho_min": 0.6,
+   "componentes": [],
+   "ventana": "no",
+   "regla": "Closet empotrado de 0.60 de fondo (0.55 minimo absoluto, Neufert: percha 0.50 + holgura) en el LADO CORTO del dormitorio, ocupando todo ese lado; asi la cama queda en el lado largo y no se pierde frente de ventana. Frente corredero (vano abierto). >= 1.2 m2. Su area cuenta dentro del dormitorio.",
+   "fondo": 0.6,
+   "fondo_min": 0.55,
+   "por_dormitorio": {
+    "Dormitorio 1": {
+     "largo_min": 2.0,
+     "largo_ideal": 3.0,
+     "m2_min": 1.5
+    },
+    "Dormitorio 2": {
+     "largo_min": 1.8,
+     "m2_min": 1.1
+    },
+    "Dormitorio 3": {
+     "largo_min": 1.8,
+     "m2_min": 1.1
+    }
+   },
+   "regla_fachada": "El closet NUNCA se apoya en un muro de fachada si el dormitorio tiene dos fachadas (perderia ventilacion cruzada y luz). Va en un muro interior (pasillo, bano, otro dormitorio). Si el dormitorio solo tiene una fachada, el closet tampoco la ocupa.",
+   "fondo_ejes_min": 0.65,
+   "regla_fondo": "El fondo se mide INTERIOR: 0.55 minimo (percha 0.50 + holgura). A ejes son 0.65 con tabique detras (0.72 con fachada). El armario empotrado (familia ADBK_FURN_WardrobeI) llena el hueco sin holguras: W = largo interior de cara a cara, D = min(0.60, fondo interior hasta la linea del vano); las correderas van en la linea del vano. Nunca asoma al dormitorio ni queda despegado de los muros (validador closet_fondo = error).",
+   "figura": "Convencion de dibujo (referencia PLANTA CASA 32 ITALIANO): contorno cenido a las caras de los muros, rayado de perchas y linea de barra, sin relleno ni lineas fuera de los muros. El armario ADBK es una caja maciza: se dibuja transparente en la vista de planta (override de elemento)."
+  },
+  "Lavadero": {
+   "min_m2": 2.4,
+   "ideal_m2": [
+    3,
+    5
+   ],
+   "ancho_min": 1.2,
+   "componentes": [
+    "lavadora",
+    "tendedero o salida exterior"
+   ],
+   "ventana": "recomendada",
+   "regla": "Area de servicio: SIEMPRE adyacente a la cocina (muro compartido) y con puerta desde la cocina o desde el exterior. Nunca desde el vestibulo ni la zona de dormitorios.",
+   "max_m2": 6.0
+  },
+  "Despensa": {
+   "min_m2": 1.5,
+   "ideal_m2": [
+    2,
+    4
+   ],
+   "ancho_min": 1.0,
+   "componentes": [
+    "estanterías"
+   ],
+   "ventana": "no",
+   "max_m2": 4.0,
+   "regla": "Fondo de saco junto a la cocina, 1.5 a 4 m2. Nunca es paso al lavadero ni a nada. Mas de 4 m2 es espacio desaprovechado (De Chiara, Time-Saver Standards)."
+  },
+  "Galería": {
+   "min_m2": 6,
+   "ideal_m2": [
+    9,
+    22
+   ],
+   "ancho_min": 1.4,
+   "componentes": [
+    "pilares"
+   ],
+   "ventana": "no aplica"
+  },
+  "_comedor": "Una vivienda tiene UN comedor y NUNCA dentro de la cocina (zona de trabajo). El comedor es pieza propia ('Comedor') o parte de la sala ('Sala-Comedor'); la cocina puede abrirse a el con barra o vano, pero la mesa no comparte recinto con nevera, fregadero y fuego.",
+  "Balcón": {
+   "min_m2": 2.5,
+   "ideal_m2": [
+    4,
+    8
+   ],
+   "ancho_min": 1.2,
+   "componentes": [
+    "barandilla"
+   ],
+   "ventana": "no aplica",
+   "regla": "Balcon o terraza delante de la sala (prolongacion del comedor, Alexander 167); fondo minimo 1.2 para una mesa pequena."
+  },
+  "Pasillo común": {
+   "min_m2": 2,
+   "ideal_m2": [
+    3,
+    8
+   ],
+   "ancho_min": 1.2,
+   "componentes": [],
+   "ventana": "no aplica",
+   "regla": "Pasillo comun de un edificio de varias unidades: lo mas corto posible, desde la escalera hasta las puertas de las unidades."
+  },
+  "Marquesina": {
+   "min_m2": 15,
+   "ideal_m2": [
+    28,
+    36
+   ],
+   "ancho_min": 5.0,
+   "componentes": [
+    "2 plazas 2.4 x 4.8",
+    "pilares"
+   ],
+   "ventana": "no aplica",
+   "regla": "Marquesina doble 5.5 x 5.5 minimo, pegada al acceso peatonal para entrar cubierto."
+  },
+  "Jardín": {
+   "min_m2": 4,
+   "ideal_m2": [
+    10,
+    60
+   ],
+   "ancho_min": 1.5,
+   "componentes": [],
+   "ventana": "no aplica"
+  },
+  "Deck": {
+   "min_m2": 4,
+   "ideal_m2": [
+    8,
+    30
+   ],
+   "ancho_min": 1.0,
+   "componentes": [],
+   "ventana": "no aplica",
+   "regla": "Franja de 1.0 a 1.5 alrededor de la piscina; la piscina nunca toca la fachada."
+  },
+  "Piscina": {
+   "min_m2": 12,
+   "ideal_m2": [
+    18,
+    40
+   ],
+   "ancho_min": 3.0,
+   "componentes": [
+    "escalera de acceso",
+    "cuarto de bombas a menos de 6 m"
+   ],
+   "ventana": "no aplica",
+   "regla": "Ancho minimo 3.0; separada de la casa por un deck de 1.0 como minimo; visible desde el estar/family room."
+  },
+  "Cuarto de bombas": {
+   "min_m2": 2,
+   "ideal_m2": [
+    2,
+    4
+   ],
+   "ancho_min": 1.2,
+   "componentes": [
+    "bomba",
+    "filtro"
+   ],
+   "ventana": "no aplica",
+   "regla": "Junto a la piscina, con puerta desde el exterior; nunca dentro de la casa."
+  },
+  "Escalera": {
+   "min_m2": 7,
+   "ideal_m2": [
+    8,
+    12
+   ],
+   "ancho_min": 2.2,
+   "componentes": [
+    "2 tramos de 1.0 con descanso"
+   ],
+   "ventana": "deseable",
+   "regla": "Junto a la entrada y visible desde el vestibulo o la sala; el PIE de la escalera se toma desde vestibulo/sala/comedor/estar, nunca cruzando la cocina, el lavadero o un bano ni por un pasillo de servicio (validador escalera_acceso = error). Dos tramos de 1.0-1.1 con descanso (huella 0.28, contrahuella 0.175): hueco 2.5 x 3.7 para 3.0 m. En una escalera en U el desembarco cae en el mismo extremo que el pie: el nivel superior se organiza con el estar familiar en ese extremo como distribuidor, sin pasillos."
+  },
+  "Family Room": {
+   "min_m2": 14,
+   "ideal_m2": [
+    18,
+    26
+   ],
+   "ancho_min": 3.5,
+   "componentes": [
+    "sofa",
+    "TV",
+    "salida a terraza"
+   ],
+   "ventana": "obligatoria",
+   "regla": "Estar informal junto a la terraza y la piscina, conectado al comedor y a la cocina; la TV en muro ciego."
+  },
+  "Estar familiar": {
+   "min_m2": 12,
+   "ideal_m2": [
+    14,
+    24
+   ],
+   "ancho_min": 3.0,
+   "componentes": [
+    "sofa",
+    "TV"
+   ],
+   "ventana": "obligatoria",
+   "regla": "Desembarco de la escalera en el nivel de dormitorios: reparte a los dormitorios y abre al balcon; nunca un pasillo ciego."
+  },
+  "Terraza": {
+   "min_m2": 8,
+   "ideal_m2": [
+    15,
+    40
+   ],
+   "ancho_min": 2.5,
+   "componentes": [
+    "mesa exterior"
+   ],
+   "ventana": "no aplica",
+   "regla": "Cubierta, prolongacion del comedor y del family room hacia la piscina; fondo minimo 2.5."
+  },
+  "Vacío": {
+   "min_m2": 0,
+   "ideal_m2": [
+    0,
+    999
+   ],
+   "ancho_min": 0,
+   "componentes": [],
+   "ventana": "no aplica",
+   "regla": "Zona 'void' del nivel superior: aire sobre jardin, marquesina o terraza. Sin suelo ni muro perimetral; los muros que la separan de las estancias son fachada."
+  }
+ },
+ "proporcion_programa": {
+  "_doc": "Jerarquía espacial: porcentajes sobre el área total a ejes. Fuera de rango = aviso; el baño nunca mayor que un dormitorio; la cocina nunca mayor que la sala.",
+  "social_pct": [
+   25,
+   45
+  ],
+  "privado_pct": [
+   22,
+   40
+  ],
+  "servicio_pct": [
+   10,
+   22
+  ],
+  "circulacion_pct": [
+   4,
+   12
+  ],
+  "reglas": [
+   {
+    "id": "bano_vs_dormitorio",
+    "regla": "area(Baño*) < area(Dormitorio*) para cada pareja",
+    "severidad": "error"
+   },
+   {
+    "id": "cocina_vs_sala",
+    "regla": "area(Cocina*) <= area(Sala*)",
+    "severidad": "aviso"
+   },
+   {
+    "id": "dormitorio_vs_sala",
+    "regla": "area(Dormitorio principal) >= 0.35 * area(Sala*)",
+    "severidad": "aviso"
+   },
+   {
+    "id": "dormitorios_por_area",
+    "regla": "dormitorios >= minimo del tramo de area (55 m2: 1, 85 m2: 2, mas: 3)",
+    "severidad": "error"
+   },
+   {
+    "id": "sala_comedor_max",
+    "regla": "area(Sala*) <= 32 % del total",
+    "severidad": "error"
+   },
+   {
+    "id": "banos_por_dormitorios",
+    "regla": "3 dormitorios exigen 2 banos",
+    "severidad": "aviso"
+   },
+   {
+    "id": "banos_tipo",
+    "regla": "con 2 banos: uno es 'Baño suite' con puerta desde Dormitorio 1 y el otro general desde pasillo; nunca dos banos generales, y nunca dos banos generales compartiendo muro",
+    "severidad": "error"
+   },
+   {
+    "id": "closet_por_dormitorio",
+    "regla": "cada Dormitorio n tiene 'Clóset Dn' o 'Vestidor' adyacente con puerta desde el dormitorio",
+    "severidad": "error"
+   }
+  ],
+  "dormitorios_minimos_por_area": {
+   "_doc": "area total a ejes -> dormitorios minimos (vivienda RD)",
+   "tramos": [
+    [
+     0,
+     55,
+     1
+    ],
+    [
+     55,
+     85,
+     2
+    ],
+    [
+     85,
+     999,
+     3
+    ]
+   ]
+  },
+  "sala_comedor_max_pct": 32,
+  "banos_minimos": {
+   "_doc": "por numero de dormitorios",
+   "1": 1,
+   "2": 1,
+   "3": 2
+  }
+ },
+ "adyacencia": {
+  "_doc": "2 = deben ser adyacentes (compartir muro o abrirse una a otra). 1 = deseable cerca (≤ 4 m entre centros). 0 = indiferente. -1 = no deben ser adyacentes. -2 = prohibido adyacentes o con puerta directa.",
+  "matriz": {
+   "Recibidor": {
+    "Sala": 2,
+    "Comedor": 0,
+    "Cocina": 1,
+    "Dormitorio": -1,
+    "Baño": 0,
+    "Pasillo": 1
+   },
+   "Vestíbulo": {
+    "Sala": 2,
+    "Cocina": 1,
+    "Dormitorio": -1,
+    "Baño": 1,
+    "Pasillo": 2
+   },
+   "Sala": {
+    "Comedor": 2,
+    "Cocina": 1,
+    "Dormitorio": -1,
+    "Baño": -1,
+    "Galería": 2
+   },
+   "Comedor": {
+    "Cocina": 2,
+    "Sala": 2,
+    "Dormitorio": -1,
+    "Baño": -2
+   },
+   "Cocina": {
+    "Comedor": 2,
+    "Lavadero": 1,
+    "Despensa": 2,
+    "Baño": 1,
+    "Dormitorio": -2,
+    "Sala": 1
+   },
+   "Baño": {
+    "Pasillo": 2,
+    "Dormitorio": 1,
+    "Cocina": 1,
+    "Lavadero": 1,
+    "Comedor": -2,
+    "Sala": -1
+   },
+   "Dormitorio": {
+    "Pasillo": 2,
+    "Baño": 1,
+    "Clóset": 2,
+    "Cocina": -2,
+    "Recibidor": -1,
+    "Sala": -1
+   },
+   "Lavadero": {
+    "Cocina": 2,
+    "Baño": 1,
+    "Exterior": 1,
+    "Dormitorio": -1,
+    "Sala": -1
+   },
+   "Estudio": {
+    "Recibidor": 1,
+    "Medio baño": 1,
+    "Dormitorio": 0
+   }
+  },
+  "puertas_prohibidas": [
+   [
+    "Baño",
+    "Cocina"
+   ],
+   [
+    "Baño",
+    "Comedor"
+   ],
+   [
+    "Baño",
+    "Sala"
+   ],
+   [
+    "Dormitorio",
+    "Cocina"
+   ],
+   [
+    "Dormitorio",
+    "Sala"
+   ],
+   [
+    "Baño",
+    "Vestidor"
+   ],
+   [
+    "Baño suite",
+    "Vestidor"
+   ],
+   [
+    "Baño",
+    "Clóset"
+   ]
+  ],
+  "puertas_permitidas_excepcion": [
+   [
+    "Baño suite",
+    "Dormitorio"
+   ],
+   [
+    "Clóset",
+    "Dormitorio"
+   ],
+   [
+    "Vestidor",
+    "Dormitorio"
+   ]
+  ],
+  "lavadero_acceso": [
+   "Cocina",
+   "Galería",
+   "Terraza",
+   "Patio"
+  ]
+ },
+ "circulacion": {
+  "_doc": "Jerarquía de recorridos desde la entrada.",
+  "entrada_abre_a": [
+   "Recibidor",
+   "Vestíbulo",
+   "Sala",
+   "Sala-Comedor",
+   "Galería",
+   "Terraza",
+   "Pasillo común",
+   "Jardín",
+   "Marquesina"
+  ],
+  "entrada_nunca_a": [
+   "Comedor",
+   "Cocina",
+   "Dormitorio",
+   "Baño",
+   "Pasillo"
+  ],
+  "entrada_recibidor_libre": {
+   "ancho": 1.2,
+   "fondo": 1.2
+  },
+  "ninguna_estancia_de_paso": [
+   "Dormitorio",
+   "Baño",
+   "Estudio"
+  ],
+  "profundidad_maxima": {
+   "_doc": "número de puertas desde la entrada",
+   "Sala": 1,
+   "Cocina": 2,
+   "Baño": 2,
+   "Dormitorio": 2,
+   "Baño suite": 3
+  },
+  "pasillo": {
+   "ancho_min": 0.9,
+   "ancho_ideal": 1.1,
+   "largo_max_sin_luz": 6.0
+  },
+  "zona_noche_lejos_de_entrada": {
+   "distancia_min_centro_a_entrada": 5.0
+  },
+  "puertas_juntas": {
+   "_doc": "Dos puertas de estancias distintas no comparten esquina ni quedan a menos de 0.6 m entre marcos en el mismo muro o en muros perpendiculares del mismo espacio (Alexander 127, Susanka). Prohibido: entrada principal junto a la puerta de un bano; puerta de dormitorio junto a la del bano suite o del vestidor.",
+   "separacion_min": 0.6,
+   "excepcion_esquina": "Dos puertas en muros PERPENDICULARES que se encuentran en el rincon de un pasillo (final de pasillo que reparte a dos estancias, Neufert) son validas si ambas abren fuera del pasillo, sus barridos no se cruzan y los marcos no se tocan (>= 0.10). En el MISMO muro siguen exigiendo 0.60."
+  },
+  "bano_suite_directo": "El bano suite se entra desde el dormitorio, no a traves del vestidor. El vestidor puede colgar del dormitorio o del bano, nunca ser el paso obligado.",
+  "entrada_lejos_de_banos": "Desde la puerta de entrada no se ve ni se toca la puerta de ningun bano (Alexander 144: banos a medio camino entre lo publico y lo privado).",
+  "vestidor": "El vestidor se entra SOLO desde el dormitorio principal. Nunca a traves del bano (ropa + humedad + recorrido absurdo) ni desde el pasillo. Secuencia correcta: dormitorio -> vestidor -> bano (el bano puede tener segunda puerta al vestidor solo si ya tiene la principal desde el dormitorio).",
+  "no_atravesar": [
+   "Dormitorio",
+   "Baño",
+   "Baño suite",
+   "Estudio",
+   "Vestidor",
+   "Clóset",
+   "Despensa",
+   "Lavadero"
+  ],
+  "servicio": "Cocina, lavadero y despensa cuelgan cada uno directamente de la cocina (o el lavadero del exterior). Nunca lavadero a traves de la despensa ni despensa a traves del lavadero (De Chiara; NKBA guideline 1: sin trafico a traves de zonas de trabajo o almacen).",
+  "aprovechamiento": {
+   "_doc": "El pasillo es espacio que se paga y no se vive: cada metro de pasillo debe repartir a por lo menos dos puertas.",
+   "ancho": "0.9 minimo, 1.0-1.1 normal; nunca 1.2 salvo que lleve un armario o sea el distribuidor de la entrada",
+   "largo_max": 4.0,
+   "circulacion_pct_objetivo": [
+    4,
+    10
+   ],
+   "circulacion_pct_max": 12,
+   "estrategias": [
+    "distribuidor cuadrado de 1.2-1.5 que reparte a 3-4 puertas en vez de pasillo lineal",
+    "el estar familiar o la sala como distribuidor en el nivel de dormitorios",
+    "puertas de los dormitorios agrupadas en el mismo tramo",
+    "vestidor y bano en suite pasantes desde el dormitorio, no desde el pasillo",
+    "en unidades estrechas, el pasillo pegado a la medianera y con armarios en un lado"
+   ]
+  },
+  "vanos_libres": {
+   "_doc": "Un vano abierto (corredera a terraza/balcon, abertura sin puerta entre estancias) es una ENTRADA: franja de paso de 0.9 a cada lado y 0.2 mas a cada extremo, libre de mobiliario (usuario: 'no permitir mobiliarios asi en la entrada'). El motor lo aplica a sofa, mesa de centro, comedor y exteriores (pass_zones / open_strips) y el control de calidad lo marca como ERROR para cualquier mueble.",
+   "fondo": 0.9,
+   "margen_lateral": 0.2
+  }
+ },
+ "aberturas": {
+  "puertas": {
+   "entrada": 0.9,
+   "sala": [
+    0.9,
+    1.0
+   ],
+   "dormitorio": 0.8,
+   "cocina": [
+    0.8,
+    0.9
+   ],
+   "bano": 0.7,
+   "lavadero": 0.7,
+   "closet": {
+    "_doc": "Closet empotrado de 0.7 de fondo: puertas correderas o abatibles de 2 hojas; hueco = largo del closet menos 0.15 por lado; hoja abatible 0.45-0.60 por hoja; altura 2.10. Nunca una sola hoja de 0.7 para un closet de 1.8 m: queda ropa inaccesible.",
+    "hueco_min": 1.2,
+    "hueco_ideal": "largo del closet - 0.30",
+    "tipo": "corredera (no ocupa barrido) o abatible de 2 a 4 hojas de 0.45-0.60",
+    "altura": 2.1,
+    "representacion": "vano abierto (linea de separacion) mientras no haya familia de puerta corredera; NUNCA una hoja batiente de 1.0 hacia el dormitorio"
+   }
+  },
+  "puertas_abren": "hacia dentro de la estancia servida, con la bisagra en la esquina de muro real, la hoja abierta descansando contra el muro perpendicular y sin que el barrido toque cama, mesitas ni closet",
+  "ventanas_alfeizar": {
+   "sala": 0.9,
+   "dormitorio": 0.9,
+   "cocina": 1.1,
+   "bano": 1.5,
+   "lavadero": 1.5
+  },
+  "ventana_por_estancia_habitable": true,
+  "dormitorio_una_ventana_y_muro_ciego_para_cabecero": true,
+  "fuego_nunca_bajo_ventana": true,
+  "ventilacion_cruzada_deseable": [
+   "Sala-Comedor",
+   "Dormitorio 1"
+  ],
+  "puertas_en_esquina": "La puerta va junto al muro perpendicular (jamba a 0.10-0.20 m de la esquina) con la bisagra del lado de la esquina: la hoja abre contra la pared y no deja rincones muertos ni parte el muro en dos tramos inutiles.",
+  "barridos_cruzados": "prohibido: los cuadrados de barrido de dos puertas no se solapan",
+  "jerarquia_apertura": [
+   "pasillo/vestibulo",
+   "sala/comedor",
+   "cocina",
+   "dormitorio/estudio",
+   "lavadero/despensa",
+   "bano/closet/vestidor"
+  ],
+  "hoja_apoyo_completo": "La hoja abierta a 90 grados descansa contra un muro real en TODA su longitud (0.7 a 0.9 m). Un muro de 0.6 (testero de un closet) no sirve para una hoja de 0.8: la puerta sobresale del muro y estorba el frente del closet. Si ninguna esquina de la arista lo cumple se cambia la posicion de la puerta o del closet, nunca la regla (validador hoja_sin_apoyo = error; el motor avisa 'hoja sin apoyo completo')."
+ },
+ "ergonomia": {
+  "cama": {
+   "cabecero": "muro ciego sin ventana ni puerta",
+   "lateral_libre": 0.6,
+   "pie_libre": 0.9,
+   "tv_frente_cama": {
+    "distancia_min": 2.0
+   },
+   "ventana_lateral_no_frontal": true,
+   "muro_ciego": "Todo dormitorio tiene un muro CIEGO de >= 2.4 m (sin ventana, sin puerta, sin frente de closet) para el cabecero; la cama no puede tapar el frente del closet ni el barrido de la puerta. Sin ese muro el dormitorio esta mal planteado (regla sin_muro_cabecero).",
+   "distancia_a_puerta": 0.6,
+   "regla_puerta": "Cama y mesitas a >= 0.6 m del barrido y del acceso de la puerta: se entra al dormitorio sin tropezar con la mesita ni rodear la cama. Si el unico muro ciego lleva la puerta y no da para cama + mesitas + 0.6, el dormitorio se replantea.",
+   "prioridades": [
+    "1. La cama mira a una pared LISA sin ventana: ahi va la TV. Nunca de frente a una fachada aunque la ventana se corra a la esquina.",
+    "2. El cabecero no tiene ventana detras. Puede apoyarse en fachada si esa fachada se deja ciega y la ventana del dormitorio va a otro muro.",
+    "3. Si las dos anteriores se cumplen en varios muros, se prefiere el cabecero en muro interior y el muro mas largo.",
+    "El closet se coloca donde no consuma ni el muro del cabecero ni el de la TV (en dormitorios casi cuadrados, en el muro de la puerta)."
+   ],
+   "ventana_alta": "Si la unica fachada del dormitorio es el muro del cabecero, la ventana va ALTA sobre el cabecero (alfeizar 1.5) en vez de dejar el dormitorio sin ventana o poner la cama en un muro con puerta.",
+   "plan_por_zonas_de_puerta": "El plan de cama descuenta las zonas de acceso de TODAS las puertas de la habitacion (incluidas las que entran por un nicho) sobre la franja de 1.91 desde el cabecero; cabe con dos mesitas (2.32) o, penalizado, con una (1.91)."
+  },
+  "sofa": {
+   "respaldo_a_muro_o_fachada": true,
+   "distancia_a_tv": [
+    2.0,
+    3.5
+   ],
+   "paso_detras": 0.0,
+   "mesa_centro_frente": [
+    0.4,
+    0.6
+   ]
+  },
+  "comedor": {
+   "paso_alrededor": 0.9,
+   "mesa_4p_redonda": 1.1,
+   "mesa_6p": [
+    1.6,
+    0.9
+   ],
+   "mesa_6p_con_sillas": [
+    2.36,
+    1.59
+   ],
+   "zona_6p": [
+    3.4,
+    2.6
+   ],
+   "familia_6p": "Mesa Comedor 6 personas (160 x 80 cm, incluye sillas)"
+  },
+  "cocina": {
+   "frente_libre_encimera": 1.1,
+   "isla_paso": 1.0,
+   "nevera_no_junto_a_fuego": true,
+   "fregadero_bajo_ventana": "deseable",
+   "fuego_en_fachada": true,
+   "regla_olores": "El fuego va contra un muro de FACHADA con campana extractora conducida al exterior (NKBA guideline 19; Neufert: cocina junto a pared exterior para extraccion). La cocina tiene ventana propia y, si es abierta, la zona de coccion queda lo mas lejos posible de la sala. Nunca el fuego en un muro interior hacia vestibulo, pasillo o dormitorios.",
+   "alturas": {
+    "_doc": "Cocina acotada (Pinterest, alturas estandar). Sirve para modelar la encimera, los altos y la nevera con sus holguras.",
+    "encimera_alto": 0.97,
+    "encimera_fondo": 0.65,
+    "alto_entre_encimera_y_altos": 0.6,
+    "altos_fondo": 0.33,
+    "altos_alto": 0.9,
+    "altos_sobre_nevera_alto": 0.7,
+    "holgura_sobre_nevera": 0.1,
+    "holgura_nevera_lateral": 0.05,
+    "nevera": [
+     0.7,
+     2.0
+    ],
+    "zona_coccion_desde_nevera": 1.6,
+    "zocalo": 0.05,
+    "frente_libre": 1.1
+   }
+  },
+  "bano": {
+   "ducha_no_frente_a_puerta": true,
+   "lavabo_frente_a_puerta": "deseable",
+   "orden_desde_la_puerta": [
+    "lavabo",
+    "inodoro",
+    "ducha"
+   ],
+   "_doc": "Holguras NKBA / Neufert. Todo en metros. Los aparatos van en fila sobre un muro de instalaciones: lavabo, inodoro, ducha desde la puerta.",
+   "lavabo_eje_a_muro": 0.5,
+   "lavabo_eje_a_inodoro_eje": 0.76,
+   "inodoro_eje_a_muro_o_aparato": 0.38,
+   "inodoro_frente_libre": 0.6,
+   "zona_papelera_portarrollos": {
+    "_doc": "lado abierto del inodoro: 0.35 m libres para papelera y portarrollos (a 0.65 m de altura, 0.2 m delante de la taza)",
+    "ancho": 0.35
+   },
+   "ducha_no_pegada_al_inodoro": true,
+   "bano_completo_lineal_minimo_interior": [
+    1.48,
+    2.66
+   ],
+   "bano_completo_lineal_minimo_ejes": [
+    1.6,
+    2.8
+   ],
+   "bano_completo_puerta_lado_largo_minimo_ejes": [
+    3.0,
+    1.6
+   ],
+   "medio_bano_minimo_ejes": [
+    1.6,
+    1.9
+   ],
+   "ducha_regla": "La ducha se dimensiona por su ANCHO (0.80 minimo, 0.90 ideal, 1.00 maximo); su largo llega de pared a pared. Nunca un plato corto que deje un rincon sin uso detras.",
+   "ducha_ancho_min": 0.8,
+   "ducha_ancho_ideal": 0.9,
+   "ducha_ancho_max": 1.0,
+   "ducha_largo": "de muro a muro del bano: el plato ocupa toda la profundidad (o todo el ancho) del recinto en el extremo opuesto a la puerta; la mampara cierra solo el lado abierto",
+   "plato_familia": "Cubeta de ducha - Desague axial: tipos MCP LxA con Anchura (largo) y Profundidad (ancho 0.80-1.00) creados por el motor; siempre de muro a muro",
+   "suite_de_cualquier_dormitorio": "Un bano cuyas puertas vienen solo de un dormitorio (o de su vestidor) es en suite de ese dormitorio y no cuenta como general; en casas de 3 dormitorios y 3 banos en el nivel de noche los tres pueden ser en suite si el nivel de dia tiene un bano de visitas.",
+   "ventilacion": "Todo bano toca un muro exterior (fachada, patio de luz o galeria) y lleva ventana alta u ojo de buey: los olores salen por donde entra el aire. Un bano centrico, rodeado de estancias, esta prohibido aunque tenga extractor (validador bano_ventila = error; medio bano = aviso). En edificios, agrupar los banos sobre la fachada o el patio de instalaciones."
+  },
+  "electrico": {
+   "_doc": "Restricciones para la fase de instalaciones (aún no modelada).",
+   "interruptor_junto_a_puerta": {
+    "lado": "opuesto a bisagra",
+    "distancia_max_al_marco": 0.2,
+    "altura": 1.1
+   },
+   "tomacorriente_altura": 0.3,
+   "tomas_cabecero": {
+    "cantidad": 2,
+    "altura": 0.6,
+    "a_cada_lado_cama": true
+   },
+   "toma_tv": {
+    "altura": 1.0,
+    "frente_a_sofa_o_cama": true
+   },
+   "cocina_tomas_encimera": {
+    "altura": 1.1,
+    "cada_m": 1.2,
+    "distancia_min_fregadero": 0.6
+   },
+   "bano_toma_lavabo": {
+    "altura": 1.1,
+    "distancia_min_ducha": 0.6,
+    "gfci": true
+   },
+   "toma_maxima_distancia_entre_tomas_sala_dormitorio": 3.6
+  },
+  "vestidor": {
+   "_doc": "Walk-in closet ('W.C.' en los planos de referencia). Neufert: barra 0.55-0.60 de fondo + paso 0.90 minimo; en L dos frentes.",
+   "minimo": [
+    1.8,
+    1.8
+   ],
+   "ideal": [
+    2.34,
+    2.6
+   ],
+   "fondo_armario": 0.55,
+   "paso_min": 0.9,
+   "forma": "L: armarios en dos muros perpendiculares, puerta en el tercer muro, sin ventana",
+   "puerta": 0.7,
+   "acceso": "desde el dormitorio (secuencia dormir -> vestir -> bano); el bano suite puede abrirse desde el vestidor",
+   "familia": "AGRV_FURN_WardrobeL_L_20975 (W x D2, fondo 0.55)",
+   "minimo_lineal": [
+    1.4,
+    2.4
+   ],
+   "proporcion_max": 0.35,
+   "area_max": 6.0,
+   "regla_proporcion": "El vestidor se dimensiona por su dormitorio: maximo 35 % del area del dormitorio y nunca mas de 6 m2 salvo que el cliente lo pida (usuario: 'ese vestidor esta demasiado grande para esa habitacion'). Minimo 1.8 x 1.8 en L o 1.4 lineal. El area sobrante vuelve al dormitorio o al bano, no al vestidor."
+  },
+  "bano_lineal_180": {
+   "_doc": "Estandar de bano secundario tomado de la referencia construida (PLANTA CASA 32 ITALIANO): 1.80 de ancho por 3.4 a 3.9 de largo.",
+   "ancho": 1.8,
+   "largo": [
+    3.4,
+    3.9
+   ],
+   "orden_desde_la_puerta": [
+    "mueble de lavabo 1.00",
+    "inodoro",
+    "ducha 0.80-1.00 x 1.80 de pared a pared con mampara"
+   ],
+   "ducha": "ocupa TODO el fondo (1.80): la persona se ducha a lo largo y la griferia va en el muro corto",
+   "puerta": "en el extremo del lavabo, nunca frente al inodoro"
+  },
+  "bano_principal": {
+   "minimo": [
+    2.0,
+    3.46
+   ],
+   "componentes": [
+    "banera 1.68 x 0.92 o ducha 1.0 x 1.8",
+    "vanity doble 1.43",
+    "inodoro",
+    "ventana"
+   ],
+   "orden_desde_la_puerta": [
+    "vanity",
+    "inodoro",
+    "banera o ducha al fondo"
+   ],
+   "inodoro_no_frente_a_puerta": true,
+   "acceso": "desde el dormitorio principal o desde su vestidor"
+  },
+  "sala_tv": {
+   "tv_frente_al_sofa": true,
+   "distancia_sofa_tv": {
+    "regla": "1.6 a 2.5 veces la diagonal",
+    "42_pulgadas": [
+     1.7,
+     2.7
+    ],
+    "50_pulgadas": [
+     2.0,
+     3.2
+    ]
+   },
+   "credenza": [
+    2.0,
+    0.5,
+    0.5
+   ],
+   "altura_centro_tv": 1.05,
+   "muro_tv_ciego_min": 2.4,
+   "tv_nunca_frente_a_ventana": "reflejos: la ventana queda lateral al eje sofa-TV; si el unico muro enfrente tiene ventana, la TV va descentrada hacia el tramo ciego o se avisa",
+   "familias": [
+    "TV - Ecran plat (42/50 pouces)",
+    "34 (credenza 2.00 x 0.50 x 0.50)"
+   ],
+   "sofa_flotante": "Si la TV queda a mas de 3.5 m del sofa pegado a la fachada, el sofa se adelanta (flota) hasta 3.2 m de la TV dejando >= 0.9 de paso detras (motor do_living)."
+  },
+  "lavadero": {
+   "lavadora": [
+    0.6,
+    0.6
+   ],
+   "lavadora_familia": "Washer_320 (0.91 x 0.89 con tapa abierta)",
+   "frente_libre": 1.0,
+   "posicion": "contra el muro opuesto a la puerta o el lateral, nunca en el barrido",
+   "tendedero": "ventana o salida exterior",
+   "puerta": 0.7
+  },
+  "estacionamiento": {
+   "plaza": [
+    2.4,
+    4.8
+   ],
+   "marquesina_2_autos": [
+    5.5,
+    5.0
+   ],
+   "coche_referencia": [
+    1.96,
+    4.26
+   ],
+   "paso_lateral": 0.6,
+   "familias": [
+    "M_Plaza de aparcamiento 4800 x 2400 mm - 90 grados",
+    "CAR_BMW_3_DOORS_10803"
+   ]
+  },
+  "exterior": {
+   "_doc": "Los exteriores se presentan amueblados: el cliente tiene que verse usandolos.",
+   "terraza": [
+    "grupo de estar contra el muro de la casa: sofa de exterior, mesa baja a 0.5 y dos butacas enfrente",
+    "grupo de comer: mesa redonda de 4 con sillas cerca del comedor/cocina",
+    "plantas en los extremos",
+    "nada delante de las correderas ni de las puertas (0.9 libres)",
+    "fondo minimo 2.5 para dos grupos; 3.0 ideal"
+   ],
+   "balcon_deck": [
+    "dos butacas mirando a la vista y mesa baja",
+    "el deck de la piscina con tumbonas cuando haya familia"
+   ],
+   "piscina": [
+    "vaso 3.0-4.0 x 6.0-8.0, profundidad 1.5, lamina de agua visible en planta (sin relleno de habitacion encima)",
+    "escalera de acceso en el extremo cercano a la casa",
+    "cuarto de bombas a menos de 6 m con puerta exterior"
+   ],
+   "marquesina": [
+    "dos coches de 1.96 x 4.26 en plazas de 2.4 x 4.8, morro hacia la casa"
+   ],
+   "balcon_estrecho": "Balcon de 1.3 a 1.5 de fondo con corredera central: dos sillas ligeras en la barandilla mirando al paisaje + mesita, macetas en los extremos. Corredera = franja de paso 0.6 (no hay barrido).",
+   "terraza_cuadrada": "Grupo de estar pegado a la casa (sofa, mesa baja, butacas flanqueando la mesa) y el comedor exterior en la banda libre hacia la barandilla; en terrazas alargadas el comedor va en el resto del eje largo, nunca delante de una corredera (0.6).",
+   "deck_piscina": "El deck que toca la piscina se amuebla con TUMBONAS (familia '17': 0.65 x 1.63, respaldo alzado) perpendiculares al borde del agua, pies hacia la piscina a 0.5 del borde, 1.1 entre ejes (max 3), mesita auxiliar (HAY CPH20) entre las dos primeras y macetas en las esquinas alejadas del agua. Sin tumbonas un deck de piscina 'esta mal' (usuario).",
+   "simbolos_planta": "Elegir familias por como se leen en planta sombreada: 'Table ronde - Petit' sale como un disco verde (parece un arbol) y 'Seating-LAMMHULTS' como una caja: no usarlas en exteriores. Butaca de exterior = 'Poltrona Febo' (0.63 x 0.75), mesa baja = 'Table basse - Verre', mesita = 'HAY CPH20', sillas ligeras = 'M_Silla-Breuer'."
+  },
+  "mueble_tv": {
+   "_doc": "Mueble de TV de pared (Pinterest 552 likes): cuando el muro de TV mide >= 3.2 m, la credenza de 2.0 se sustituye por un mueble de 2.90 de ancho x 0.45 de fondo x 2.30 de alto.",
+   "ancho": 2.9,
+   "fondo": 0.45,
+   "alto": 2.3,
+   "base_alto": 0.48,
+   "panel_tv_alto": 1.12,
+   "torres_laterales_ancho": 0.28,
+   "estante_fondo": 0.22,
+   "muro_min": 3.2
+  }
+ },
+ "estructura": {
+  "reticula_recomendada_m": [
+   4.0,
+   5.0
+  ],
+  "pilares_en_muros": true,
+  "tabiques_alineados_a_reticula": "deseable",
+  "muro_exterior": {
+   "tipo": "bloque 20 cm con pañete (RD)",
+   "modelo_actual": "Fachada monocapa 23 cm"
+  },
+  "tabique": {
+   "tipo": "bloque 10 o 15 cm (RD)",
+   "modelo_actual": "PYL 7.5 cm"
+  }
+ },
+ "clima_rd": {
+  "_doc": "Republica Dominicana, clima calido humedo (Koenigsberger: zona 'warm humid'). Fuentes: Brown & DeKay 'Sun, Wind & Light' (reglas 55-60 ventilacion cruzada, 45-50 iluminacion); Olgyay 'Design with Climate' (hot-humid: sombra + movimiento de aire); Koenigsberger et al. 'Manual of Tropical Housing and Building' (parte 2, warm humid).",
+  "ventilacion_cruzada": {
+   "regla": "Toda estancia habitable con aberturas en dos muros distintos, idealmente opuestos o perpendiculares; salida igual o mayor que la entrada; aberturas 20-40 % del area de fachada (Koenigsberger); si solo hay una fachada, ventana + puerta enfrentada o rejilla alta al pasillo",
+   "aplica_a": [
+    "Sala",
+    "Sala-Comedor",
+    "Comedor",
+    "Dormitorio 1",
+    "Dormitorio 2",
+    "Dormitorio 3",
+    "Cocina"
+   ],
+   "severidad": "error para Dormitorio 1 y Sala; aviso para el resto"
+  },
+  "galeria_o_balcon": "deseable",
+  "lavadero_con_salida_exterior": true,
+  "orientacion_dormitorios": "este o norte (evitar oeste)",
+  "cocina_ventilada_al_exterior": true,
+  "iluminacion": {
+   "regla": "Profundidad util de luz natural = 2 a 2.5 veces la altura del dintel (Brown & DeKay, regla 'daylight zone'): con dintel a 2.1 m, ninguna estancia habitable tiene mas de 5 m de fondo desde su ventana. Area de ventana >= 1/8 del area del piso (IRC R303) y mejor 1/5 en clima tropical",
+   "profundidad_max_desde_ventana": 5.0,
+   "ventana_area_min_ratio": 0.125
+  },
+  "orientacion": {
+   "regla": "Dormitorios al norte o al este (sol de manana, brisa alisia del este-noreste en RD); cocina y lavadero al oeste o sur como colchon termico; fachada oeste con aleros o celosia",
+   "brisa_dominante": "ENE"
+  },
+  "no_bloquear_fachada": "Ningun closet, mueble alto ni nucleo humedo ciego se apoya en una fachada disponible si eso deja la estancia con una sola abertura."
+ },
+ "flujos": {
+  "_doc": "Recorridos del usuario. Cada uno se comprueba caminando el plano.",
+  "llegar": [
+   "entrada",
+   "recibidor 1.2x1.2 libre",
+   "sala a la vista",
+   "cocina a un lado",
+   "dormitorios fuera de la vista"
+  ],
+  "cocinar": [
+   "nevera junto a la entrada de la cocina",
+   "fregadero",
+   "encimera de preparacion",
+   "fuego al fondo",
+   "comedor a menos de 4 m"
+  ],
+  "bano": [
+   "puerta",
+   "lavabo primero",
+   "inodoro detras o al lado",
+   "ducha al fondo o rincon (min 0.80 x 0.80)"
+  ],
+  "dormir": [
+   "puerta",
+   "closet junto a la puerta",
+   "cama con cabecero ciego y ventana lateral",
+   "TV enfrente",
+   "mesitas fuera del barrido"
+  ],
+  "lavar": [
+   "cocina",
+   "lavadero",
+   "tendedero o patio"
+  ],
+  "visitas": [
+   "entrada",
+   "sala",
+   "bano de visitas sin pasar por dormitorios"
+  ],
+  "noche": [
+   "dormitorio",
+   "bano cercano sin cruzar la sala"
+  ],
+  "subir": [
+   "entrada",
+   "vestibulo o sala",
+   "pie de la escalera a la vista",
+   "desembarco en el estar familiar",
+   "puertas de los dormitorios desde el estar"
+  ]
+ },
+ "orientacion_familias": {
+  "_doc": "sentido del frente respecto al muro de apoyo; +1 respaldo al muro, -1 frente a la habitacion",
+  "Fregadero de baño - De pie": -1,
+  "Shower_columns": -1,
+  "ADA_Tank_Toilet": 1,
+  "Bosch FSR (fuego)": 1,
+  "Bosch Refrigeration": 1,
+  "Encimera L": 1,
+  "T70 sofa": 1,
+  "Bed_simple": 1
+ },
+ "geometria": {
+  "_doc": "Aprovechamiento: nada de espacio residual.",
+  "sin_espacio_perdido": "Toda estancia es un rectangulo o una L cuyo brazo tiene un uso (franja de puerta, closet). Prohibidos entrantes/recodos de menos de 0.9 m de ancho o menos de 0.8 m2 que no sean franja de puerta ni closet: un rincon de 0.6 x 1.2 junto a un closet es espacio perdido. Regla 'espacio_perdido' del validador.",
+  "franja_puerta": "Las franjas para puertas miden exactamente ancho de hoja + 0.15 a 0.20; el resto se lo lleva el closet o la estancia."
+ },
+ "tipologias": {
+  "_doc": "Lecciones de referencias construidas (PLANTA CASA 32 ITALIANO, casa de 2 niveles) contrastadas con Alexander (127 gradiente de intimidad, 130 entrada, 139 cocina de granja, 159 luz por dos lados), Neufert, De Chiara y Susanka.",
+  "apartamento_un_nivel": {
+   "programa_96m2": "3 dormitorios con closet, 1 bano suite + 1 general, sala-comedor, cocina, lavadero, vestibulo o recibidor",
+   "esquema": "dia hacia la entrada y la mejor fachada; noche al fondo detras de un pasillo corto; nucleo humedo compacto"
+  },
+  "casa_dos_niveles": {
+   "nivel_1": {
+    "zona": "dia + servicio",
+    "secuencia": [
+     "marquesina 2 autos (5.5 x 5.0)",
+     "galeria o porche cubierto",
+     "sala",
+     "comedor + cocina con isla (abiertos entre si)",
+     "estar familiar",
+     "terraza + piscina"
+    ],
+    "banda_servicio": [
+     "lavado",
+     "bano de servicio",
+     "despensa",
+     "puerta de servicio lateral ('SERVICIO')"
+    ],
+    "escalera": "junto a la entrada, visible desde el vestibulo o la sala, nunca al fondo; ancho 1.0, 2 tramos con descanso",
+    "medio_bano_visitas": "junto a la escalera o al vestibulo, sin ver el inodoro desde la sala",
+    "cocina": "en L sobre fachada con fregadero bajo ventana, isla hacia el comedor, nevera en el lado interior, campana al exterior",
+    "estar_terraza": "el estar familiar abre a la terraza con puerta corredera; la terraza es la prolongacion del comedor (Alexander 163 y 167)"
+   },
+   "nivel_2": {
+    "zona": "noche",
+    "llegada": "estar familiar al desembarco de la escalera que reparte a los dormitorios; nunca un pasillo ciego",
+    "principal": "dormitorio principal + vestidor en L + bano con banera, vanity doble e inodoro + balcon sobre la fachada principal",
+    "secundarios": "cada dormitorio con vestidor o armario propio y bano de 1.80 de ancho (propio o compartido entre dos)",
+    "terraza": "terraza de nivel 2 sobre la galeria o el estar de nivel 1",
+    "instalaciones": "banos de nivel 2 alineados sobre cocina, lavado y banos de nivel 1 (bajantes compartidos)",
+    "orientacion": "dormitorios a la fachada tranquila; balcon y terraza a la vista o la brisa (RD: este-noreste)"
+   },
+   "dimensiones_referencia": {
+    "bano_lineal": [
+     1.8,
+     3.9
+    ],
+    "bano_principal": [
+     2.0,
+     3.46
+    ],
+    "vestidor_L": [
+     1.8,
+     1.8
+    ],
+    "vestidor_principal": [
+     2.34,
+     2.6
+    ],
+    "dormitorio_secundario": [
+     4.0,
+     3.2
+    ],
+    "dormitorio_principal": [
+     4.22,
+     3.6
+    ],
+    "terraza": [
+     2.85,
+     5.0
+    ],
+    "balcon_fondo": 1.2,
+    "escalera": {
+     "ancho": 1.0,
+     "huella": 0.28,
+     "contrahuella": 0.175,
+     "tramos": 2,
+     "descanso": 1.0
+    },
+    "muro_exterior": 0.2,
+    "tabique": 0.15
+   },
+   "ejemplo_construido": "Opcion 12/13 Casa Cerromar (Puerto Plata): solar 350 m2 de 19.25 x 18; retiros 1.5 laterales; marquesina doble sobre el retiro frontal pegada a la entrada; nivel 1 = lavadero + bano de servicio en la banda oeste, cocina detras de la marquesina, vestibulo con escalera, sala al frente, comedor y family room al fondo abiertos a la terraza, piscina 3.25 x 6.5 en el lateral este con deck de 1.0 y cuarto de bombas; nivel 2 = estar familiar al desembarco con balcon, principal al fondo con vestidor y bano, D2 con vestidor y bano, D3 con bano, terraza sobre la marquesina."
+  },
+  "edificio_dos_unidades_por_nivel": {
+   "_doc": "Leccion de APARTAMENTO FACHADA N2 (dos unidades en espejo de 4.7 x 12 con pasillo central de 1.35 x 12). Errores del original: dormitorio principal con puerta desde el pasillo comun, bano accesible solo a traves del segundo dormitorio, segundo dormitorio llamado 'vestidor', cocina con fuego en muro interior, isla y barra duplicando el comedor.",
+   "esquema_corregido": [
+    "vestibulo comun corto (1.3 x 2.6) en el centro de la fachada de acceso, con la escalera exterior; NUNCA un pasillo comun de 12 m ni un patio de luz de 1.3 entre las unidades (no aporta luz real y regala 15 m2)",
+    "la franja central por encima del vestibulo se reparte a las unidades: 4.8 de ancho junto al vestibulo y 5.45 por encima (medianera en el eje)",
+    "cada unidad: balcon - sala-comedor (entrada junto al balcon, sofa en el muro ciego del balcon, TV enfrente) - cocina en L con fuego en fachada y vano a la sala - lavadero junto a la cocina - pasillo propio de 1.2 en la medianera - bano lineal 1.6 x 4.25 con ventana - dormitorio 2 con closet en muro interior - dormitorio principal al fondo con closet de 0.75 en la medianera"
+   ],
+   "medidas": {
+    "unidad": [
+     [
+      4.8,
+      2.6
+     ],
+     [
+      5.45,
+      11.7
+     ]
+    ],
+    "vestibulo_comun": [
+     1.3,
+     2.6
+    ],
+    "bano_lineal": [
+     4.25,
+     1.6
+    ],
+    "lavadero": [
+     1.25,
+     2.4
+    ],
+    "dormitorio_1": [
+     4.7,
+     3.0
+    ],
+    "dormitorio_2": [
+     3.55,
+     2.9
+    ],
+    "cocina": [
+     3.0,
+     2.4
+    ],
+    "sala_comedor": [
+     5.45,
+     1.8
+    ],
+    "balcon": [
+     4.8,
+     1.2
+    ]
+   },
+   "por_que_no_dos_dormitorios_en_4.7_x_12": "Con 4.7 de ancho y bano + D2 en la misma banda, el pasillo no puede llegar a los tres (D1, D2, bano) sin robar el ancho de la cocina; la solucion es la banda de bano de 1.5 a todo el ancho con ventana y el pasillo propio pegado al patio."
+  },
+  "casa_lote_estrecho_6x15": {
+   "_doc": "Factor comun de tres plantas bien valoradas (Pinterest >= 80 likes: JERARK 6 x 15 dos niveles, 203 likes; Corte Architecture 6.9 x 15 un nivel, video). Lo que se aprende es COMO aprovechan el espacio, no el acabado ni el presupuesto (usuario).",
+   "solar": {
+    "frente": [
+     6.0,
+     7.0
+    ],
+    "fondo": 15.0,
+    "colindancia": 0.05,
+    "retiro_frontal": [
+     4.0,
+     4.5
+    ],
+    "retiro_posterior": [
+     1.6,
+     2.0
+    ]
+   },
+   "bandas": {
+    "regla": "Dos bandas paralelas al fondo del lote: banda social 3.5 a 3.7 de ancho (sala -> comedor -> cocina en linea, sin muros entre ellas) y banda privada/servicio 2.5 a 3.3 (dormitorios, bano, escalera, lavado). Circulacion = la propia banda social; pasillos 0 %.",
+    "social_ancho": [
+     3.5,
+     3.7
+    ],
+    "privada_ancho": [
+     2.5,
+     3.3
+    ]
+   },
+   "frente": "Marquesina/garage en los 4.0 a 4.5 m del retiro frontal (dos plazas de 2.8 a 3.0 de ancho si el frente lo da; en 6.9 m una plaza + jardin de entrada). La entrada abre a la sala, en el centro del frente.",
+   "fondo": "Patio posterior de 1.6 a 2.0: lavado y tendido; la cocina y el comedor abren a el (luz y ventilacion de la banda social por el fondo). En dos niveles la terraza va al fondo junto al jardin y la marquesina delante.",
+   "bano_entre_dormitorios": "Bano de 2.0 x 1.6 en la banda privada ENTRE los dos dormitorios, con puerta desde un micro-vestibulo (1.0 x 1.0) que abre a la sala: ningun dormitorio es de paso y el bano ventila al lateral.",
+   "escalera": "En el centro de la banda de servicio, tomada desde la sala; el medio bano bajo o junto a la escalera; lavado al fondo junto a la cocina.",
+   "nivel_2": "Escalera desemboca en un distribuidor minimo (hueco + 1.0). Dos banos espalda con espalda compartiendo el muro de instalaciones (principal con vestidor al frente sobre el garage; el segundo entre las recamaras). Vacios sobre terraza y garage.",
+   "medidas_observadas": {
+    "dormitorio_principal": [
+     3.3,
+     4.0
+    ],
+    "dormitorio_secundario": [
+     3.3,
+     3.3
+    ],
+    "bano": [
+     2.0,
+     1.6
+    ],
+    "sala": [
+     3.7,
+     3.7
+    ],
+    "comedor_cocina": [
+     3.7,
+     3.7
+    ],
+    "garage": [
+     4.0,
+     6.0
+    ]
+   }
+  }
+ },
+ "familias": {
+  "_doc": "Catalogo de familias cargadas en Plano_10_Opciones.rvt (importadas de PLANTA CASA 32 ITALIANO y APARTAMENTO FACHADA). Caja = ancho X x fondo Y x alto sin girar. 'insercion' = donde cae el punto de insercion. 'frente' = lado de uso segun geometria por defecto (verificar en imagen la primera vez).",
+  "armario_lineal": {
+   "familia": "ADBK_FURN_WardrobeI_I_20973",
+   "caja": [
+    1.7,
+    0.6,
+    2.06
+   ],
+   "tipo_params": {
+    "W": "ancho",
+    "D": 0.6,
+    "H": 2.06
+   },
+   "insercion": "extremo oeste, cuerpo hacia -Y",
+   "frente": "+Y (puertas), espalda en -Y",
+   "uso": "closet empotrado: el motor crea un tipo 'MCP armario D x W' por hueco y lo encaja de muro a muro y hasta la linea del vano"
+  },
+  "armario_L": {
+   "familia": "AGRV_FURN_WardrobeL_L_20975",
+   "caja": [
+    1.8,
+    1.8,
+    2.1
+   ],
+   "tipo_params": {
+    "W": "ancho X",
+    "D2": "fondo Y",
+    "D": 0.55
+   },
+   "insercion": "esquina NO del hueco, cuerpo hacia -Y",
+   "uso": "vestidor (walk-in)"
+  },
+  "tv": {
+   "familia": "TV - Ecran plat",
+   "tipos": [
+    "32",
+    "37",
+    "42",
+    "47",
+    "50 pouces"
+   ],
+   "caja_42": [
+    1.09,
+    0.21,
+    0.7
+   ],
+   "insercion": "centro del frente, cuerpo hacia -Y",
+   "frente": "+Y (pantalla), espalda -Y contra el muro"
+  },
+  "credenza": {
+   "familia": "34",
+   "caja": [
+    0.51,
+    2.0,
+    0.5
+   ],
+   "insercion": "centro; el largo (2.0) va en Y sin girar",
+   "uso": "mueble bajo de TV: girar 90 para ponerlo paralelo al muro"
+  },
+  "mesa_comedor_6": {
+   "familia": "Mesa Comedor 6 personas",
+   "tipo": "160 x 80 cm - Madera claro",
+   "caja_con_sillas": [
+    2.36,
+    1.59,
+    1.23
+   ],
+   "insercion": "centro",
+   "uso": "comedor propio o sala-comedor de muro largo"
+  },
+  "mesa_redonda": {
+   "familia": "Mesa-Comedor redonda",
+   "tipos": [
+    "0915",
+    "1525",
+    "2134 mm"
+   ],
+   "uso": "comedor compacto (4 personas)"
+  },
+  "lavadora": {
+   "familia": "Washer_320",
+   "caja": [
+    0.91,
+    0.89,
+    0.96
+   ],
+   "insercion": "esquina SO + 0.2",
+   "nota": "la caja incluye la tapa abierta; cuerpo 0.7 x 0.7"
+  },
+  "lavadora_carga_superior": {
+   "familia": "Lave linge - Chargement par le dessus",
+   "caja": [
+    0.4,
+    0.6,
+    0.9
+   ]
+  },
+  "plato_ducha": {
+   "familia": "Cubeta de ducha - Desague axial",
+   "tipo_base": "1200 x 800 mm",
+   "tipo_params": {
+    "Anchura": "largo X",
+    "Profundidad": "ancho Y"
+   },
+   "insercion": "centro",
+   "uso": "el motor duplica el tipo con las medidas reales (muro a muro x 0.80-1.00)"
+  },
+  "plato_ducha_180": {
+   "familia": "Cubeta de ducha - Desague en angulo",
+   "tipo": "180",
+   "caja": [
+    1.8,
+    0.8,
+    0.14
+   ],
+   "uso": "bano lineal de 1.80"
+  },
+  "banera": {
+   "familia": "Banera (1)",
+   "tipo": "1675 x 915 mm",
+   "caja": [
+    1.68,
+    0.92,
+    0.36
+   ],
+   "insercion": "centro"
+  },
+  "vanity_doble": {
+   "familia": "Vanity_double_525",
+   "caja": [
+    0.77,
+    1.43,
+    0.86
+   ],
+   "insercion": "esquina SO + 0.2; el largo (1.43) va en Y sin girar",
+   "uso": "bano principal"
+  },
+  "lavabo_mueble": {
+   "familia": "Fregadero de bano moderno - Estante (1)",
+   "caja": [
+    1.0,
+    0.56,
+    0.67
+   ],
+   "insercion": "centro del frente, cuerpo hacia -Y",
+   "uso": "bano lineal 1.80"
+  },
+  "lavabo_pie": {
+   "familia": "Fregadero de bano - De pie",
+   "caja": [
+    0.61,
+    0.53,
+    0.97
+   ],
+   "nota": "viene al reves: cubeta hacia +Y (ver orientacion_familias)"
+  },
+  "inodoro": {
+   "familia": "ADA_Tank_Toilet_4266",
+   "caja": [
+    0.94,
+    0.51,
+    0.79
+   ]
+  },
+  "inodoro_suspendido": {
+   "familia": "WC suspendu - 01",
+   "tipo": "550mm x 360mm"
+  },
+  "cama_madera": {
+   "familia": "Cama con respaldo de madera",
+   "tipo": "200 x 210 cm",
+   "caja": [
+    2.0,
+    2.1,
+    0.95
+   ],
+   "insercion": "centro del cabecero; cabecero en -Y (y=0), pies hacia +Y"
+  },
+  "cama_estandar": {
+   "familia": "Cama-Estandar",
+   "tipos": [
+    "1.0 (individual)",
+    "1372 x 1905 mm - Doble"
+   ]
+  },
+  "mesita": {
+   "familia": "Bed_Side_Table_5122",
+   "tipos": [
+    "450x350x450",
+    "600x400x450"
+   ],
+   "insercion": "centro"
+  },
+  "escritorio": {
+   "familia": "Bureau et tiroirs",
+   "caja": [
+    1.77,
+    0.9,
+    0.86
+   ],
+   "insercion": "centro",
+   "uso": "estudio / home office"
+  },
+  "estantes": {
+   "familia": "Estantes",
+   "tipos": [
+    "0915 x 0254 x 1830 mm",
+    "2440 x 0305 x 2134 mm"
+   ],
+   "uso": "despensa, closet de blancos"
+  },
+  "coche": {
+   "familia": "CAR_BMW_3_DOORS_10803",
+   "caja": [
+    1.96,
+    4.26,
+    1.44
+   ],
+   "insercion": "centro, largo en Y"
+  },
+  "plaza_parqueo": {
+   "familia": "M_Plaza de aparcamiento",
+   "tipo": "4800 x 2400 mm - 90 grados",
+   "caja": [
+    2.4,
+    4.8
+   ],
+   "insercion": "esquina NO, la plaza cae hacia -Y"
+  },
+  "nevera_grande": {
+   "familia": "Refrigerator_-_Side-by-Side_6047",
+   "caja": [
+    0.91,
+    0.86,
+    1.83
+   ],
+   "frente": "puertas hacia -Y (altos hacia -Y)"
+  },
+  "lavavajillas": {
+   "familia": "Dishwasher",
+   "caja": [
+    0.61,
+    0.61,
+    0.86
+   ]
+  },
+  "mueble_alto_cocina": {
+   "familia": "Miele_Movel-Alto_1Porta",
+   "tipos": [
+    "h=150cm",
+    "h=210cm"
+   ],
+   "caja": [
+    0.6,
+    0.6,
+    2.1
+   ],
+   "uso": "despensa / columna de horno"
+  },
+  "modulos_cocina": {
+   "familias": [
+    "Miele_Movel-Inferior_Canto 60+30",
+    "Miele_Movel-Inferior_1Porta 60",
+    "Miele_Movel-Inferior_5Gavetas 60",
+    "Miele_Movel-Inferior_2Porta-Louca1 80",
+    "Miele_Movel-Superior_1Porta h=75cm"
+   ],
+   "uso": "cocina modular cuando no se usa la encimera en L parametrica"
+  },
+  "isla": {
+   "familias": [
+    "Encimera - Isla (Profundidad 1250 mm)",
+    "Kitchen_Island_8423"
+   ]
+  },
+  "sofas": {
+   "familias": [
+    "T70 - Lama divano (actual)",
+    "T70 - Sleeve 170 / 236",
+    "T70 - Blade divano 192 / 232",
+    "102 Three Seats - Sofa / Two Seats / One Seat",
+    "sectional_sofa_6482 (2.39 x 2.49)",
+    "105 (esquinero 2.22 x 2.17)",
+    "51 (2.45 x 1.69)",
+    "Mood Sofa 232"
+   ]
+  },
+  "butacas": {
+   "familias": [
+    "Seating-LAMMHULTS-ADDIT-Easy_Chair",
+    "Poltrona Febo 2014 Jackson Harder",
+    "22 (0.52 x 0.40)",
+    "Bean_Bag_Chair_10999"
+   ]
+  },
+  "mesas_auxiliares": {
+   "familias": [
+    "Table ronde - Petit R=500mm",
+    "HAY_CPH20 (0.50 dia)",
+    "10 (0.82 x 0.76)"
+   ]
+  },
+  "sillas_comedor": {
+   "familias": [
+    "Silla comedor (Madera clara / oscura)",
+    "Chair-Breuer"
+   ]
+  },
+  "armario_bano": {
+   "familia": "Armario de bano - Una puerta y dos cajones",
+   "tipos": [
+    "900 mm",
+    "1000 mm"
+   ],
+   "caja": [
+    1.0,
+    0.56,
+    0.71
+   ]
+  }
+ },
+ "fuentes_familias": {
+  "_doc": "Donde buscar familias mejores (RFA) cuando falte algo. Descargar a C:/Users/deyvi/Documents/RevitMCP/familias y cargar con doc.LoadFamily(ruta). Comprobar caja y orientacion antes de usarla en el motor.",
+  "libraryrevit": "https://libraryrevit.com/ (closets-wardrobes, tv stands, sideboards/credenzas, bedrooms; gratis con cuenta)",
+  "revitfamiliesfree": "https://revitfamiliesfree.com/ (armarios parametricos LOD 300, Revit 2022-2026)",
+  "boracity": "https://www.boracity.com/revit (891+ familias, sin cuenta)",
+  "rdstudio": "https://rdstudio.co/collections/free-revit-families",
+  "bimobject": "https://www.bimobject.com (fabricantes: IKEA, Roca, Duravit, Bosch, Miele)",
+  "revitcity": "https://www.revitcity.com (biblioteca comunitaria, vehiculos y mobiliario)",
+  "polantis": "https://www.polantis.com (mobiliario de diseno)"
+ },
+ "fuentes_referencia": {
+  "_doc": "De donde se aprende (usuario): planos VALORADOS, no obras caras. Criterio: Pinterest >= 80 likes (idealmente >= 100), ArchDaily con planta publicada, Houseplans/HomePlans mas vendidas. Se extrae el factor comun de aprovechamiento (bandas, banos compartiendo muro, circulacion casi nula, exteriores amueblados), nunca el estilo ni el coste. Cada lamina analizada se resume aqui y su regla va a ergonomia/tipologias y a plan_rules.py.",
+  "pinterest": [
+   "https://co.pinterest.com/cortearchitecture/ (Corte Architecture: casas 6.9 x 15 en video, planta a color con medidas)",
+   "https://i.pinimg.com/736x/c5/6e/c8/c56ec89cfe69018d1f60e1318ef410f4.jpg (JERARK 6 x 15, 203 likes)",
+   "https://co.pinterest.com/pin/51932201950335149/ (cocina acotada)",
+   "https://co.pinterest.com/pin/879539002249940434/ (mueble TV 2.90, 552 likes)"
+  ],
+  "archdaily": "https://www.archdaily.com/es (cuenta del usuario): filtrar 'Casas' con planta; leer distribucion y medidas, ignorar el presupuesto. Ejemplos vistos: Casa sobre una casa (Bloot), Beach Slice (Steffen Welsch): obras de autor, se toma solo el aprovechamiento.",
+  "laminas_analizadas": [
+   "2026-09-05 JERARK 6x15 -> tipologias.casa_lote_estrecho_6x15",
+   "2026-09-05 Corte Arch 6.9x15 -> tipologias.casa_lote_estrecho_6x15 (bano entre dormitorios con micro-vestibulo)",
+   "2026-09-05 cocina acotada -> ergonomia.cocina.alturas",
+   "2026-09-05 mueble TV -> ergonomia.mueble_tv"
+  ]
+ },
+ "presentacion_habitacion_3d": {
+  "criterio": "Interior visible completo, abierto hacia la camara; conservar paredes del fondo.",
+  "solo_vista": true,
+  "prohibido": "Borrar muros, cambiar alturas reales o recortar mobiliario para presentar.",
+  "control": "Clasificar lados segun camara; revisar muebles y carpinterias afectados por corte; comparar inventario e imagen.",
+  "referencia": "Casa_4_dormitorios / Pascore Sala 3D / 183245",
+  "estado": "Regla registrada; automatizacion pendiente"
+ }
+}

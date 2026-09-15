@@ -93,7 +93,11 @@
       <DjpConocimiento Include="$(MSBuildProjectDirectory)/../agente/conocimiento/**/*.md" />
       <!-- El motor que dibuja los planos de instalaciones (IE, y luego IS y EST):
            el chat lo llama desde Revit; sin el, el cliente no puede generar laminas. -->
-      <DjpEngine Include="$(MSBuildProjectDirectory)/../agente/engine/*.py" />
+      <DjpEngine Include="$(MSBuildProjectDirectory)/../agente/engine/*.py;$(MSBuildProjectDirectory)/../agente/engine/*.json" />
+      <DjpEngineAssets Include="$(MSBuildProjectDirectory)/../agente/engine/assets/*" />
+      <!-- Los métodos del estudio (skills): el agente los copia a la carpeta de trabajo
+           del cliente, .claude\skills para Claude Code y .agents\skills para Codex. -->
+      <DjpSkills Include="$(MSBuildProjectDirectory)/../agente/skills/**/*" Exclude="$(MSBuildProjectDirectory)/../agente/skills/**/__pycache__/**" />
       <!-- Estándares de Revit (plantilla de presentación 3D con sombras): la API no
            enciende las sombras, así que viajan en un .rvt hecho a mano una vez. -->
       <DjpRecursos Include="$(MSBuildProjectDirectory)/recursos/*.rvt" />
@@ -107,6 +111,8 @@
     <Copy SourceFiles="@(DjpAgenteFiles)" DestinationFolder="$(DjpDistDir)/agente" SkipUnchangedFiles="false" />
     <Copy SourceFiles="@(DjpConocimiento)" DestinationFolder="$(DjpDistDir)/agente/conocimiento/%(RecursiveDir)" SkipUnchangedFiles="false" />
     <Copy SourceFiles="@(DjpEngine)" DestinationFolder="$(DjpDistDir)/agente/engine" SkipUnchangedFiles="false" />
+    <Copy SourceFiles="@(DjpEngineAssets)" DestinationFolder="$(DjpDistDir)/agente/engine/assets" SkipUnchangedFiles="false" />
+    <Copy SourceFiles="@(DjpSkills)" DestinationFolder="$(DjpDistDir)/agente/skills/%(RecursiveDir)" SkipUnchangedFiles="false" />
     <Copy SourceFiles="@(DjpRecursos)" DestinationFolder="$(DjpDistDir)/recursos" SkipUnchangedFiles="false" />
     <Copy SourceFiles="@(DjpMcp)" DestinationFolder="$(DjpDistDir)/agente/mcp/%(RecursiveDir)" SkipUnchangedFiles="true" />
     <Message Importance="high" Text="Pascore packaged to $(DjpDistDir)" />
@@ -123,7 +129,9 @@
       <DjpDeployFiles Include="$(DjpDistDir)/*" />
       <DjpDeployAgente Include="$(DjpDistDir)/agente/*" />
       <DjpDeployConocimiento Include="$(DjpDistDir)/agente/conocimiento/**/*.md" />
-      <DjpDeployEngine Include="$(DjpDistDir)/agente/engine/*.py" />
+      <DjpDeployEngine Include="$(DjpDistDir)/agente/engine/*.py;$(DjpDistDir)/agente/engine/*.json" />
+      <DjpDeployEngineAssets Include="$(DjpDistDir)/agente/engine/assets/*" />
+      <DjpDeploySkills Include="$(DjpDistDir)/agente/skills/**/*" />
       <DjpDeployRecursos Include="$(DjpDistDir)/recursos/*" />
       <DjpDeployMcp Include="$(DjpDistDir)/agente/mcp/**/*" />
     </ItemGroup>
@@ -132,6 +140,8 @@
     <Copy SourceFiles="@(DjpDeployAgente)" DestinationFolder="$(DjpUserAddinsDir)\agente" SkipUnchangedFiles="false" />
     <Copy SourceFiles="@(DjpDeployConocimiento)" DestinationFolder="$(DjpUserAddinsDir)\agente\conocimiento\%(RecursiveDir)" SkipUnchangedFiles="false" />
     <Copy SourceFiles="@(DjpDeployEngine)" DestinationFolder="$(DjpUserAddinsDir)\agente\engine" SkipUnchangedFiles="false" />
+    <Copy SourceFiles="@(DjpDeployEngineAssets)" DestinationFolder="$(DjpUserAddinsDir)\agente\engine\assets" SkipUnchangedFiles="false" />
+    <Copy SourceFiles="@(DjpDeploySkills)" DestinationFolder="$(DjpUserAddinsDir)\agente\skills\%(RecursiveDir)" SkipUnchangedFiles="false" />
     <Copy SourceFiles="@(DjpDeployRecursos)" DestinationFolder="$(DjpUserAddinsDir)\recursos" SkipUnchangedFiles="false" />
     <Copy SourceFiles="@(DjpDeployMcp)" DestinationFolder="$(DjpUserAddinsDir)\agente\mcp\%(RecursiveDir)" SkipUnchangedFiles="true" />
     <Message Importance="high" Text="Pascore deployed to $(DjpUserAddinsDir)" />
