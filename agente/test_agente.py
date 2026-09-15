@@ -513,3 +513,30 @@ class CambiarDeAsistente(Base):
             self.assertNotIn("genera la sanitaria", r)                    # eso ya lo tenía
             self.assertEqual("", A.relevo_para("otra", "claudecode"))
             A._relevo.clear()
+
+
+class InicioDeSesionSinTropiezos(Base):
+    """ChatGPT por navegador y «cambiar de cuenta» sin dejar al usuario sin sesión."""
+
+    def test_chatgpt_entra_por_navegador(self):
+        cola, patron = self.A.cola_de_acceso("codexcli")
+        self.assertEqual(["login"], cola)                    # sin --device-auth
+        self.assertIn("oauth/authorize", patron)
+        cola, _ = self.A.cola_de_acceso("codexcli", dispositivo=True)
+        self.assertEqual(["login", "--device-auth"], cola)   # solo de reserva
+
+    def test_cambiar_no_cierra_antes_en_claude_ni_chatgpt(self):
+        from unittest import mock
+        A = self.A
+        falso = {"ok": True, "instrucciones": "Abrí tu navegador."}
+        for prov, frase in (("codexcli", "/cambiar codex"), ("claudecode", "/cambiar claude")):
+            with mock.patch.object(A, "cerrar_sesion_cli") as cerrar, \
+                    mock.patch.object(A, "empezar_acceso_cli", return_value=falso) as empezar:
+                r = A.orden_de_chat(frase)
+            cerrar.assert_not_called()
+            empezar.assert_called_once_with(prov, cambio=True)
+            self.assertIn("sigue abierta", r)
+        with mock.patch.object(A, "cerrar_sesion_cli", return_value="Sesión de Antigravity cerrada.") as cerrar, \
+                mock.patch.object(A, "empezar_acceso_cli", return_value=falso):
+            A.orden_de_chat("/cambiar google")
+        cerrar.assert_called_once_with("agycli")             # Gemini sí necesita salir antes

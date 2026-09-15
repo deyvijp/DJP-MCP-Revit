@@ -36,7 +36,7 @@ import urllib.error
 import urllib.request
 from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 
-VERSION = "PascoreAgente/1.17"
+VERSION = "PascoreAgente/1.18"
 PUERTO = int(os.environ.get("PASCORE_PUERTO", "8765"))
 
 # El conocimiento normativo va por pais: conocimiento\paises\<iso>\*.md (reglamentos,
@@ -2035,13 +2035,22 @@ def orden_de_chat(mensaje: str) -> str | None:
         prov = _cli_de_orden(texto)
         if prov is None:
             return "No conozco ese cliente. Dime «cambiar de cuenta» o «iniciar sesión con ChatGPT»."
-        salida = cerrar_sesion_cli(prov)
-        if not salida.startswith("Sesión de"):
-            return salida
-        r = empezar_acceso_cli(prov)
+        if prov == "agycli":
+            # Gemini (Antigravity) solo pide la cuenta si no hay token: hay que salir antes.
+            salida = cerrar_sesion_cli(prov)
+            if not salida.startswith("Sesión de"):
+                return salida
+            previo = "Cerré la sesión anterior de Gemini. "
+        else:
+            # Claude y ChatGPT sustituyen la cuenta solo al completar el inicio nuevo:
+            # si se deja a medias o falla, se sigue con la que habia (antes se cerraba
+            # primero y un fallo dejaba al usuario sin ninguna).
+            previo = ("Tu sesión actual de %s sigue abierta hasta que entres con la otra cuenta. "
+                      % nombre_de(prov))
+        r = empezar_acceso_cli(prov, cambio=True)
         if not r.get("ok"):
-            return salida + " No pude abrir el inicio de sesión: %s" % r.get("detalle", "")
-        return "Cerré la sesión anterior de %s. %s" % (CLIS[prov]["nombre"], r["instrucciones"])
+            return previo + "No pude abrir el inicio de sesión: %s" % r.get("detalle", "")
+        return previo + r["instrucciones"]
 
     if orden in ("/estado", "/status"):
         proveedor, modelo, _ = configuracion()
@@ -2606,7 +2615,25 @@ def _sin_ansi(texto: str) -> str:
     return re.sub(r"\x1b\[[0-9;]*[A-Za-z]", "", texto)
 
 
-def empezar_acceso_cli(proveedor: str) -> dict:
+def cola_de_acceso(proveedor: str, dispositivo: bool = False) -> tuple[list[str], str]:
+    """Argumentos del inicio de sesion de cada cliente y como reconocer su enlace.
+
+    ChatGPT entra como `codex login` a secas: servidor local en localhost:1455 al
+    que vuelve el navegador de Windows (WSL reenvia ese puerto; comprobado). El
+    «codigo de dispositivo» exige activar en ChatGPT › Ajustes › Seguridad una
+    opcion que viene apagada, y un usuario se topo con ese error: queda solo de
+    reserva por si el puerto esta ocupado."""
+    if proveedor == "claudecode":
+        return ["auth", "login", "--claudeai"], r"https://\S+/oauth/authorize\S+"
+    if proveedor == "codexcli":
+        if dispositivo:
+            return ["login", "--device-auth"], r"https://auth\.openai\.com/codex/device\S*"
+        return ["login"], r"https://auth\.openai\.com/oauth/authorize\S+"
+    return (["-p", "ok", "--output-format", "json", "--disable-slash-commands", "--print-timeout", "3m"],
+            r"https://accounts\.google\.com/o/oauth2/auth\S+")
+
+
+def empezar_acceso_cli(proveedor: str, cambio: bool = False, dispositivo: bool = False) -> dict:
     """Arranca el inicio de sesion de ese cliente y devuelve el enlace (y el codigo, si lo hay).
 
     Claude: enlace; el usuario pega en el chat el codigo que le da claude.ai.
@@ -2623,15 +2650,7 @@ def empezar_acceso_cli(proveedor: str) -> dict:
     if base is None:
         return {"ok": False, "detalle": "%s no está instalado en este equipo." % CLIS[proveedor]["nombre"]}
 
-    if proveedor == "claudecode":
-        cola = ["auth", "login", "--claudeai"]
-        patron_url = r"https://\S+/oauth/authorize\S+"
-    elif proveedor == "codexcli":
-        cola = ["login", "--device-auth"]
-        patron_url = r"https://auth\.openai\.com/codex/device\S*"
-    else:
-        cola = ["-p", "ok", "--output-format", "json", "--disable-slash-commands", "--print-timeout", "3m"]
-        patron_url = r"https://accounts\.google\.com/o/oauth2/auth\S+"
+    cola, patron_url = cola_de_acceso(proveedor, dispositivo)
 
     if es_wsl(base):
         resto = base[2:]
@@ -2671,7 +2690,7 @@ def empezar_acceso_cli(proveedor: str) -> dict:
         m = re.search(patron_url, todo)
         if m:
             url = m.group(0).rstrip(".,)")
-            if proveedor != "codexcli":
+            if not (proveedor == "codexcli" and dispositivo):
                 break
             c = re.search(r"\b[A-Z0-9]{4}-[A-Z0-9]{5}\b", todo)
             if c:
@@ -2687,6 +2706,9 @@ def empezar_acceso_cli(proveedor: str) -> dict:
         except Exception:
             pass
         detalle = "\n".join(lineas[-3:]).strip()
+        if proveedor == "codexcli" and not dispositivo:
+            registro.warning("ChatGPT por navegador no arranco (%s); pruebo el codigo de dispositivo", detalle[:120])
+            return empezar_acceso_cli(proveedor, cambio=cambio, dispositivo=True)
         return {"ok": False, "detalle": "%s no devolvió el enlace de inicio de sesión. %s" % (CLIS[proveedor]["nombre"], detalle[:200])}
 
     if os.name == "nt" and not os.environ.get("PASCORE_NO_ABRIR_NAVEGADOR"):
@@ -2697,7 +2719,7 @@ def empezar_acceso_cli(proveedor: str) -> dict:
 
     with _acceso_candado:
         _acceso.update({"proc": proc, "lineas": lineas, "url": url, "codigo": codigo,
-                        "proveedor": proveedor, "desde": time.time()})
+                        "proveedor": proveedor, "desde": time.time(), "cambio": cambio})
 
     nombre = CLIS[proveedor]["nombre"]
     if proveedor == "claudecode":
@@ -2706,12 +2728,21 @@ def empezar_acceso_cli(proveedor: str) -> dict:
                          "2. claude.ai te mostrará un código: cópialo y pégalo aquí, en el chat.\n\n"
                          "Si el navegador no se abrió, entra desde aquí:\n%s\n\n"
                          "Escribe /cancelar si prefieres dejarlo para luego." % url)
-    elif proveedor == "codexcli":
+    elif proveedor == "codexcli" and codigo:
         instrucciones = ("Abrí tu navegador para que entres con tu cuenta de ChatGPT.\n\n"
                          "1. Inicia sesión en esa página.\n"
                          "2. Cuando te pida el código, escribe:  %s\n\n"
+                         "Si ChatGPT te pide «habilitar la autorización con código de dispositivo», actívala en "
+                         "ChatGPT › Ajustes › Seguridad y vuelve a escribir «iniciar sesión».\n"
                          "En cuanto termines, escríbeme cualquier cosa y compruebo la sesión.\n"
                          "Si el navegador no se abrió, entra desde aquí:\n%s" % (codigo, url))
+    elif proveedor == "codexcli":
+        instrucciones = ("Abrí tu navegador para que entres con tu cuenta de ChatGPT.\n\n"
+                         "1. Inicia sesión y pulsa Continuar.\n"
+                         "2. Cuando la página diga que ya puedes cerrarla, escríbeme cualquier cosa y "
+                         "compruebo la sesión.\n\n"
+                         "Si el navegador no se abrió, entra desde aquí:\n%s\n\n"
+                         "Escribe /cancelar si prefieres dejarlo para luego." % url)
     else:
         instrucciones = ("Abrí tu navegador para que entres con tu cuenta de Google.\n\n"
                          "1. Elige la cuenta y pulsa Permitir (Google da un minuto para hacerlo).\n"
@@ -2736,6 +2767,14 @@ def acceso_listo() -> dict | None:
     if not acceso_pendiente():
         return None
     prov = acceso_proveedor()
+    with _acceso_candado:
+        cambio = _acceso.get("cambio")
+        proc = _acceso.get("proc")
+    if cambio and prov != "agycli":
+        # Cambiando de cuenta la anterior sigue conectada: vale solo cuando el
+        # inicio nuevo termina bien, no el primer «conectado» que se vea.
+        if proc is None or proc.poll() is None or proc.returncode != 0:
+            return None
     e = estado_cli(prov)
     if e.get("conectado"):
         cancelar_acceso()
@@ -3483,9 +3522,12 @@ class Manejador(BaseHTTPRequestHandler):
             if not parece_codigo(mensaje):
                 if prov == "claudecode":
                     aviso = "Estoy esperando el código que te dio claude.ai al autorizar. Pégalo aquí, o escribe /cancelar."
-                elif prov == "codexcli":
+                elif prov == "codexcli" and _acceso.get("codigo"):
                     aviso = ("Todavía no veo la sesión de ChatGPT. Termina en el navegador (el código es %s) y "
-                             "vuelve a escribirme, o escribe /cancelar." % (_acceso.get("codigo") or "?"))
+                             "vuelve a escribirme, o escribe /cancelar." % _acceso.get("codigo"))
+                elif prov == "codexcli":
+                    aviso = ("Todavía no veo la sesión de ChatGPT. Termina en el navegador y, cuando diga que ya "
+                             "puedes cerrar la página, vuelve a escribirme; o escribe /cancelar.")
                 else:
                     aviso = ("Todavía no veo la sesión de Google. Termina en el navegador y vuelve a "
                              "escribirme; si pasó más de un minuto, escribe /login google otra vez.")
