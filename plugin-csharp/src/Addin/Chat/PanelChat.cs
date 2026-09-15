@@ -137,6 +137,9 @@ internal sealed class VistaChat : UserControl
             "Cubicación por partida, dentro de Revit."),
     };
 
+    /// <summary>Con qué asistente trabaja el agente ahora (claudecode, codexcli, agycli).</summary>
+    private string? _proveedorActual;
+
     private readonly Button _cuenta = BotonChip("Cuenta  \u25BE", "Tu cuenta: iniciar o cerrar sesión, cambiar de cuenta");
 
     public VistaChat()
@@ -809,17 +812,20 @@ internal sealed class VistaChat : UserControl
             var texto = "Cuenta  \u25BE";
             var ayuda = "Tu cuenta: iniciar o cerrar sesión, cambiar de cuenta";
             Brush color = Paleta.Texto;
+            _proveedorActual = proveedor;
             if (proveedor is "claudecode" or "codexcli" or "agycli")
             {
                 var s = await _agente.SesionCliAsync(proveedor).ConfigureAwait(false);
-                ayuda = s.Resumen() + "\n\nPulsa para iniciar o cerrar sesión o cambiar de cuenta.";
+                var asistente = NombreAsistente(proveedor);
+                ayuda = s.Resumen() + "\n\nPulsa para cambiar entre Claude, ChatGPT y Gemini, o para iniciar o cerrar sesión.";
                 if (s.Conectado)
                 {
-                    texto = "\u25CF  " + (string.IsNullOrWhiteSpace(s.Correo) ? "Conectado" : CorreoCorto(s.Correo!)) + "  \u25BE";
+                    texto = "\u25CF  " + asistente +
+                            (string.IsNullOrWhiteSpace(s.Correo) ? "" : " \u00B7 " + CorreoCorto(s.Correo!)) + "  \u25BE";
                 }
                 else if (s.Instalado)
                 {
-                    texto = "Iniciar sesión  \u25BE";
+                    texto = asistente + " \u00B7 Iniciar sesión  \u25BE";
                     color = Paleta.Acento;
                 }
             }
@@ -846,6 +852,14 @@ internal sealed class VistaChat : UserControl
         }
     }
 
+    /// <summary>Como llama la gente a cada asistente.</summary>
+    private static string NombreAsistente(string? proveedor) => proveedor switch
+    {
+        "codexcli" => "ChatGPT",
+        "agycli" => "Gemini",
+        _ => "Claude",
+    };
+
     private static string CorreoCorto(string correo)
     {
         var i = correo.IndexOf('@');
@@ -858,6 +872,14 @@ internal sealed class VistaChat : UserControl
         try
         {
             var menu = MenuPlano.Crear();
+            // Cambiar de asistente es una opción, no una orden: la conversación sigue
+            // y el agente le pasa al nuevo lo que se habló.
+            foreach (var (id, nombre) in new[] { ("claudecode", "Claude"), ("codexcli", "ChatGPT"), ("agycli", "Gemini") })
+            {
+                var marca = id == _proveedorActual ? "\u2713  " : "      ";
+                var frase = "usar " + nombre;
+                menu.Items.Add(MenuPlano.Opcion(marca + "Trabajar con " + nombre, () => _ = AccionCuentaAsync(frase)));
+            }
             menu.Items.Add(MenuPlano.Opcion("¿Con qué cuenta estoy?", () => _ = AccionCuentaAsync("¿con qué cuenta estoy?")));
             menu.Items.Add(MenuPlano.Opcion("Iniciar sesión", () => _ = AccionCuentaAsync("iniciar sesión")));
             menu.Items.Add(MenuPlano.Opcion("Cambiar de cuenta", () => _ = AccionCuentaAsync("cambiar de cuenta")));

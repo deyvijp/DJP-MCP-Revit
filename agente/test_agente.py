@@ -473,3 +473,43 @@ class CuentaEnLenguajeNatural(Base):
                   "cerrar sesión?", "genera la sanitaria", "necesito iniciar sesión en el portal del MOPC para subir",
                   "la cuenta de la cocina", "/logout", "", "entrar a la vista del nivel 2"):
             self.assertIsNone(f(t), t)
+
+
+class CambiarDeAsistente(Base):
+    """«usar ChatGPT» cambia de asistente y el nuevo recibe lo hablado con el anterior."""
+
+    def test_frases(self):
+        f = self.A.intencion_de_sesion
+        casos = {"usar ChatGPT": "/proveedor codex", "cámbiate a Gemini": "/proveedor google",
+                 "quiero trabajar con Claude": "/proveedor claude", "ChatGPT": "/proveedor codex",
+                 "con gemini": "/proveedor google", "usa claude": "/proveedor claude",
+                 "pásate a chatgpt por favor": "/proveedor codex", "sigamos con Gemini": "/proveedor google"}
+        for t, orden in casos.items():
+            self.assertEqual(orden, f(t), t)
+        for t in ("usa claude para generar la sanitaria", "¿qué es mejor, ChatGPT o Claude?",
+                  "genera la eléctrica con gemini y chatgpt"):
+            self.assertIsNone(f(t), t)
+        self.assertEqual("/login codex", f("iniciar sesión con ChatGPT"))
+
+    def test_nombres_de_la_gente(self):
+        self.assertEqual("ChatGPT", self.A.nombre_de("codexcli"))
+        self.assertEqual("Gemini", self.A.nombre_de("agycli"))
+        self.assertEqual("Claude", self.A.nombre_de("claudecode"))
+
+    def test_relevo_pasa_solo_lo_que_no_vio(self):
+        from unittest import mock
+        A = self.A
+        with mock.patch.object(A, "_guardar_relevo"):
+            A._relevo.clear()
+            self.assertEqual("", A.relevo_para("s1", "codexcli"))
+            A.anotar_turno("s1", "claudecode", "genera la sanitaria", "Hecho: IS-01 a IS-06.")
+            r = A.relevo_para("s1", "codexcli")
+            self.assertIn("genera la sanitaria", r)
+            self.assertIn("ASISTENTE (Claude)", r)
+            self.assertEqual("", A.relevo_para("s1", "claudecode"))      # Claude ya lo vio
+            A.anotar_turno("s1", "codexcli", "¿y la pluvial?", "Está en IS-03.")
+            r = A.relevo_para("s1", "claudecode")                         # vuelve a Claude
+            self.assertIn("¿y la pluvial?", r)
+            self.assertNotIn("genera la sanitaria", r)                    # eso ya lo tenía
+            self.assertEqual("", A.relevo_para("otra", "claudecode"))
+            A._relevo.clear()

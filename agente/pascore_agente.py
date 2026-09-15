@@ -36,7 +36,7 @@ import urllib.error
 import urllib.request
 from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 
-VERSION = "PascoreAgente/1.16"
+VERSION = "PascoreAgente/1.17"
 PUERTO = int(os.environ.get("PASCORE_PUERTO", "8765"))
 
 # El conocimiento normativo va por pais: conocimiento\paises\<iso>\*.md (reglamentos,
@@ -507,7 +507,7 @@ CLIS = {
 # Como los nombra la gente en el chat: /login codex, /proveedor google...
 ALIAS_CLI = {
     "claude": "claudecode", "claudecode": "claudecode", "anthropic": "claudecode",
-    "codex": "codexcli", "codexcli": "codexcli", "chatgpt": "codexcli", "openai": "codexcli",
+    "codex": "codexcli", "codexcli": "codexcli", "chatgpt": "codexcli", "openai": "codexcli", "gpt": "codexcli",
     "google": "agycli", "agy": "agycli", "agycli": "agycli", "gemini": "agycli", "antigravity": "agycli",
 }
 
@@ -1557,7 +1557,77 @@ def progreso_de(sesion: str) -> dict:
     }
 
 
+# Relevo: lo hablado en cada conversacion del panel, con quien lo dijo. Al cambiar
+# de asistente, el que entra recibe lo que se perdio (Claude no ve lo que se
+# hablo con ChatGPT y al reves), para que «usar Gemini» no empiece de cero.
+RELEVO_MAX = 12
+_relevo: dict[str, dict] = {}
+_relevo_candado = threading.Lock()
+
+
+def _ruta_relevo() -> str:
+    return os.path.join(carpeta_config(), "relevo.json")
+
+
+def cargar_relevo() -> None:
+    try:
+        with open(_ruta_relevo(), encoding="utf-8") as f:
+            datos = json.load(f)
+        if isinstance(datos, dict):
+            with _relevo_candado:
+                _relevo.update({k: v for k, v in datos.items() if isinstance(v, dict)})
+    except (OSError, ValueError):
+        pass
+
+
+def _guardar_relevo() -> None:
+    try:
+        os.makedirs(carpeta_config(), exist_ok=True)
+        tmp = _ruta_relevo() + ".tmp"
+        with open(tmp, "w", encoding="utf-8") as f:
+            json.dump(_relevo, f)
+        os.replace(tmp, _ruta_relevo())
+    except OSError:
+        pass
+
+
+def anotar_turno(sesion: str, proveedor: str, pregunta: str, respuesta: str) -> None:
+    """Guarda el turno y marca que ese asistente ya lo tiene todo hasta aqui."""
+    with _relevo_candado:
+        r = _relevo.setdefault(sesion, {"n": 0, "turnos": [], "visto": {}})
+        r["turnos"].append({"i": r["n"], "p": proveedor, "u": (pregunta or "")[:1500], "r": (respuesta or "")[:1500]})
+        r["n"] += 1
+        del r["turnos"][:-RELEVO_MAX]
+        r["visto"][proveedor] = r["n"]
+        if len(_relevo) > SESIONES_MAX:
+            for k in list(_relevo)[:len(_relevo) - SESIONES_MAX]:
+                _relevo.pop(k, None)
+        _guardar_relevo()
+
+
+def relevo_para(sesion: str, proveedor: str) -> str:
+    """Lo que ese asistente no vio de esta conversacion (lo hablado con otro), o ""."""
+    with _relevo_candado:
+        r = _relevo.get(sesion)
+        if not r:
+            return ""
+        desde = r["visto"].get(proveedor, 0)
+        perdidos = [t for t in r["turnos"] if t["i"] >= desde and t["p"] != proveedor][-6:]
+    if not perdidos:
+        return ""
+    otros = sorted(set(nombre_de(t["p"]) for t in perdidos))
+    lineas = ["CONTEXTO: en esta misma conversación el usuario estuvo trabajando con otro asistente (%s). "
+              "Esto es lo que se dijo; tenlo en cuenta y sigue desde ahí sin repetirlo ni presentarte:" % ", ".join(otros)]
+    for t in perdidos:
+        lineas.append("USUARIO: " + t["u"][:800])
+        lineas.append("ASISTENTE (%s): %s" % (nombre_de(t["p"]), t["r"][:800]))
+    return "\n".join(lineas) + "\n----\nMENSAJE ACTUAL DEL USUARIO:\n"
+
+
 def olvidar(sesion: str) -> None:
+    with _relevo_candado:
+        if _relevo.pop(sesion, None) is not None:
+            _guardar_relevo()
     with _candado:
         _sesiones.pop(sesion, None)
     olvidar_sesion_guardada(sesion)
@@ -1767,6 +1837,7 @@ AYUDA_ORDENES = (
     "«cerrar sesión»  sales de tu cuenta en este equipo\n"
     "«cambiar de cuenta»  cierra la actual y abre el inicio con otra\n"
     "«¿con qué cuenta estoy?»  quién está conectado\n"
+    "«usar ChatGPT», «usar Gemini» o «usar Claude»  cambias de asistente y la conversación sigue\n"
     "\n"
     "Órdenes del chat:\n"
     "/login [claude|codex|google]  inicia sesión con tu suscripción, aquí mismo\n"
@@ -1819,6 +1890,21 @@ _QUIEN = re.compile(r"^(con )?(que|cual) (cuenta|sesion)( (estoy|tengo|uso|usas|
                     r"|^(estado|ver)( de)?( la| mi)? (sesion|cuenta)$|^quien esta conectado$")
 
 
+# «usar ChatGPT», «cámbiate a Gemini», «trabaja con Claude», o solo el nombre.
+_ASISTENTES = {"claude": "claude", "anthropic": "claude", "chatgpt": "codex", "chat gpt": "codex", "gpt": "codex",
+               "codex": "codex", "openai": "codex", "gemini": "google", "google": "google", "antigravity": "google"}
+_USAR = re.compile(r"^(?:(?:usar|usa|use|uso|usemos|utiliza|utilizar|cambiar|cambia|cambiate|pasar|pasa|pasate|"
+                   r"trabajar|trabaja|trabajemos|ponte|responde|responder|habla|hablar|seguir|sigue|sigamos)"
+                   r"(?: a| al| con| en)?(?: el| la)? )?(?:con )?"
+                   r"(claude|anthropic|chatgpt|chat gpt|gpt|codex|openai|gemini|google|antigravity)$")
+
+
+def nombre_de(proveedor: str | None) -> str:
+    """Como llama la gente a cada asistente (no «Codex» ni «Antigravity»)."""
+    return {"claudecode": "Claude", "codexcli": "ChatGPT", "agycli": "Gemini"}.get(
+        proveedor or "", PROVEEDORES.get(proveedor or "", {}).get("titulo") or (proveedor or "ninguno"))
+
+
 def intencion_de_sesion(mensaje: str) -> str | None:
     """«cerrar sesión», «iniciar sesión con ChatGPT», «cambiar de cuenta», «¿con qué
     cuenta estoy?»... -> la orden equivalente ("/logout", "/login codex", "/cambiar",
@@ -1836,6 +1922,9 @@ def intencion_de_sesion(mensaje: str) -> str | None:
     t = re.sub(r"\s+", " ", t).strip()
     if len(t.split()) > 6:
         return None
+    m = _USAR.match(t)
+    if m:
+        return "/proveedor " + _ASISTENTES[m.group(1)]
     for patron, orden in ((_SALIR, "/logout"), (_ENTRAR, "/login"), (_CAMBIAR, "/cambiar"), (_QUIEN, "/estado")):
         m = patron.match(t)
         if m:
@@ -1905,19 +1994,30 @@ def orden_de_chat(mensaje: str) -> str | None:
     if orden in ("/proveedor", "/usar"):
         prov = ALIAS_CLI.get(texto.split()[1].lower()) if len(texto.split()) > 1 else None
         if prov is None:
-            return "Dime cuál: /proveedor claude, /proveedor codex o /proveedor google."
-        try:
-            guardar_config(prov, "por defecto", None)
-        except OSError as ex:
-            return explicar_fallo("config", str(ex))
-        with _candado:
-            _sesiones.clear()
+            return "Dime con cuál: «usar Claude», «usar ChatGPT» o «usar Gemini»."
+        actual, _, _ = configuracion()
+        quien = nombre_de(prov)
+        if actual != prov:
+            try:
+                guardar_config(prov, "por defecto", None)
+            except OSError as ex:
+                return explicar_fallo("config", str(ex))
+            with _candado:
+                _sesiones.clear()
         e = estado_cli(prov)
         if not e.get("instalado"):
-            return "Ahora trabajo con %s, pero no está instalado: escribe /instalar %s." % (CLIS[prov]["nombre"], _corto(prov))
+            return ("Ahora trabajo con %s, pero no está instalado en este equipo. Escribe /instalar %s y lo "
+                    "instalo yo (tarda un minuto)." % (quien, _corto(prov)))
         if e.get("seguro") and not e.get("conectado"):
-            return "Ahora trabajo con %s. Falta la sesión: escribe /login %s." % (CLIS[prov]["nombre"], _corto(prov))
-        return "Ahora trabajo con %s%s." % (CLIS[prov]["nombre"], (" como " + e["correo"]) if e.get("correo") else "")
+            r = empezar_acceso_cli(prov)
+            if r.get("ok"):
+                return "Ahora trabajo con %s. Falta entrar con tu cuenta: %s" % (quien, r["instrucciones"])
+            return "Ahora trabajo con %s. Falta la sesión: escribe «iniciar sesión»." % quien
+        cuenta = e.get("correo") or ("tu cuenta de " + CLIS[prov]["cuenta"])
+        if actual == prov:
+            return "Ya estoy trabajando con %s (%s)." % (quien, cuenta)
+        return ("Listo: ahora trabajo con %s (%s). Sigo la conversación donde la dejamos: le paso lo que "
+                "hablamos." % (quien, cuenta))
 
     if orden in ("/cancelar", "/cancel"):
         if acceso_pendiente():
@@ -1945,6 +2045,18 @@ def orden_de_chat(mensaje: str) -> str | None:
 
     if orden in ("/estado", "/status"):
         proveedor, modelo, _ = configuracion()
+        if es_cli(proveedor):
+            lineas = ["Trabajo con %s. %s" % (nombre_de(proveedor), estado_cli(proveedor).get("resumen") or "")]
+            otros = []
+            for c in CLIS:
+                if c == proveedor:
+                    continue
+                e = estado_cli(c)
+                otros.append("%s %s" % (nombre_de(c), "conectado" if e.get("conectado") else
+                                        "instalado, sin sesión" if e.get("instalado") else "no instalado"))
+            lineas.append("También tienes: " + "; ".join(otros) + ".")
+            lineas.append("Para cambiar escribe «usar ChatGPT», «usar Gemini» o «usar Claude»; la conversación sigue.")
+            return "\n".join(lineas)
         lineas = ["Proveedor: %s" % (PROVEEDORES[proveedor]["titulo"] if proveedor else "ninguno"),
                   "Modelo: %s" % (modelo or "-")]
         if es_cli(proveedor):
@@ -3415,10 +3527,14 @@ class Manejador(BaseHTTPRequestHandler):
                 return
             if e.get("seguro") and not e.get("conectado"):
                 self._responder(200, {"reply": "No hay ninguna sesión de %s iniciada en este equipo. "
-                                               "Escribe /login %s para entrar con tu cuenta."
-                                               % (e.get("nombre"), _corto(proveedor))})
+                                               "Escribe «iniciar sesión» para entrar con tu cuenta, o «usar "
+                                               "ChatGPT» / «usar Gemini» / «usar Claude» para seguir con otro."
+                                               % nombre_de(proveedor)})
                 return
             peticion = mensaje + ("\n\n" + texto_adjuntos(adjuntos) if adjuntos else "")
+            relevo = relevo_para(sesion, proveedor)
+            if relevo:
+                peticion = relevo + peticion
             if proveedor == "claudecode":
                 respuesta, error = trabajar_con_claude(sesion, peticion, modelo)
             else:
@@ -3427,11 +3543,17 @@ class Manejador(BaseHTTPRequestHandler):
                 self._responder(200, {"error": error + no_abiertos})
                 return
             texto = limpiar_formato(respuesta or "")
+            if respuesta:
+                anotar_turno(sesion, proveedor, mensaje, texto)
             if error:
                 texto = (texto + "\n\n" + error).strip()
             self._responder(200, {"reply": texto + no_abiertos, "modelo": modelo})
             return
 
+        pregunta_original = mensaje
+        relevo = relevo_para(sesion, proveedor)
+        if relevo:
+            mensaje = relevo + mensaje
         with _candado:
             historial = _sesiones.setdefault(sesion, [])
             if adjuntos:
@@ -3491,6 +3613,7 @@ class Manejador(BaseHTTPRequestHandler):
             return
 
         texto = limpiar_formato(texto)
+        anotar_turno(sesion, proveedor, pregunta_original, texto)
         with _candado:
             _sesiones[sesion].append({"role": "assistant", "content": texto})
         respuesta = {"reply": texto, "modelo": modelo}
@@ -3538,6 +3661,7 @@ def main() -> None:
         return
     cargar_sesiones()
     cargar_sesiones_cli()
+    cargar_relevo()
     cargar_env_del_usuario()
     proveedor, modelo, clave = configuracion()
     estado = f"{proveedor}/{modelo}" if clave else f"sin clave ({proveedor or 'sin proveedor'})"
