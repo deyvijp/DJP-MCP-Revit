@@ -540,3 +540,46 @@ class InicioDeSesionSinTropiezos(Base):
                 mock.patch.object(A, "empezar_acceso_cli", return_value=falso):
             A.orden_de_chat("/cambiar google")
         cerrar.assert_called_once_with("agycli")             # Gemini sí necesita salir antes
+
+
+class SesionDeChatGPTProtegida(Base):
+    """Un intento de inicio no puede dejar al usuario sin la sesión que tenía."""
+
+    def test_no_abre_un_segundo_inicio(self):
+        from unittest import mock
+        A = self.A
+        with mock.patch.object(A, "acceso_pendiente", return_value=True), \
+                mock.patch.object(A, "acceso_proveedor", return_value="codexcli"), \
+                mock.patch.object(A, "empezar_acceso_cli") as empezar:
+            for frase in ("/cambiar codex", "/login codex"):
+                r = A.orden_de_chat(frase)
+                self.assertIn("Ya tienes abierto un inicio de sesión de ChatGPT", r)
+        empezar.assert_not_called()
+
+    def test_respaldo_en_wsl(self):
+        from unittest import mock
+        A = self.A
+        with mock.patch.object(A, "comando_cli", return_value=["wsl.exe", "--", "/home/u/codex"]), \
+                mock.patch.object(A, "ejecutar") as ejecutar:
+            for accion, clave in (("respaldar", "cp -p"), ("restaurar", "mv"), ("descartar", "rm -f")):
+                A._codex_auth(accion)
+                orden = ejecutar.call_args[0][0]
+                self.assertEqual(["wsl.exe", "--exec", "sh", "-c"], orden[:4])
+                self.assertIn(clave, orden[4])
+                self.assertIn("auth.json", orden[4])
+
+    def test_respaldo_nativo(self):
+        import tempfile
+        from unittest import mock
+        A = self.A
+        with tempfile.TemporaryDirectory() as d, \
+                mock.patch.object(A, "comando_cli", return_value=["C:/codex.exe"]), \
+                mock.patch.dict(os.environ, {"CODEX_HOME": d}):
+            auth = os.path.join(d, "auth.json")
+            with open(auth, "w") as f:
+                f.write('{"tokens": 1}')
+            A._codex_auth("respaldar")
+            os.remove(auth)                          # lo que hace codex login al arrancar
+            A._codex_auth("restaurar")               # el intento no termino
+            with open(auth) as f:
+                self.assertEqual('{"tokens": 1}', f.read())

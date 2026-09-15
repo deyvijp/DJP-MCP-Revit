@@ -860,6 +860,49 @@ internal sealed class VistaChat : UserControl
         _ => "Claude",
     };
 
+    private bool _vigilandoSesion;
+
+    /// <summary>
+    ///   Tras abrir un inicio de sesión mira cada 3 s si ya se entró, y entonces
+    ///   pone el chip en verde y dice «Listo». Sin esto el chip seguía en «Iniciar
+    ///   sesión» después de entrar y el usuario, creyendo que no había entrado,
+    ///   pulsaba «Cambiar de cuenta» (pasó el 2026-09-15 y perdió la sesión).
+    /// </summary>
+    private async System.Threading.Tasks.Task VigilarInicioSesionAsync()
+    {
+        if (_vigilandoSesion)
+        {
+            return;
+        }
+        _vigilandoSesion = true;
+        try
+        {
+            var prov = _proveedorActual ?? "claudecode";
+            // Cambiando de cuenta la anterior puede seguir conectada: vale cuando
+            // cambia el correo o cuando se pasa de «sin sesión» a «conectado».
+            var antes = await _agente.SesionCliAsync(prov).ConfigureAwait(true);
+            for (int i = 0; i < 100; i++)
+            {
+                await System.Threading.Tasks.Task.Delay(3000).ConfigureAwait(true);
+                var s = await _agente.SesionCliAsync(prov).ConfigureAwait(true);
+                if (s.Conectado && (!antes.Conectado || s.Correo != antes.Correo))
+                {
+                    await PintarCuentaAsync(prov).ConfigureAwait(true);
+                    Escribir("Pascore", "Listo: " + s.Resumen() + " Ya puedes pedirme lo que necesites.");
+                    return;
+                }
+            }
+        }
+        catch (Exception ex)
+        {
+            Logger.Warn($"Vigilancia del inicio de sesión fallida: {ex.Message}");
+        }
+        finally
+        {
+            _vigilandoSesion = false;
+        }
+    }
+
     private static string CorreoCorto(string correo)
     {
         var i = correo.IndexOf('@');
@@ -1061,6 +1104,10 @@ internal sealed class VistaChat : UserControl
                 }
                 Escribir("Pascore", cuerpo);
                 Recordar(texto, adjuntos, enviado, cuerpo, r.Ocultar);
+                if (cuerpo.Contains("Abrí tu navegador"))
+                {
+                    _ = VigilarInicioSesionAsync();
+                }
             }
         }
         catch (Exception ex)

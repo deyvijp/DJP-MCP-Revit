@@ -36,7 +36,7 @@ import urllib.error
 import urllib.request
 from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 
-VERSION = "PascoreAgente/1.18"
+VERSION = "PascoreAgente/1.20"
 PUERTO = int(os.environ.get("PASCORE_PUERTO", "8765"))
 
 # El conocimiento normativo va por pais: conocimiento\paises\<iso>\*.md (reglamentos,
@@ -1950,6 +1950,9 @@ def orden_de_chat(mensaje: str) -> str | None:
     orden = texto.split()[0].lower()
 
     if orden in ("/login", "/iniciar", "/entrar"):
+        if acceso_pendiente():
+            return ("Ya tienes abierto un inicio de sesión de %s en el navegador. Termínalo allí y escríbeme "
+                    "«ya», o escribe /cancelar para empezar de nuevo." % nombre_de(acceso_proveedor()))
         prov = _cli_de_orden(texto)
         if prov is None:
             return "No conozco ese cliente. Escribe /login claude, /login codex o /login google."
@@ -2032,6 +2035,9 @@ def orden_de_chat(mensaje: str) -> str | None:
         return cerrar_sesion_cli(prov)
 
     if orden in ("/cambiar",):
+        if acceso_pendiente():
+            return ("Ya tienes abierto un inicio de sesión de %s en el navegador. Termínalo allí y escríbeme "
+                    "«ya», o escribe /cancelar para empezar de nuevo." % nombre_de(acceso_proveedor()))
         prov = _cli_de_orden(texto)
         if prov is None:
             return "No conozco ese cliente. Dime «cambiar de cuenta» o «iniciar sesión con ChatGPT»."
@@ -2042,9 +2048,9 @@ def orden_de_chat(mensaje: str) -> str | None:
                 return salida
             previo = "Cerré la sesión anterior de Gemini. "
         else:
-            # Claude y ChatGPT sustituyen la cuenta solo al completar el inicio nuevo:
-            # si se deja a medias o falla, se sigue con la que habia (antes se cerraba
-            # primero y un fallo dejaba al usuario sin ninguna).
+            # Claude sustituye la cuenta solo al completar el inicio nuevo; ChatGPT la
+            # borra al empezar, pero se respalda antes y se devuelve si no termina
+            # (_codex_auth). Antes se cerraba primero y un fallo dejaba sin ninguna.
             previo = ("Tu sesión actual de %s sigue abierta hasta que entres con la otra cuenta. "
                       % nombre_de(prov))
         r = empezar_acceso_cli(prov, cambio=True)
@@ -2581,21 +2587,109 @@ ACCESO_TOPE_S = 15 * 60
 def acceso_pendiente() -> bool:
     import time
 
+    fin = None
     with _acceso_candado:
         proc = _acceso.get("proc")
         if proc is None:
             return False
-        if proc.poll() is not None or time.time() - _acceso.get("desde", 0) > ACCESO_TOPE_S:
-            try:
-                proc.kill()
-            except Exception:
-                pass
-            _acceso.clear()
-            return False
-        return True
+        if proc.poll() is None and time.time() - _acceso.get("desde", 0) <= ACCESO_TOPE_S:
+            return True
+        rc = proc.poll()
+        fin = (_acceso.get("proveedor"), rc)
+        # ChatGPT y Gemini terminan solos al entrar: se recuerda para decir
+        # «Listo» en el siguiente mensaje en vez de mandarlo al asistente.
+        if rc == 0:
+            _acceso_hecho.update({"proveedor": _acceso.get("proveedor"), "t": time.time()})
+        try:
+            proc.kill()
+        except Exception:
+            pass
+        _acceso.clear()
+    if fin and fin[0] == "codexcli":
+        if fin[1] is None:
+            _parar_servidor_codex()
+        _codex_auth("descartar" if fin[1] == 0 else "restaurar")
+    return False
+
+
+_acceso_hecho: dict = {}
+
+
+def acceso_recien_hecho() -> dict | None:
+    """Si un inicio de sesion acaba de terminar bien (10 min), su estado; una sola vez."""
+    import time
+
+    acceso_pendiente()          # recoge el final si el proceso ya salio
+    with _acceso_candado:
+        hecho = dict(_acceso_hecho)
+        _acceso_hecho.clear()
+    if not hecho or time.time() - hecho.get("t", 0) > 600:
+        return None
+    e = estado_cli(hecho.get("proveedor") or "claudecode")
+    return e if e.get("conectado") else None
+
+
+def _parar_servidor_codex() -> None:
+    """El inicio de ChatGPT escucha en localhost:1455. Matar wsl.exe no mata el
+    proceso de Linux (sigue escuchando); su servidor tiene /cancel para eso."""
+    try:
+        urllib.request.urlopen("http://localhost:1455/cancel", timeout=3).read()
+    except Exception:
+        pass
+
+
+def _codex_auth(accion: str) -> None:
+    """Respaldo de la sesion de ChatGPT alrededor de un inicio de sesion.
+
+    `codex login` BORRA la sesion guardada en cuanto arranca (visto el
+    2026-09-15: un «cambiar de cuenta» borro un inicio recien hecho). Se copia
+    antes (respaldar), se tira si el inicio acaba bien (descartar) y se devuelve
+    si no acaba (restaurar), para que nadie se quede sin sesion por un intento."""
+    base = comando_cli("codexcli")
+    if base is None:
+        return
+    if es_wsl(base):
+        r, b = "$HOME/.codex/auth.json", "$HOME/.codex/auth.json.pascore-bak"
+        orden = {"respaldar": 'rm -f "%s"; if [ -s "%s" ]; then cp -p "%s" "%s"; fi' % (b, r, r, b),
+                 "restaurar": 'if [ ! -s "%s" ] && [ -s "%s" ]; then mv "%s" "%s"; fi' % (r, b, b, r),
+                 "descartar": 'rm -f "%s"' % b}[accion]
+        try:
+            ejecutar(["wsl.exe", "--exec", "sh", "-c", orden], timeout=30)
+        except Exception as ex:
+            registro.warning("sesion de ChatGPT, %s: %s", accion, ex)
+        return
+    import shutil
+    carpeta = os.environ.get("CODEX_HOME") or os.path.join(os.path.expanduser("~"), ".codex")
+    r, b = os.path.join(carpeta, "auth.json"), os.path.join(carpeta, "auth.json.pascore-bak")
+    try:
+        if accion == "respaldar":
+            if os.path.isfile(b):
+                os.remove(b)
+            if os.path.isfile(r) and os.path.getsize(r) > 0:
+                shutil.copy2(r, b)
+        elif accion == "restaurar":
+            if not (os.path.isfile(r) and os.path.getsize(r) > 0) and os.path.isfile(b):
+                os.replace(b, r)
+        elif os.path.isfile(b):
+            os.remove(b)
+    except OSError as ex:
+        registro.warning("sesion de ChatGPT, %s: %s", accion, ex)
 
 
 def cancelar_acceso() -> None:
+    """Corta el inicio de sesion en marcha. Si era de ChatGPT apaga tambien su
+    servidor y devuelve la sesion que habia antes del intento."""
+    with _acceso_candado:
+        prov = _acceso.get("proveedor")
+        proc = _acceso.get("proc")
+        vivo = proc is not None and proc.poll() is None
+    _cancelar_acceso_base()
+    if prov == "codexcli" and vivo:
+        _parar_servidor_codex()
+        _codex_auth("restaurar")
+
+
+def _cancelar_acceso_base() -> None:
     with _acceso_candado:
         proc = _acceso.pop("proc", None)
         _acceso.clear()
@@ -2651,6 +2745,8 @@ def empezar_acceso_cli(proveedor: str, cambio: bool = False, dispositivo: bool =
         return {"ok": False, "detalle": "%s no está instalado en este equipo." % CLIS[proveedor]["nombre"]}
 
     cola, patron_url = cola_de_acceso(proveedor, dispositivo)
+    if proveedor == "codexcli":
+        _codex_auth("respaldar")
 
     if es_wsl(base):
         resto = base[2:]
@@ -3510,6 +3606,14 @@ class Manejador(BaseHTTPRequestHandler):
         if not mensaje:
             mensaje = "Mira lo que te adjunto."
         no_abiertos = ("\n\nNo pude abrir: " + "; ".join(rechazados) + ".") if rechazados else ""
+
+        # El inicio de sesion acaba de terminar en el navegador: el «ya» o «listo»
+        # que escribe el usuario se contesta aqui; una peticion de verdad sigue.
+        hecho = acceso_recien_hecho()
+        if hecho is not None and len(mensaje.split()) <= 3 and not mensaje.startswith("/"):
+            _cerrar_vivas_claude()
+            self._responder(200, {"reply": "Listo: %s Ya puedes pedirme lo que necesites." % hecho.get("resumen")})
+            return
 
         # Con un inicio de sesion en marcha, lo que se pegue es el codigo de
         # acceso: se entrega al proceso y no pasa por el historial ni por el modelo.
