@@ -36,7 +36,7 @@ import urllib.error
 import urllib.request
 from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 
-VERSION = "PascoreAgente/1.20"
+VERSION = "PascoreAgente/1.21"
 PUERTO = int(os.environ.get("PASCORE_PUERTO", "8765"))
 
 # El conocimiento normativo va por pais: conocimiento\paises\<iso>\*.md (reglamentos,
@@ -1838,6 +1838,7 @@ AYUDA_ORDENES = (
     "«cambiar de cuenta»  cierra la actual y abre el inicio con otra\n"
     "«¿con qué cuenta estoy?»  quién está conectado\n"
     "«usar ChatGPT», «usar Gemini» o «usar Claude»  cambias de asistente y la conversación sigue\n"
+    "«exportar historial»  guarda tus conversaciones en un .zip para enviarlo a Pascore y que aprenda\n"
     "\n"
     "Órdenes del chat:\n"
     "/login [claude|codex|google]  inicia sesión con tu suscripción, aquí mismo\n"
@@ -1905,6 +1906,61 @@ def nombre_de(proveedor: str | None) -> str:
         proveedor or "", PROVEEDORES.get(proveedor or "", {}).get("titulo") or (proveedor or "ninguno"))
 
 
+# --------------------------------------------------------------------------- historial
+# Para que Pascore aprenda de los arquitectos que lo usan en SU equipo: el
+# historial se exporta a un .zip que el usuario nos envia; aqui se importa con
+# aprendizaje/importar.py y lo que valga se revisa y pasa al conocimiento.
+_EXPORTAR = re.compile(r"^(exportar|exporta|exportame|sacar|saca|guardar|guarda|enviar|envia|mandar|manda)"
+                       r"( el| mi| mis| los| las)? (historial|aprendizaje|conversaciones|chats?)"
+                       r"( de pascore| del chat| para pascore| de| para| a)?$")
+HISTORIAL_ARCHIVOS = ("conversacion-*.json", "conversaciones-*.json", "relevo.json", "agente.log")
+
+
+def carpeta_exportes() -> str:
+    """Documentos\\Pascore\\historial (donde el usuario lo encuentra), o la de config."""
+    docs = os.path.join(os.path.expanduser("~"), "Documents")
+    base = docs if os.path.isdir(docs) else carpeta_config()
+    return os.path.join(base, "Pascore", "historial")
+
+
+def exportar_historial(destino: str | None = None) -> dict:
+    """Empaqueta el historial de este equipo en un .zip para enviarlo al equipo de
+    Pascore. Solo conversaciones y el registro (que no tiene contenido): nunca la
+    clave, el token, la configuracion ni los adjuntos."""
+    import glob
+    import hashlib
+    import platform
+    import time
+    import zipfile
+
+    origen = carpeta_config()
+    archivos = []
+    for patron in HISTORIAL_ARCHIVOS:
+        archivos += sorted(glob.glob(os.path.join(origen, patron)))
+    if not archivos:
+        return {"ok": False, "detalle": "Todavía no hay conversaciones guardadas en este equipo."}
+    equipo = hashlib.sha256((platform.node() or "pc").encode("utf-8")).hexdigest()[:8]
+    carpeta = destino or carpeta_exportes()
+    os.makedirs(carpeta, exist_ok=True)
+    ruta = os.path.join(carpeta, "Pascore_historial_%s_%s.zip" % (equipo, time.strftime("%Y%m%d_%H%M")))
+    proveedor, modelo, _ = configuracion()
+    mensajes = 0
+    with zipfile.ZipFile(ruta, "w", zipfile.ZIP_DEFLATED) as z:
+        for a in archivos:
+            z.write(a, os.path.basename(a))
+            if a.endswith(".json") and os.path.basename(a).startswith("conversacion"):
+                try:
+                    with open(a, encoding="utf-8-sig") as f:
+                        mensajes += json.dumps(json.load(f)).count('"texto"')
+                except (OSError, ValueError):
+                    pass
+        z.writestr("manifiesto.json", json.dumps({
+            "version": VERSION, "fecha": time.strftime("%Y-%m-%d %H:%M"), "equipo": equipo,
+            "pais": pais_activo(), "proveedor": proveedor, "modelo": modelo,
+            "archivos": [os.path.basename(a) for a in archivos]}, ensure_ascii=False, indent=1))
+    return {"ok": True, "ruta": ruta, "archivos": len(archivos), "mensajes": mensajes}
+
+
 def intencion_de_sesion(mensaje: str) -> str | None:
     """«cerrar sesión», «iniciar sesión con ChatGPT», «cambiar de cuenta», «¿con qué
     cuenta estoy?»... -> la orden equivalente ("/logout", "/login codex", "/cambiar",
@@ -1925,6 +1981,8 @@ def intencion_de_sesion(mensaje: str) -> str | None:
     m = _USAR.match(t)
     if m:
         return "/proveedor " + _ASISTENTES[m.group(1)]
+    if _EXPORTAR.match(t):
+        return "/exportar"
     for patron, orden in ((_SALIR, "/logout"), (_ENTRAR, "/login"), (_CAMBIAR, "/cambiar"), (_QUIEN, "/estado")):
         m = patron.match(t)
         if m:
@@ -2033,6 +2091,21 @@ def orden_de_chat(mensaje: str) -> str | None:
         if prov is None:
             return "No conozco ese cliente. Escribe /logout claude, /logout codex o /logout google."
         return cerrar_sesion_cli(prov)
+
+    if orden in ("/exportar", "/historial"):
+        r = exportar_historial()
+        if not r.get("ok"):
+            return r.get("detalle") or "No pude exportar el historial."
+        if os.name == "nt" and not os.environ.get("PASCORE_NO_ABRIR_NAVEGADOR"):
+            try:
+                os.startfile(os.path.dirname(r["ruta"]))
+            except Exception:
+                pass
+        return ("Listo: guardé tu historial en\n%s\n\nEnvíaselo al equipo de Pascore (correo o WhatsApp): con tus "
+                "conversaciones y correcciones Pascore aprende cómo trabajas. Lleva solo las conversaciones del "
+                "chat y el registro de uso; nunca tus claves, tu cuenta ni tus archivos de Revit. Si alguna "
+                "conversación tiene datos de un cliente que no quieres compartir, bórrala antes desde Historial."
+                % r["ruta"])
 
     if orden in ("/cambiar",):
         if acceso_pendiente():

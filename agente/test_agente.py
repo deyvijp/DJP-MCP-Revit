@@ -583,3 +583,40 @@ class SesionDeChatGPTProtegida(Base):
             A._codex_auth("restaurar")               # el intento no termino
             with open(auth) as f:
                 self.assertEqual('{"tokens": 1}', f.read())
+
+
+class ExportarHistorial(Base):
+    """El historial sale en un .zip sin claves ni token, para que Pascore aprenda."""
+
+    def test_frases(self):
+        f = self.A.intencion_de_sesion
+        for t in ("exportar historial", "Exporta mi historial", "enviar el historial a Pascore",
+                  "guardar conversaciones", "exportar aprendizaje"):
+            self.assertEqual("/exportar", f(t), t)
+        self.assertIsNone(f("exporta la vista activa a imagen"))
+
+    def test_zip_sin_secretos(self):
+        import tempfile
+        import zipfile
+        from unittest import mock
+        A = self.A
+        with tempfile.TemporaryDirectory() as cfg, tempfile.TemporaryDirectory() as dst:
+            for nombre, texto in (("conversacion-2025.json", '{"mensajes": [{"texto": "hola"}]}'),
+                                  ("agente.log", "INFO POST /chat 200"), ("token.txt", "SECRETO"),
+                                  ("config.json", '{"clave": "sk-SECRETO"}')):
+                with open(os.path.join(cfg, nombre), "w", encoding="utf-8") as f:
+                    f.write(texto)
+            with mock.patch.object(A, "carpeta_config", return_value=cfg):
+                r = A.exportar_historial(dst)
+            self.assertTrue(r["ok"])
+            with zipfile.ZipFile(r["ruta"]) as z:
+                nombres = set(z.namelist())
+                todo = b"".join(z.read(n) for n in nombres)
+            self.assertEqual({"conversacion-2025.json", "agente.log", "manifiesto.json"}, nombres)
+            self.assertNotIn(b"SECRETO", todo)
+
+    def test_sin_historial(self):
+        import tempfile
+        from unittest import mock
+        with tempfile.TemporaryDirectory() as cfg, mock.patch.object(self.A, "carpeta_config", return_value=cfg):
+            self.assertFalse(self.A.exportar_historial(cfg)["ok"])
