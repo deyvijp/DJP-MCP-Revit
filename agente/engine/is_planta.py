@@ -303,17 +303,55 @@ def _techo(doc, DB, pisos, huella, obst=None):
     t = doc.GetElement(e.GetTypeId())
     p = t.get_Parameter(DB.BuiltInParameter.SYMBOL_NAME_PARAM) if t else None
     tipo = "%s : %s" % (e.Category.Name, p.AsString() if p else "?")
-    bajantes, ajustes = _bajantes_en_esquinas(doc, DB, pisos, caja, area, contorno, obst)
-    # pretiles: muros que arrancan en la losa y suben: el agua no escurre por el borde
-    alturas = []
+    # sobre la losa: muros (pretiles, bordillos) que parten el agua y plataformas
+    # (base de tinacos) bajo las que no puede quedar una rejilla de bajante
+    alturas, muros_techo, plataformas = [], [], []
     for w in DB.FilteredElementCollector(doc).OfClass(DB.Wall):
         b = w.get_BoundingBox(None)
-        if b is not None and abs(b.Min.Z * M - z) < 0.10 and b.Max.Z * M > z + 0.30 and \
+        if b is not None and abs(b.Min.Z * M - z) < 0.10 and b.Max.Z * M > z + 0.10 and \
                 caja[0] - 0.3 <= (b.Min.X + b.Max.X) / 2 * M <= caja[2] + 0.3 and \
                 caja[1] - 0.3 <= (b.Min.Y + b.Max.Y) / 2 * M <= caja[3] + 0.3:
             alturas.append(b.Max.Z * M - z)
+            muros_techo.append((b.Min.X * M, b.Min.Y * M, b.Max.X * M, b.Max.Y * M))
+    for cat in (DB.BuiltInCategory.OST_Floors, DB.BuiltInCategory.OST_GenericModel,
+                DB.BuiltInCategory.OST_MechanicalEquipment, DB.BuiltInCategory.OST_PlumbingFixtures):
+        for f in DB.FilteredElementCollector(doc).OfCategory(cat).WhereElementIsNotElementType():
+            b = f.get_BoundingBox(None)
+            if b is not None and f.Id != e.Id and b.Min.Z * M > z + 0.20 and \
+                    caja[0] <= (b.Min.X + b.Max.X) / 2 * M <= caja[2] and caja[1] <= (b.Min.Y + b.Max.Y) / 2 * M <= caja[3]:
+                plataformas.append(((b.Min.X * M - 0.15, b.Min.Y * M - 0.15, b.Max.X * M + 0.15, b.Max.Y * M + 0.15),
+                                    "plataforma sobre el techo"))
+    bajantes, ajustes = _bajantes_en_esquinas(doc, DB, pisos, caja, area, contorno, obst, plataformas)
+    zonas = _zonas_sin_desague(contorno, muros_techo, bajantes) if contorno and bajantes else []
+    # espacios del ultimo nivel sin losa encima: el techo del modelo no los cubre
+    if contorno:
+        piso = pisos[-1]
+        zc = piso["nivel"].Elevation + 1.0 * FT
+        for h in piso["habs"]:
+            x0, y0, x1, y1 = h["caja"]
+            fuera, total, paso = 0, 0, 0.25
+            xs = [x0 + paso * (i + 0.5) for i in range(int((x1 - x0) / paso))]
+            ys = [y0 + paso * (j + 0.5) for j in range(int((y1 - y0) / paso))]
+            for x in xs:
+                for y in ys:
+                    try:
+                        if not h["elemento"].IsPointInRoom(DB.XYZ(x * FT, y * FT, zc)):
+                            continue
+                    except Exception:
+                        continue
+                    total += 1
+                    if not _dentro((x, y), contorno):
+                        fuera += 1
+            if fuera * paso * paso >= 0.5:
+                ajustes.append("%s (%s) queda %.1f m2 sin losa de techo encima: la losa del modelo tiene un entrante "
+                               "ahi; si el techo es completo hay que corregir el contorno de la losa"
+                               % (h["nombre"], _ordinal(piso["nivel"].Name), fuera * paso * paso))
+    for zn in zonas:
+        ajustes.append("zona del techo de %.1f m2 [%.2f %.2f - %.2f %.2f] cerrada por pretiles o bordillos y sin "
+                       "bajante: prever gargola o bajante propio (R-008 Art. 14 c)" % ((zn["area_m2"],) + zn["caja"]))
     return {"caja": caja, "area_m2": area, "nivel": nivel, "z": z, "contorno": contorno, "huecos": huecos,
-            "plano": plano, "tipo": tipo, "ajustes": ajustes,
+            "plano": plano, "tipo": tipo, "ajustes": ajustes, "zonas_sin_desague": zonas,
+            "muros_techo": muros_techo,
             # altura tipica (mediana): una caseta o un tinaco sobre el techo no es el pretil
             "pretiles": {"muros": len(alturas),
                          "altura_m": round(sorted(alturas)[len(alturas) // 2], 2) if alturas else 0.0},
@@ -415,7 +453,7 @@ def _esquinas_convexas(doc, DB, piso):
 DE_LA_ESQUINA_M = 0.35
 
 
-def _bajantes_en_esquinas(doc, DB, pisos, caja, area, contorno, obst=None):
+def _bajantes_en_esquinas(doc, DB, pisos, caja, area, contorno, obst=None, plataformas=()):
     """Cuatro bajantes pluviales (R-008 Anexo 1 g) junto a las esquinas EXTERIORES
     reales de la casa mas cercanas a las cuatro esquinas del techo: en el muro, fuera
     de la columna de la esquina, bajo la losa, y sin pasar por ventanas, puertas ni
@@ -437,7 +475,8 @@ def _bajantes_en_esquinas(doc, DB, pisos, caja, area, contorno, obst=None):
         while punto is None and d <= 2.5:
             for ux, uy in ((sx, 0.0), (0.0, sy)):       # a lo largo de cada uno de los dos muros
                 cand = (q[0] + ux * d, q[1] + uy * d)
-                if (contorno is None or _dentro(cand, contorno)) and _choque(cand, todos, obst) is None:
+                if (contorno is None or _dentro(cand, contorno)) and _choque(cand, todos, obst) is None and \
+                        _choque(cand, [0], [list(plataformas)]) is None:
                     punto = cand
                     break
             d += 0.15
@@ -447,11 +486,68 @@ def _bajantes_en_esquinas(doc, DB, pisos, caja, area, contorno, obst=None):
                            "de 2.5 m de la esquina; revisar" % q)
         elif d - 0.15 > DE_LA_ESQUINA_M + 1e-6:
             ajustes.append("bajante pluvial junto a la esquina (%.2f, %.2f) corrido a %.2f m de ella para no pasar "
-                           "por una ventana o puerta" % (q[0], q[1], d - 0.15))
+                           "por una ventana, puerta o plataforma" % (q[0], q[1], d - 0.15))
         elegidas.append((punto, q))
     parte = area / len(elegidas)
     diam = is_reglas.bajante_pluvial(parte)
     return [{"x": p[0], "y": p[1], "area_m2": parte, "diametro": diam, "esquina": q} for p, q in elegidas], ajustes
+
+
+def _zonas_sin_desague(contorno, muros, bajantes, paso=0.10):
+    """Partes del techo a las que el agua no llega a ningun bajante: el techo en
+    celdas de `paso`, los muros sobre la losa como barrera, y se inunda desde cada
+    bajante. Devuelve [{"area_m2", "caja", "centro"}] de lo que queda seco."""
+    xs = [p[0] for p in contorno]
+    ys = [p[1] for p in contorno]
+    x0, y0 = min(xs), min(ys)
+    nx, ny = int((max(xs) - x0) / paso) + 1, int((max(ys) - y0) / paso) + 1
+
+    def muro(x, y):
+        for a, b, c, d in muros:
+            if a - 0.02 <= x <= c + 0.02 and b - 0.02 <= y <= d + 0.02:
+                return True
+        return False
+    libre = {}
+    for i in range(nx):
+        for j in range(ny):
+            x, y = x0 + (i + 0.5) * paso, y0 + (j + 0.5) * paso
+            if _dentro((x, y), contorno) and not muro(x, y):
+                libre[(i, j)] = (x, y)
+    visto = set()
+    for b in bajantes:
+        # la rejilla esta al pie del muro: la celda libre mas cercana, a menos de 0.6 m
+        cerca = [(abs(x - b["x"]) + abs(y - b["y"]), k) for k, (x, y) in libre.items()
+                 if abs(x - b["x"]) < 0.6 and abs(y - b["y"]) < 0.6]
+        if not cerca:
+            continue
+        pila = [min(cerca)[1]]
+        while pila:
+            k = pila.pop()
+            if k in visto or k not in libre:
+                continue
+            visto.add(k)
+            i, j = k
+            pila.extend(((i + 1, j), (i - 1, j), (i, j + 1), (i, j - 1)))
+    zonas, resto = [], set(libre) - visto
+    while resto:
+        k0 = resto.pop()
+        comp, pila = [k0], [k0]
+        while pila:
+            i, j = pila.pop()
+            for k in ((i + 1, j), (i - 1, j), (i, j + 1), (i, j - 1)):
+                if k in resto:
+                    resto.discard(k)
+                    comp.append(k)
+                    pila.append(k)
+        area = len(comp) * paso * paso
+        if area >= 0.5:
+            pts = [libre[k] for k in comp]
+            cx = sum(p[0] for p in pts) / len(pts)
+            cy = sum(p[1] for p in pts) / len(pts)
+            zonas.append({"area_m2": round(area, 1), "centro": (cx, cy),
+                          "caja": (min(p[0] for p in pts), min(p[1] for p in pts),
+                                   max(p[0] for p in pts), max(p[1] for p in pts))})
+    return zonas
 
 
 # --------------------------------------------------------------------------- obstaculos
@@ -1410,7 +1506,11 @@ def _dibujar_techo(L, mod):
         L.flecha((cx + (p[0] - cx) * f, cy + (p[1] - cy) * f), (p[0] - cx, p[1] - cy), largo=0.7)
         L.simbolo("IS Bajante pluvial", p[0], p[1])
         L.guia(p, "BP \xd8%s" % b["diametro"])
+    for zn in techo["zonas_sin_desague"]:
+        L.texto(zn["centro"][0], zn["centro"][1], "ZONA SIN DESAG\xdcE (%.1f m2):\rPREVER G\xc1RGOLA O BAJANTE" % zn["area_m2"],
+                ha="ce", va="ce", evitar=False)
     return {"area_techo_m2": round(techo["area_m2"], 1), "bajantes": len(techo["bajantes"]),
+            "zonas_sin_desague": len(techo["zonas_sin_desague"]),
             "diametro": techo["bajantes"][0]["diametro"], "techo": techo["tipo"], "plano": techo["plano"],
             "huecos_en_losa": len(techo["huecos"])}
 

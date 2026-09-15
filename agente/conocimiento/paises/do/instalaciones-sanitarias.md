@@ -251,7 +251,13 @@ los choques de todo tramo vertical con ventanas, puertas y columnas en cada nive
 que atraviesa (bajante pluvial en toda la altura, BD hasta el 1er nivel, CV hasta
 el techo, CAF/CAC desde el 1er nivel); lo que corre se informa. Bajante pluvial a
 35 cm como mínimo de la esquina (en RD la esquina lleva columna aunque el modelo
-no la tenga). IS-05 ISOMETRICOS (agua potable y aguas residuales) e IS-06 ISOMETRICO
+no la tenga). En el techo el motor además inunda la losa desde cada bajante con
+los pretiles y bordillos como barrera y avisa de toda zona a la que el agua no
+llega (prever gárgola o bajante, Art. 14 c), no deja rejillas bajo plataformas
+de tinacos, da la altura típica del pretil y avisa de los espacios del último
+nivel sin losa encima (en Plantation la losa tenía un entrante de 9.4 m² sobre
+un dormitorio: error del modelo, se informa, no se corrige sin permiso).
+IS-05 ISOMETRICOS (agua potable y aguas residuales) e IS-06 ISOMETRICO
 PLUVIAL, dibujadas del mismo trazado que las plantas («NO ESC.», alturas al doble). Los bajantes pluviales van en las esquinas exteriores reales de los muros
 del último nivel, bajo la losa (no en la caja de la losa: los volados quedarían
 fuera de la casa). Pendiente: detalles de cisterna, trampa y caja (Anexo 2),
