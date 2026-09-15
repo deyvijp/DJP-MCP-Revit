@@ -408,7 +408,7 @@ class MotorDeDibujo(Base):
 
     def test_estan_los_modulos_que_usa_el_chat(self):
         hay = set(os.listdir(os.path.join(AQUI, "engine")))
-        for m in ("ie_familias.py", "ie_reglas.py", "ie_planta.py", "ie_leyenda.py",
+        for m in ("is_familias.py", "is_planta.py", "is_reglas.py", "ie_familias.py", "ie_reglas.py", "ie_planta.py", "ie_leyenda.py",
                   "ie_lamina.py", "ie_cargas.py", "ie_tablas.py", "exportar.py", "habitaciones_auto.py"):
             self.assertIn(m, hay)
 
@@ -437,6 +437,6 @@ class GuardiaDeInstalaciones(Base):
 
     def test_la_persona_explica_el_juego_completo(self):
         persona = self.A.persona_agente()
-        for clave in ("ie_planta.proyecto", "ie_lamina.diagramas", "IE-06", "is_reglas",
+        for clave in ("ie_planta.proyecto", "ie_lamina.diagramas", "IE-06", "is_reglas", "is_planta.proyecto",
                       "cajetín que ya usan las hojas del proyecto"):
             self.assertIn(clave, persona, clave)
