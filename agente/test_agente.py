@@ -440,3 +440,36 @@ class GuardiaDeInstalaciones(Base):
         for clave in ("ie_planta.proyecto", "ie_lamina.diagramas", "IE-06", "is_reglas", "is_planta.proyecto",
                       "cajetín que ya usan las hojas del proyecto"):
             self.assertIn(clave, persona, clave)
+
+
+class CuentaEnLenguajeNatural(Base):
+    """«cerrar sesión» y compañía se entienden sin barra; las preguntas no desconectan."""
+
+    def test_salir(self):
+        f = self.A.intencion_de_sesion
+        for t in ("cerrar sesión", "Cerrar sesion", "cierra mi sesión", "cierra la sesión por favor",
+                  "salir de mi cuenta", "desconectarme", "logout", "Cerrar sesión."):
+            self.assertEqual("/logout", f(t), t)
+        self.assertEqual("/logout codex", f("cerrar sesión de chatgpt"))
+
+    def test_entrar(self):
+        f = self.A.intencion_de_sesion
+        for t in ("iniciar sesión", "Iniciar Sesión", "inicia sesión", "conectar mi cuenta", "entrar", "login"):
+            self.assertEqual("/login", f(t), t)
+        self.assertEqual("/login codex", f("iniciar sesión con ChatGPT"))
+        self.assertEqual("/login google", f("iniciar sesión con Google"))
+        self.assertEqual("/login claude", f("inicia sesion con claude"))
+
+    def test_cambiar_y_quien(self):
+        f = self.A.intencion_de_sesion
+        self.assertEqual("/cambiar", f("cambiar de cuenta"))
+        self.assertEqual("/cambiar", f("usar otra cuenta"))
+        self.assertEqual("/estado", f("¿con qué cuenta estoy?"))
+        self.assertEqual("/estado", f("con que cuenta estoy usando"))
+
+    def test_lo_que_no_es_una_orden(self):
+        f = self.A.intencion_de_sesion
+        for t in ("¿cómo cierro sesión en Revit?", "cierra la sesión de la ventana de Revit y guarda el plano",
+                  "cerrar sesión?", "genera la sanitaria", "necesito iniciar sesión en el portal del MOPC para subir",
+                  "la cuenta de la cocina", "/logout", "", "entrar a la vista del nivel 2"):
+            self.assertIsNone(f(t), t)

@@ -29,13 +29,14 @@ import json
 import logging
 import secrets
 import os
+import re
 import sys
 import threading
 import urllib.error
 import urllib.request
 from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 
-VERSION = "PascoreAgente/1.15"
+VERSION = "PascoreAgente/1.16"
 PUERTO = int(os.environ.get("PASCORE_PUERTO", "8765"))
 
 # El conocimiento normativo va por pais: conocimiento\paises\<iso>\*.md (reglamentos,
@@ -1761,6 +1762,12 @@ def prefijo_agente() -> list[str] | None:
 
 
 AYUDA_ORDENES = (
+    "Tu cuenta, escrito tal cual en el chat:\n"
+    "«iniciar sesión» (o «iniciar sesión con ChatGPT / Google»)  entras con tu suscripción aquí mismo\n"
+    "«cerrar sesión»  sales de tu cuenta en este equipo\n"
+    "«cambiar de cuenta»  cierra la actual y abre el inicio con otra\n"
+    "«¿con qué cuenta estoy?»  quién está conectado\n"
+    "\n"
     "Órdenes del chat:\n"
     "/login [claude|codex|google]  inicia sesión con tu suscripción, aquí mismo\n"
     "/proveedor claude|codex|google  cambia con qué cuenta trabajo\n"
@@ -1792,6 +1799,60 @@ def _corto(proveedor: str) -> str:
     return {"claudecode": "claude", "codexcli": "codex", "agycli": "google"}.get(proveedor, proveedor)
 
 
+# Lo que la gente escribe de verdad para entrar o salir de su cuenta. Solo cuenta
+# si el mensaje ES eso (corto y sin pregunta): «¿cómo cierro sesión en Revit?» es
+# una consulta, no una orden, y no puede desconectar a nadie.
+_CUENTAS_HABLADAS = {"claude": "claude", "anthropic": "claude", "chatgpt": "codex", "codex": "codex",
+                     "openai": "codex", "google": "google", "gemini": "google", "antigravity": "google"}
+_RELLENO = re.compile(r"\b(por favor|porfa|pascore|ahora|ya|quiero|puedes|podrias|me|de una vez)\b")
+_SALIR = re.compile(r"^(cerrar|cierra|cierre|cerra|cierro)( la| mi| esta| tu)? (sesion|cuenta)( de (\w+))?$"
+                    r"|^(salir|sal|salgo)( de)?( la| mi)? (cuenta|sesion)( de (\w+))?$"
+                    r"|^(desconectar|desconecta|desconectarme|desconectame)( la| mi)?( cuenta| sesion)?( de (\w+))?$"
+                    r"|^(logout|log out|sign out|signout)( (\w+))?$")
+_ENTRAR = re.compile(r"^(iniciar|inicia|inicio|inicie|abrir|abre)( la| mi| una)? sesion( con| en| de)?( (\w+))?$"
+                     r"|^(entrar|entra)( con| a)?( mi| la)?( cuenta)?( de| con)?( (\w+))?$"
+                     r"|^(conectar|conecta|conectarme|conectame)( la| mi)?( cuenta)?( de| con)?( (\w+))?$"
+                     r"|^(login|log in|sign in|signin)( (\w+))?$")
+_CAMBIAR = re.compile(r"^(cambiar|cambia|cambio)( de| la| mi)? (cuenta|sesion|usuario)( a (\w+))?$"
+                      r"|^(usar|entrar con) otra cuenta$")
+_QUIEN = re.compile(r"^(con )?(que|cual) (cuenta|sesion)( (estoy|tengo|uso|usas|estas))?( usando| iniciada| abierta)?$"
+                    r"|^(estado|ver)( de)?( la| mi)? (sesion|cuenta)$|^quien esta conectado$")
+
+
+def intencion_de_sesion(mensaje: str) -> str | None:
+    """«cerrar sesión», «iniciar sesión con ChatGPT», «cambiar de cuenta», «¿con qué
+    cuenta estoy?»... -> la orden equivalente ("/logout", "/login codex", "/cambiar",
+    "/estado"), o None si el mensaje no es eso."""
+    t = (mensaje or "").strip().lower()
+    if not t or t.startswith("/") or len(t) > 60:
+        return None
+    if "?" in t and not _QUIEN.match(_plano(t).strip()):
+        # una pregunta solo cuenta si es «¿con qué cuenta estoy?»
+        t2 = _plano(t)
+        if not _QUIEN.match(t2):
+            return None
+    t = _plano(t)
+    t = _RELLENO.sub(" ", t)
+    t = re.sub(r"\s+", " ", t).strip()
+    if len(t.split()) > 6:
+        return None
+    for patron, orden in ((_SALIR, "/logout"), (_ENTRAR, "/login"), (_CAMBIAR, "/cambiar"), (_QUIEN, "/estado")):
+        m = patron.match(t)
+        if m:
+            if orden == "/estado":
+                return orden
+            cuenta = next((_CUENTAS_HABLADAS[w] for w in t.split() if w in _CUENTAS_HABLADAS), None)
+            return orden + (" " + cuenta if cuenta else "")
+    return None
+
+
+def _plano(t: str) -> str:
+    t = t.lower()
+    for a, b in (("á", "a"), ("é", "e"), ("í", "i"), ("ó", "o"), ("ú", "u"), ("ü", "u"), ("ñ", "n")):
+        t = t.replace(a, b)
+    return re.sub(r"[¿?¡!.,;:«»\"']", " ", t).strip()
+
+
 def orden_de_chat(mensaje: str) -> str | None:
     """Respuesta a una orden que empieza por /, o None si no es una orden."""
     texto = (mensaje or "").strip()
@@ -1809,8 +1870,8 @@ def orden_de_chat(mensaje: str) -> str | None:
                     "(tarda un minuto); después, /login %s." % (CLIS[prov]["nombre"], _corto(prov), _corto(prov)))
         if estado.get("conectado"):
             quien = estado.get("correo") or ("tu cuenta de " + CLIS[prov]["cuenta"])
-            return ("Ya hay una sesión de %s iniciada (%s). Si quieres usar otra cuenta, "
-                    "escribe /logout %s y después /login %s." % (CLIS[prov]["nombre"], quien, _corto(prov), _corto(prov)))
+            return ("Ya tienes la sesión de %s iniciada (%s). Si quieres entrar con otra cuenta, "
+                    "escribe «cambiar de cuenta»." % (CLIS[prov]["nombre"], quien))
         r = empezar_acceso_cli(prov)
         if not r.get("ok"):
             return "No pude iniciar sesión: %s" % r.get("detalle", "")
@@ -1869,6 +1930,18 @@ def orden_de_chat(mensaje: str) -> str | None:
         if prov is None:
             return "No conozco ese cliente. Escribe /logout claude, /logout codex o /logout google."
         return cerrar_sesion_cli(prov)
+
+    if orden in ("/cambiar",):
+        prov = _cli_de_orden(texto)
+        if prov is None:
+            return "No conozco ese cliente. Dime «cambiar de cuenta» o «iniciar sesión con ChatGPT»."
+        salida = cerrar_sesion_cli(prov)
+        if not salida.startswith("Sesión de"):
+            return salida
+        r = empezar_acceso_cli(prov)
+        if not r.get("ok"):
+            return salida + " No pude abrir el inicio de sesión: %s" % r.get("detalle", "")
+        return "Cerré la sesión anterior de %s. %s" % (CLIS[prov]["nombre"], r["instrucciones"])
 
     if orden in ("/estado", "/status"):
         proveedor, modelo, _ = configuracion()
@@ -2708,7 +2781,7 @@ def cerrar_sesion_cli(proveedor: str) -> str:
         return explicar_fallo("logout", str(ex))
     if proveedor == "claudecode":
         _cerrar_vivas_claude()
-    return "Sesión de %s cerrada. Escribe /login %s para entrar con otra cuenta." % (nombre, _corto(proveedor))
+    return "Sesión de %s cerrada en este equipo. Para volver a entrar escribe «iniciar sesión»." % nombre
 
 
 def instalar_cli(proveedor: str) -> str:
@@ -3315,6 +3388,13 @@ class Manejador(BaseHTTPRequestHandler):
             else:
                 texto = "No pude confirmar el inicio de sesión. Escribe /login %s para intentarlo de nuevo." % _corto(prov)
             self._responder(200, {"reply": texto, "ocultar": True})
+            return
+
+        # «cerrar sesión», «iniciar sesión con ChatGPT»... escrito tal cual
+        intencion = intencion_de_sesion(mensaje)
+        if intencion is not None:
+            registro.info("orden de cuenta por lenguaje natural: %s", intencion.split()[0])
+            self._responder(200, {"reply": orden_de_chat(intencion)})
             return
 
         respuesta_orden = orden_de_chat(mensaje)
